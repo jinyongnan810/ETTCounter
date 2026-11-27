@@ -7,12 +7,14 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.ettcounter.app.R
 import com.ettcounter.app.model.Wing
 import java.util.Locale
 import java.util.UUID
 
 class FeedbackEngine(context: Context) {
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var toneGenerator: ToneGenerator? = null
@@ -24,9 +26,9 @@ class FeedbackEngine(context: Context) {
         .build()
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
+        tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
+                applyPreferredLanguage()
                 tts?.setAudioAttributes(speechAttributes)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
@@ -43,13 +45,29 @@ class FeedbackEngine(context: Context) {
         }.getOrNull()
     }
 
+    private fun applyPreferredLanguage() {
+        val engine = tts ?: return
+        val preferred = Locale.getDefault()
+        val availability = engine.isLanguageAvailable(preferred)
+        engine.language = if (availability >= TextToSpeech.LANG_AVAILABLE) {
+            preferred
+        } else {
+            Locale.US
+        }
+    }
+
     fun announceMilestone(totalShots: Int, forehandCount: Int, backhandCount: Int) {
-        val text = "$totalShots shots. $forehandCount forehand, $backhandCount backhand."
+        val text = appContext.getString(
+            R.string.tts_milestone_announcement,
+            totalShots,
+            forehandCount,
+            backhandCount
+        )
         speak(text)
     }
 
     fun playTestAnnouncement() {
-        speak("ETT Counter audio ready.")
+        speak(appContext.getString(R.string.tts_test_announcement))
     }
 
     fun playShotChime(wing: Wing) {
@@ -63,6 +81,7 @@ class FeedbackEngine(context: Context) {
 
     private fun speak(text: String) {
         if (!ttsReady) return
+        applyPreferredLanguage()
         requestTransientDuckFocus()
         val utteranceId = UUID.randomUUID().toString()
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)

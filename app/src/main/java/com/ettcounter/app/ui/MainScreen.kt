@@ -52,19 +52,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ettcounter.app.R
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.data.db.SessionSummaryRow
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.prefs.UserPreferences
+import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.LiveSessionSnapshot
 import com.ettcounter.app.model.PeriodGranularity
 import com.ettcounter.app.model.ServerConnectionState
+import com.ettcounter.app.model.SpinType
+import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.model.Wing
 import com.ettcounter.app.ui.components.PeriodStackedBarChart
 import com.ettcounter.app.ui.components.SetupDiagnosticsCard
@@ -128,7 +133,12 @@ fun MainScreen(viewModel: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Backfilling missed ETT logs (${bf.fileIndex}/${bf.totalFiles}): ${bf.currentFile}",
+                        text = stringResource(
+                            R.string.banner_backfilling,
+                            bf.fileIndex,
+                            bf.totalFiles,
+                            bf.currentFile
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = EttColors.Middle,
                         fontWeight = FontWeight.SemiBold
@@ -193,7 +203,7 @@ private fun TopHeaderBar(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "ETTCounter",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
                 color = EttColors.TextPrimary
@@ -204,7 +214,7 @@ private fun TopHeaderBar(
                     FilterChip(
                         selected = selectedTab == tab,
                         onClick = { onSelectTab(tab) },
-                        label = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(stringResource(tab.labelRes), fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = EttColors.Middle.copy(alpha = 0.2f),
                             selectedLabelColor = EttColors.Middle
@@ -218,7 +228,7 @@ private fun TopHeaderBar(
             OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
                 Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isSyncing) "Syncing..." else "Backfill")
+                Text(stringResource(if (isSyncing) R.string.action_syncing else R.string.action_backfill))
             }
             Button(
                 onClick = onToggleMonitoring,
@@ -234,12 +244,16 @@ private fun TopHeaderBar(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (live.isMonitoring) "Stop" else "Start",
+                    text = stringResource(if (live.isMonitoring) R.string.action_stop else R.string.action_start),
                     fontWeight = FontWeight.Bold
                 )
             }
             IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = EttColors.TextPrimary)
+                Icon(
+                    Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.cd_settings),
+                    tint = EttColors.TextPrimary
+                )
             }
         }
     }
@@ -248,11 +262,16 @@ private fun TopHeaderBar(
 @Composable
 private fun ConnectionStatusPill(state: ServerConnectionState) {
     val (label, dotColor) = when (state) {
-        is ServerConnectionState.Tailing -> "Live · ${state.tableSide.name.replace("SIDE_", "Side ")}" to EttColors.Forehand
-        is ServerConnectionState.Backfilling -> "Backfill ${state.fileIndex}/${state.totalFiles}" to EttColors.Middle
-        is ServerConnectionState.NoLogsFound -> "8090 Empty" to EttColors.Warning
-        is ServerConnectionState.Unreachable -> "8090 Offline" to EttColors.Error
-        ServerConnectionState.Idle -> "Paused" to EttColors.TextSecondary
+        is ServerConnectionState.Tailing ->
+            stringResource(R.string.status_live_side, localizedTableSide(state.tableSide)) to EttColors.Forehand
+        is ServerConnectionState.Backfilling ->
+            stringResource(R.string.status_backfill_progress, state.fileIndex, state.totalFiles) to EttColors.Middle
+        is ServerConnectionState.NoLogsFound ->
+            stringResource(R.string.status_port_empty) to EttColors.Warning
+        is ServerConnectionState.Unreachable ->
+            stringResource(R.string.status_port_offline) to EttColors.Error
+        ServerConnectionState.Idle ->
+            stringResource(R.string.status_paused) to EttColors.TextSecondary
     }
     Row(
         modifier = Modifier
@@ -290,23 +309,34 @@ private fun LiveTodayContent(
         ) {
             val total = live.totalRallyShots.coerceAtLeast(1)
             HeroCounterCard(
-                title = "FOREHAND (FH-SIDE)",
+                title = stringResource(R.string.card_forehand_title),
                 count = live.forehandCount,
-                subtitle = "${"%.0f".format(if (live.totalRallyShots > 0) live.forehandCount * 100f / total else 0f)}% of session",
+                subtitle = stringResource(
+                    R.string.subtitle_pct_of_session,
+                    if (live.totalRallyShots > 0) live.forehandCount * 100f / total else 0f
+                ),
                 accent = EttColors.Forehand,
                 modifier = Modifier.weight(1f)
             )
             HeroCounterCard(
-                title = "BACKHAND (BH-SIDE)",
+                title = stringResource(R.string.card_backhand_title),
                 count = live.backhandCount,
-                subtitle = "${"%.0f".format(if (live.totalRallyShots > 0) live.backhandCount * 100f / total else 0f)}% of session",
+                subtitle = stringResource(
+                    R.string.subtitle_pct_of_session,
+                    if (live.totalRallyShots > 0) live.backhandCount * 100f / total else 0f
+                ),
                 accent = EttColors.Backhand,
                 modifier = Modifier.weight(1f)
             )
             HeroCounterCard(
-                title = "TOTAL RALLY SHOTS",
+                title = stringResource(R.string.card_total_rally_title),
                 count = live.totalRallyShots,
-                subtitle = "Serves: ${live.serveCount} · Streak: ${live.currentRallyStreak} (Best ${live.bestRallyStreak})",
+                subtitle = stringResource(
+                    R.string.subtitle_serves_streak,
+                    live.serveCount,
+                    live.currentRallyStreak,
+                    live.bestRallyStreak
+                ),
                 accent = EttColors.Middle,
                 modifier = Modifier.weight(1.1f)
             )
@@ -318,35 +348,39 @@ private fun LiveTodayContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionCard(
-                title = "Live Session Breakdown",
+                title = stringResource(R.string.section_live_breakdown),
                 trailing = {
                     TextButton(onClick = onResetLive) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset")
+                        Text(stringResource(R.string.action_reset))
                     }
                 },
                 modifier = Modifier.weight(1f)
             ) {
                 StackedRatioBar(
                     segments = listOf(
-                        Triple("FH", live.forehandCount, EttColors.Forehand),
-                        Triple("Middle", live.middleCount, EttColors.Middle),
-                        Triple("BH", live.backhandCount, EttColors.Backhand)
+                        Triple(stringResource(R.string.wing_fh_short), live.forehandCount, EttColors.Forehand),
+                        Triple(stringResource(R.string.wing_middle), live.middleCount, EttColors.Middle),
+                        Triple(stringResource(R.string.wing_bh_short), live.backhandCount, EttColors.Backhand)
                     )
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 StackedRatioBar(
                     segments = listOf(
-                        Triple("Topspin", live.topspinCount, EttColors.Topspin),
-                        Triple("Chop/Push", live.chopCount, EttColors.Chop),
-                        Triple("Flat", live.flatCount, EttColors.Flat)
+                        Triple(stringResource(R.string.spin_topspin), live.topspinCount, EttColors.Topspin),
+                        Triple(stringResource(R.string.spin_chop_push), live.chopCount, EttColors.Chop),
+                        Triple(stringResource(R.string.spin_flat), live.flatCount, EttColors.Flat)
                     )
                 )
                 if (live.currentOpponent != null) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Active Match: vs ${live.currentOpponent} ${live.currentOpponentElo?.let { "($it ELO)" } ?: ""}",
+                        text = if (live.currentOpponentElo != null) {
+                            stringResource(R.string.active_match_with_elo, live.currentOpponent, live.currentOpponentElo)
+                        } else {
+                            stringResource(R.string.active_match_no_elo, live.currentOpponent)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.Middle,
                         fontWeight = FontWeight.SemiBold
@@ -355,19 +389,24 @@ private fun LiveTodayContent(
             }
 
             SectionCard(
-                title = "Today's Stored Totals (All Sessions)",
+                title = stringResource(R.string.section_today_totals),
                 modifier = Modifier.weight(1f)
             ) {
                 val ts = todayStats
                 if (ts == null || (ts.totalRallyShots == 0 && ts.serveCount == 0)) {
                     Text(
-                        text = "No shots recorded today yet. Start ETT or click Backfill.",
+                        text = stringResource(R.string.empty_today_shots),
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.TextSecondary
                     )
                 } else {
                     Text(
-                        text = "Total: ${ts.totalRallyShots} rally · ${ts.serveCount} serves · ${ts.sessionCount} sessions",
+                        text = stringResource(
+                            R.string.today_totals_summary,
+                            ts.totalRallyShots,
+                            ts.serveCount,
+                            ts.sessionCount
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = EttColors.TextPrimary
@@ -375,14 +414,19 @@ private fun LiveTodayContent(
                     Spacer(modifier = Modifier.height(6.dp))
                     StackedRatioBar(
                         segments = listOf(
-                            Triple("FH", ts.forehandCount, EttColors.Forehand),
-                            Triple("Mid", ts.middleCount, EttColors.Middle),
-                            Triple("BH", ts.backhandCount, EttColors.Backhand)
+                            Triple(stringResource(R.string.wing_fh_short), ts.forehandCount, EttColors.Forehand),
+                            Triple(stringResource(R.string.wing_mid_short), ts.middleCount, EttColors.Middle),
+                            Triple(stringResource(R.string.wing_bh_short), ts.backhandCount, EttColors.Backhand)
                         )
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Avg/Peak Speed: ${"%.1f".format(ts.avgSpeedMps)} / ${"%.1f".format(ts.maxSpeedMps)} m/s · Max Spin: ${"%.1f".format(ts.maxTotalRevPerSec)} rev/s",
+                        text = stringResource(
+                            R.string.stats_speed_spin,
+                            ts.avgSpeedMps,
+                            ts.maxSpeedMps,
+                            ts.maxTotalRevPerSec
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.TextSecondary
                     )
@@ -392,14 +436,14 @@ private fun LiveTodayContent(
 
         // Recent Shots Feed (fits remaining fixed panel height without scrolling)
         SectionCard(
-            title = "Recent Stored Shots",
+            title = stringResource(R.string.section_recent_shots),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
             if (recentShots.isEmpty()) {
                 Text(
-                    text = "Waiting for shots...",
+                    text = stringResource(R.string.empty_recent_shots),
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
@@ -419,14 +463,24 @@ private fun LiveTodayContent(
                                 Wing.BACKHAND.name -> EttColors.Backhand
                                 else -> EttColors.Middle
                             }
+                            val wingText = localizedWingName(shot.wing)
+                            val spinText = localizedSpinName(shot.spinType)
                             Text(
-                                text = "${if (shot.isServe) "SERVE · " else ""}${shot.wing} · ${shot.spinType}",
+                                text = if (shot.isServe) {
+                                    stringResource(R.string.shot_item_label_serve, wingText, spinText)
+                                } else {
+                                    stringResource(R.string.shot_item_label, wingText, spinText)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = wingColor
                             )
                             Text(
-                                text = "${"%.1f".format(shot.speedMps)} m/s · ${"%.1f".format(shot.topRevPerSec)} top rev/s",
+                                text = stringResource(
+                                    R.string.shot_item_metrics,
+                                    shot.speedMps,
+                                    shot.topRevPerSec
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = EttColors.TextSecondary
                             )
@@ -468,7 +522,7 @@ private fun HistoryAndStatsContent(
                     FilterChip(
                         selected = history.granularity == gran,
                         onClick = { onSelectGranularity(gran) },
-                        label = { Text(gran.label, fontWeight = FontWeight.SemiBold) }
+                        label = { Text(stringResource(gran.labelRes), fontWeight = FontWeight.SemiBold) }
                     )
                 }
             }
@@ -478,10 +532,13 @@ private fun HistoryAndStatsContent(
                     onClick = onPrevPeriod,
                     enabled = history.selectedPeriodIndex + 1 < history.periodStatsList.size
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Period")
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.cd_previous_period)
+                    )
                 }
                 Text(
-                    text = history.selectedPeriodStats?.periodKey ?: "No Data",
+                    text = history.selectedPeriodStats?.periodKey ?: stringResource(R.string.label_no_data),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EttColors.TextPrimary,
@@ -491,7 +548,10 @@ private fun HistoryAndStatsContent(
                     onClick = onNextPeriod,
                     enabled = history.selectedPeriodIndex > 0
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Period")
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.cd_next_period)
+                    )
                 }
             }
         }
@@ -502,15 +562,23 @@ private fun HistoryAndStatsContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SectionCard(
-                title = "${history.granularity.label} Summary",
+                title = stringResource(R.string.section_period_summary, stringResource(history.granularity.labelRes)),
                 modifier = Modifier.weight(1f)
             ) {
                 val stats = history.selectedPeriodStats
                 if (stats == null) {
-                    Text("No recorded data yet.", style = MaterialTheme.typography.bodySmall, color = EttColors.TextSecondary)
+                    Text(
+                        stringResource(R.string.empty_recorded_data),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextSecondary
+                    )
                 } else {
                     Text(
-                        text = "${stats.totalRallyShots} Rally Shots · ${stats.serveCount} Serves",
+                        text = stringResource(
+                            R.string.period_summary_counts,
+                            stats.totalRallyShots,
+                            stats.serveCount
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = EttColors.TextPrimary
@@ -518,22 +586,28 @@ private fun HistoryAndStatsContent(
                     Spacer(modifier = Modifier.height(6.dp))
                     StackedRatioBar(
                         segments = listOf(
-                            Triple("FH", stats.forehandCount, EttColors.Forehand),
-                            Triple("Mid", stats.middleCount, EttColors.Middle),
-                            Triple("BH", stats.backhandCount, EttColors.Backhand)
+                            Triple(stringResource(R.string.wing_fh_short), stats.forehandCount, EttColors.Forehand),
+                            Triple(stringResource(R.string.wing_mid_short), stats.middleCount, EttColors.Middle),
+                            Triple(stringResource(R.string.wing_bh_short), stats.backhandCount, EttColors.Backhand)
                         )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     StackedRatioBar(
                         segments = listOf(
-                            Triple("Top", stats.topspinCount, EttColors.Topspin),
-                            Triple("Chop", stats.chopCount, EttColors.Chop),
-                            Triple("Flat", stats.flatCount, EttColors.Flat)
+                            Triple(stringResource(R.string.spin_top_short), stats.topspinCount, EttColors.Topspin),
+                            Triple(stringResource(R.string.spin_chop), stats.chopCount, EttColors.Chop),
+                            Triple(stringResource(R.string.spin_flat), stats.flatCount, EttColors.Flat)
                         )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Days: ${stats.activeDaysCount} · Sessions: ${stats.sessionCount} · Matches: ${stats.matchCount} · Peak ${"%.1f".format(stats.maxSpeedMps)} m/s",
+                        text = stringResource(
+                            R.string.period_summary_details,
+                            stats.activeDaysCount,
+                            stats.sessionCount,
+                            stats.matchCount,
+                            stats.maxSpeedMps
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.TextSecondary
                     )
@@ -541,12 +615,14 @@ private fun HistoryAndStatsContent(
             }
 
             SectionCard(
-                title = when (history.granularity) {
-                    PeriodGranularity.DAY -> "Daily FH / BH Volume (Tap to Select)"
-                    PeriodGranularity.WEEK -> "Days in Selected Week (FH / BH)"
-                    PeriodGranularity.MONTH -> "Days in Selected Month (FH / BH)"
-                    PeriodGranularity.ALL_TIME -> "Monthly FH / BH Trend"
-                },
+                title = stringResource(
+                    when (history.granularity) {
+                        PeriodGranularity.DAY -> R.string.chart_title_day
+                        PeriodGranularity.WEEK -> R.string.chart_title_week
+                        PeriodGranularity.MONTH -> R.string.chart_title_month
+                        PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
+                    }
+                ),
                 modifier = Modifier.weight(1.25f)
             ) {
                 PeriodStackedBarChart(
@@ -565,7 +641,15 @@ private fun HistoryAndStatsContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SectionCard(
-                title = "All ${history.granularity.label}s (${history.periodStatsList.size})",
+                title = stringResource(
+                    when (history.granularity) {
+                        PeriodGranularity.DAY -> R.string.period_list_title_day
+                        PeriodGranularity.WEEK -> R.string.period_list_title_week
+                        PeriodGranularity.MONTH -> R.string.period_list_title_month
+                        PeriodGranularity.ALL_TIME -> R.string.period_list_title_all_time
+                    },
+                    history.periodStatsList.size
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
@@ -593,13 +677,23 @@ private fun HistoryAndStatsContent(
                                     color = EttColors.TextPrimary
                                 )
                                 Text(
-                                    text = "${p.sessionCount} sess · ${p.matchCount} matches · ${p.serveCount} srv",
+                                    text = stringResource(
+                                        R.string.period_row_subtitle,
+                                        p.sessionCount,
+                                        p.matchCount,
+                                        p.serveCount
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = EttColors.TextSecondary
                                 )
                             }
                             Text(
-                                text = "${p.totalRallyShots}  (FH ${p.forehandCount} / BH ${p.backhandCount})",
+                                text = stringResource(
+                                    R.string.period_row_counts,
+                                    p.totalRallyShots,
+                                    p.forehandCount,
+                                    p.backhandCount
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = EttColors.TextPrimary
@@ -610,7 +704,7 @@ private fun HistoryAndStatsContent(
             }
 
             SectionCard(
-                title = "Sessions in Period (${history.filteredSessions.size})",
+                title = stringResource(R.string.section_sessions_in_period, history.filteredSessions.size),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
@@ -627,7 +721,9 @@ private fun HistoryAndStatsContent(
 
 @Composable
 private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
-    val fmt = remember { SimpleDateFormat("MMM d HH:mm", Locale.US) }
+    val datePattern = stringResource(R.string.session_date_format)
+    val locale = Locale.getDefault()
+    val fmt = remember(datePattern, locale) { SimpleDateFormat(datePattern, locale) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -646,13 +742,24 @@ private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
                 color = EttColors.TextPrimary
             )
             Text(
-                text = "Matches: ${session.matchCount} · Best Streak: ${session.bestRallyStreak} · Top ${session.topspinCount} / Chop ${session.chopCount}",
+                text = stringResource(
+                    R.string.session_row_subtitle,
+                    session.matchCount,
+                    session.bestRallyStreak,
+                    session.topspinCount,
+                    session.chopCount
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
         }
         Text(
-            text = "${session.totalRallyShots} (${session.forehandCount}/${session.backhandCount})",
+            text = stringResource(
+                R.string.session_row_counts,
+                session.totalRallyShots,
+                session.forehandCount,
+                session.backhandCount
+            ),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = EttColors.Middle
@@ -669,44 +776,63 @@ private fun SessionDrillDownView(
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = EttColors.TextPrimary)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back),
+                    tint = EttColors.TextPrimary
+                )
             }
             Text(
-                text = "Session: ${session.fileName}",
+                text = stringResource(R.string.session_header, session.fileName),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.TextPrimary
             )
         }
 
-        SectionCard(title = "Session Breakdown (${session.totalRallyShots} Rally · ${session.serveCount} Serves)") {
+        SectionCard(
+            title = stringResource(
+                R.string.session_breakdown_title,
+                session.totalRallyShots,
+                session.serveCount
+            )
+        ) {
             StackedRatioBar(
                 segments = listOf(
-                    Triple("FH", session.forehandCount, EttColors.Forehand),
-                    Triple("Mid", session.middleCount, EttColors.Middle),
-                    Triple("BH", session.backhandCount, EttColors.Backhand)
+                    Triple(stringResource(R.string.wing_fh_short), session.forehandCount, EttColors.Forehand),
+                    Triple(stringResource(R.string.wing_mid_short), session.middleCount, EttColors.Middle),
+                    Triple(stringResource(R.string.wing_bh_short), session.backhandCount, EttColors.Backhand)
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
             StackedRatioBar(
                 segments = listOf(
-                    Triple("Topspin", session.topspinCount, EttColors.Topspin),
-                    Triple("Chop", session.chopCount, EttColors.Chop),
-                    Triple("Flat", session.flatCount, EttColors.Flat)
+                    Triple(stringResource(R.string.spin_topspin), session.topspinCount, EttColors.Topspin),
+                    Triple(stringResource(R.string.spin_chop), session.chopCount, EttColors.Chop),
+                    Triple(stringResource(R.string.spin_flat), session.flatCount, EttColors.Flat)
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Hand: ${session.dominantHand} · Avg/Peak Speed: ${"%.1f".format(session.avgSpeedMps)} / ${"%.1f".format(session.maxSpeedMps)} m/s · Max Spin: ${"%.1f".format(session.maxTotalRevPerSec)} rev/s",
+                text = stringResource(
+                    R.string.session_breakdown_details,
+                    localizedDominantHand(session.dominantHand),
+                    session.avgSpeedMps,
+                    session.maxSpeedMps,
+                    session.maxTotalRevPerSec
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
         }
 
-        SectionCard(title = "Matches in Session (${matches.size})", modifier = Modifier.weight(1f)) {
+        SectionCard(
+            title = stringResource(R.string.section_matches_in_session, matches.size),
+            modifier = Modifier.weight(1f)
+        ) {
             if (matches.isEmpty()) {
                 Text(
-                    text = "Free-hit / practice session (no formal matches).",
+                    text = stringResource(R.string.empty_session_matches),
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
@@ -721,14 +847,20 @@ private fun SessionDrillDownView(
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            val resultTag = when (m.isWinner) {
-                                true -> "WIN"
-                                false -> "LOSS"
-                                null -> "INCOMPLETE"
-                            }
+                            val resultTag = stringResource(
+                                when (m.isWinner) {
+                                    true -> R.string.match_result_win
+                                    false -> R.string.match_result_loss
+                                    null -> R.string.match_result_incomplete
+                                }
+                            )
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    text = "vs ${m.opponentName} ${m.opponentElo?.let { "($it ELO)" } ?: ""}",
+                                    text = if (m.opponentElo != null) {
+                                        stringResource(R.string.match_vs_with_elo, m.opponentName, m.opponentElo)
+                                    } else {
+                                        stringResource(R.string.match_vs_no_elo, m.opponentName)
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = EttColors.TextPrimary
@@ -741,7 +873,15 @@ private fun SessionDrillDownView(
                                 )
                             }
                             Text(
-                                text = "Rally: ${m.totalRallyShots} (FH ${m.forehandCount} / BH ${m.backhandCount}) · Serves: ${m.serveCount} · Topspin ${m.topspinCount} / Chop ${m.chopCount}",
+                                text = stringResource(
+                                    R.string.match_row_summary,
+                                    m.totalRallyShots,
+                                    m.forehandCount,
+                                    m.backhandCount,
+                                    m.serveCount,
+                                    m.topspinCount,
+                                    m.chopCount
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = EttColors.TextSecondary
                             )
@@ -839,34 +979,48 @@ private fun SettingsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = EttColors.Surface,
-        title = { Text("ETTCounter Settings", color = EttColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                stringResource(R.string.settings_title),
+                color = EttColors.TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Dominant Hand", style = MaterialTheme.typography.labelLarge, color = EttColors.TextPrimary)
+                Text(
+                    stringResource(R.string.settings_dominant_hand),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = EttColors.TextPrimary
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HandPreference.entries.forEach { pref ->
                         FilterChip(
                             selected = prefs.handPreference == pref,
                             onClick = { onSetHand(pref) },
-                            label = { Text(pref.name) }
+                            label = { Text(localizedHandPreference(pref)) }
                         )
                     }
                 }
 
-                Text("Center Deadzone (FH/BH Split)", style = MaterialTheme.typography.labelLarge, color = EttColors.TextPrimary)
+                Text(
+                    stringResource(R.string.settings_center_deadzone),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = EttColors.TextPrimary
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = prefs.deadzoneMeters <= 0.001f,
                         onClick = { onSetDeadzone(0f) },
-                        label = { Text("Binary (0 cm)") }
+                        label = { Text(stringResource(R.string.settings_deadzone_binary)) }
                     )
                     FilterChip(
                         selected = prefs.deadzoneMeters > 0.001f,
                         onClick = { onSetDeadzone(0.05f) },
-                        label = { Text("3-Way (±5 cm Middle)") }
+                        label = { Text(stringResource(R.string.settings_deadzone_three_way)) }
                     )
                 }
 
@@ -875,20 +1029,35 @@ private fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Count Serves Separately", color = EttColors.TextPrimary)
+                    Text(
+                        stringResource(R.string.settings_count_serves_separately),
+                        color = EttColors.TextPrimary
+                    )
                     Switch(
                         checked = prefs.countServesSeparately,
                         onCheckedChange = onSetCountServesSeparately
                     )
                 }
 
-                Text("TTS Milestone Announcement", style = MaterialTheme.typography.labelLarge, color = EttColors.TextPrimary)
+                Text(
+                    stringResource(R.string.settings_tts_milestone),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = EttColors.TextPrimary
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Off", 10 to "10", 25 to "25", 50 to "50", 100 to "100").forEach { (interval, lbl) ->
+                    listOf(0, 10, 25, 50, 100).forEach { interval ->
                         FilterChip(
                             selected = prefs.ttsMilestoneInterval == interval,
                             onClick = { onSetTtsInterval(interval) },
-                            label = { Text(lbl) }
+                            label = {
+                                Text(
+                                    if (interval == 0) {
+                                        stringResource(R.string.settings_tts_off)
+                                    } else {
+                                        interval.toString()
+                                    }
+                                )
+                            }
                         )
                     }
                 }
@@ -898,7 +1067,10 @@ private fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Per-Shot Audio Chimes", color = EttColors.TextPrimary)
+                    Text(
+                        stringResource(R.string.settings_shot_chimes),
+                        color = EttColors.TextPrimary
+                    )
                     Switch(
                         checked = prefs.playShotChimes,
                         onCheckedChange = onSetShotChimes
@@ -907,13 +1079,13 @@ private fun SettingsDialog(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onTestAudio) {
-                        Text("Test Audio")
+                        Text(stringResource(R.string.action_test_audio))
                     }
                     OutlinedButton(
                         onClick = { confirmClear = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = EttColors.Error)
                     ) {
-                        Text("Clear History")
+                        Text(stringResource(R.string.action_clear_history))
                     }
                 }
 
@@ -927,9 +1099,17 @@ private fun SettingsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Delete all stored shots?", color = EttColors.Error, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            stringResource(R.string.confirm_clear_history),
+                            color = EttColors.Error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         TextButton(onClick = onClearAll) {
-                            Text("Confirm Delete", color = EttColors.Error, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.action_confirm_delete),
+                                color = EttColors.Error,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -937,8 +1117,53 @@ private fun SettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", color = EttColors.Middle, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.action_done),
+                    color = EttColors.Middle,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     )
+}
+
+@Composable
+private fun localizedTableSide(side: TableSide): String = stringResource(
+    when (side) {
+        TableSide.SIDE_A -> R.string.table_side_a
+        TableSide.SIDE_B -> R.string.table_side_b
+        TableSide.SPECTATOR -> R.string.table_side_spectator
+    }
+)
+
+@Composable
+private fun localizedHandPreference(pref: HandPreference): String = stringResource(
+    when (pref) {
+        HandPreference.AUTO -> R.string.hand_auto
+        HandPreference.RIGHT -> R.string.hand_right
+        HandPreference.LEFT -> R.string.hand_left
+    }
+)
+
+@Composable
+private fun localizedDominantHand(handName: String): String = when (handName) {
+    DominantHand.RIGHT.name -> stringResource(R.string.hand_right)
+    DominantHand.LEFT.name -> stringResource(R.string.hand_left)
+    else -> handName
+}
+
+@Composable
+private fun localizedWingName(wingName: String): String = when (wingName) {
+    Wing.FOREHAND.name -> stringResource(R.string.wing_forehand)
+    Wing.BACKHAND.name -> stringResource(R.string.wing_backhand)
+    Wing.MIDDLE.name -> stringResource(R.string.wing_middle)
+    else -> wingName
+}
+
+@Composable
+private fun localizedSpinName(spinName: String): String = when (spinName) {
+    SpinType.TOPSPIN.name -> stringResource(R.string.spin_topspin)
+    SpinType.CHOP.name -> stringResource(R.string.spin_chop)
+    SpinType.FLAT.name -> stringResource(R.string.spin_flat)
+    else -> spinName
 }

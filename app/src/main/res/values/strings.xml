@@ -1,5 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ETTCounter</string>
     <string name="notification_channel_name">ETT Shot Monitoring</string>
     <string name="notification_channel_desc">Keeps ETTCounter running in the background while Eleven Table Tennis is active in VR.</string>
+
+    <!-- Tabs & Navigation -->
+    <string name="tab_live_today">Live &amp; Today</string>
+    <string name="tab_history">History &amp; Stats</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_previous_period">Previous Period</string>
+    <string name="cd_next_period">Next Period</string>
+    <string name="cd_back">Back</string>
+
+    <!-- Header & Connection Status -->
+    <string name="action_syncing">Syncing…</string>
+    <string name="action_backfill">Backfill</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_start">Start</string>
+    <string name="status_live_side">Live · %1$s</string>
+    <string name="status_backfill_progress">Backfill %1$d/%2$d</string>
+    <string name="status_port_empty">8090 Empty</string>
+    <string name="status_port_offline">8090 Offline</string>
+    <string name="status_paused">Paused</string>
+    <string name="banner_backfilling">Backfilling missed ETT logs (%1$d/%2$d): %3$s</string>
+
+    <!-- Table Side / Hand / Wing / Spin -->
+    <string name="table_side_a">Side A</string>
+    <string name="table_side_b">Side B</string>
+    <string name="table_side_spectator">Spectator</string>
+    <string name="hand_auto">Auto</string>
+    <string name="hand_right">Right</string>
+    <string name="hand_left">Left</string>
+    <string name="wing_forehand">Forehand</string>
+    <string name="wing_backhand">Backhand</string>
+    <string name="wing_middle">Middle</string>
+    <string name="wing_fh_short">FH</string>
+    <string name="wing_mid_short">Mid</string>
+    <string name="wing_bh_short">BH</string>
+    <string name="spin_topspin">Topspin</string>
+    <string name="spin_chop">Chop</string>
+    <string name="spin_chop_push">Chop/Push</string>
+    <string name="spin_flat">Flat</string>
+    <string name="spin_top_short">Top</string>
+    <string name="label_serve">SERVE</string>
+
+    <!-- Live & Today -->
+    <string name="card_forehand_title">FOREHAND (FH-SIDE)</string>
+    <string name="card_backhand_title">BACKHAND (BH-SIDE)</string>
+    <string name="card_total_rally_title">TOTAL RALLY SHOTS</string>
+    <string name="subtitle_pct_of_session">%1$.0f%% of session</string>
+    <string name="subtitle_serves_streak">Serves: %1$d · Streak: %2$d (Best %3$d)</string>
+    <string name="section_live_breakdown">Live Session Breakdown</string>
+    <string name="action_reset">Reset</string>
+    <string name="active_match_no_elo">Active Match: vs %1$s</string>
+    <string name="active_match_with_elo">Active Match: vs %1$s (%2$s ELO)</string>
+    <string name="section_today_totals">Today\'s Stored Totals (All Sessions)</string>
+    <string name="empty_today_shots">No shots recorded today yet. Start ETT or click Backfill.</string>
+    <string name="today_totals_summary">Total: %1$d rally · %2$d serves · %3$d sessions</string>
+    <string name="stats_speed_spin">Avg/Peak Speed: %1$.1f / %2$.1f m/s · Max Spin: %3$.1f rev/s</string>
+    <string name="section_recent_shots">Recent Stored Shots</string>
+    <string name="empty_recent_shots">Waiting for shots…</string>
+    <string name="shot_item_label">%1$s · %2$s</string>
+    <string name="shot_item_label_serve">SERVE · %1$s · %2$s</string>
+    <string name="shot_item_metrics">%1$.1f m/s · %2$.1f top rev/s</string>
+    <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
+
+    <!-- History & Stats -->
+    <string name="granularity_day">Day</string>
+    <string name="granularity_week">Week</string>
+    <string name="granularity_month">Month</string>
+    <string name="granularity_all_time">All Time</string>
+    <string name="label_no_data">No Data</string>
+    <string name="section_period_summary">%1$s Summary</string>
+    <string name="empty_recorded_data">No recorded data yet.</string>
+    <string name="period_summary_counts">%1$d Rally Shots · %2$d Serves</string>
+    <string name="period_summary_details">Days: %1$d · Sessions: %2$d · Matches: %3$d · Peak %4$.1f m/s</string>
+    <string name="chart_title_day">Daily FH / BH Volume (Tap to Select)</string>
+    <string name="chart_title_week">Days in Selected Week (FH / BH)</string>
+    <string name="chart_title_month">Days in Selected Month (FH / BH)</string>
+    <string name="chart_title_all_time">Monthly FH / BH Trend</string>
+    <string name="empty_chart_history">No shot history recorded for this period yet.</string>
+    <string name="period_list_title_day">All Days (%1$d)</string>
+    <string name="period_list_title_week">All Weeks (%1$d)</string>
+    <string name="period_list_title_month">All Months (%1$d)</string>
+    <string name="period_list_title_all_time">All Time (%1$d)</string>
+    <string name="period_row_subtitle">%1$d sess · %2$d matches · %3$d srv</string>
+    <string name="period_row_counts">%1$d  (FH %2$d / BH %3$d)</string>
+    <string name="section_sessions_in_period">Sessions in Period (%1$d)</string>
+    <string name="session_date_format">MMM d HH:mm</string>
+    <string name="session_row_subtitle">Matches: %1$d · Best Streak: %2$d · Top %3$d / Chop %4$d</string>
+    <string name="session_row_counts">%1$d (%2$d/%3$d)</string>
+
+    <!-- Session Drill-Down -->
+    <string name="session_header">Session: %1$s</string>
+    <string name="session_breakdown_title">Session Breakdown (%1$d Rally · %2$d Serves)</string>
+    <string name="session_breakdown_details">Hand: %1$s · Avg/Peak Speed: %2$.1f / %3$.1f m/s · Max Spin: %4$.1f rev/s</string>
+    <string name="section_matches_in_session">Matches in Session (%1$d)</string>
+    <string name="empty_session_matches">Free-hit / practice session (no formal matches).</string>
+    <string name="match_result_win">WIN</string>
+    <string name="match_result_loss">LOSS</string>
+    <string name="match_result_incomplete">INCOMPLETE</string>
+    <string name="match_vs_no_elo">vs %1$s</string>
+    <string name="match_vs_with_elo">vs %1$s (%2$s ELO)</string>
+    <string name="match_row_summary">Rally: %1$d (FH %2$d / BH %3$d) · Serves: %4$d · Topspin %5$d / Chop %6$d</string>
+
+    <!-- Settings Dialog -->
+    <string name="settings_title">ETTCounter Settings</string>
+    <string name="settings_dominant_hand">Dominant Hand</string>
+    <string name="settings_center_deadzone">Center Deadzone (FH/BH Split)</string>
+    <string name="settings_deadzone_binary">Binary (0 cm)</string>
+    <string name="settings_deadzone_three_way">3-Way (±5 cm Middle)</string>
+    <string name="settings_count_serves_separately">Count Serves Separately</string>
+    <string name="settings_tts_milestone">TTS Milestone Announcement</string>
+    <string name="settings_tts_off">Off</string>
+    <string name="settings_shot_chimes">Per-Shot Audio Chimes</string>
+    <string name="action_test_audio">Test Audio</string>
+    <string name="action_clear_history">Clear History</string>
+    <string name="confirm_clear_history">Delete all stored shots?</string>
+    <string name="action_confirm_delete">Confirm Delete</string>
+    <string name="action_done">Done</string>
+
+    <!-- Setup Diagnostics -->
+    <string name="diag_title_unreachable">ETT File Server Not Reachable (Port 8090)</string>
+    <string name="diag_title_no_logs">No ETT Log Files Found on Port 8090</string>
+    <string name="diag_detail_unreachable">Could not connect to http://127.0.0.1:8090. Open Eleven Table Tennis on your Quest and enable both settings:</string>
+    <string name="diag_detail_no_logs">Connected to ETT file server (port 8090), but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:</string>
+    <string name="action_retry">Retry</string>
+    <string name="diag_step_logging_label">1. Enable Logging</string>
+    <string name="diag_step_logging_path">Settings → Advanced → Logging</string>
+    <string name="diag_step_sharing_label">2. Enable File Sharing</string>
+    <string name="diag_step_sharing_path">Settings → Advanced → Network</string>
+
+    <!-- Service Notifications -->
+    <string name="notif_status_tailing">Live · FH %1$d | BH %2$d | Total %3$d</string>
+    <string name="notif_status_backfilling">Syncing %1$d/%2$d: %3$s</string>
+    <string name="notif_status_no_logs">Connected to 8090 — enable Logging in ETT</string>
+    <string name="notif_status_unreachable">Waiting for ETT port 8090 (File Sharing + Logging)</string>
+    <string name="notif_status_idle">Monitoring paused</string>
+
+    <!-- TTS Announcements -->
+    <string name="tts_milestone_announcement">%1$d shots. %2$d forehand, %3$d backhand.</string>
+    <string name="tts_test_announcement">ETT Counter audio ready.</string>
 </resources>

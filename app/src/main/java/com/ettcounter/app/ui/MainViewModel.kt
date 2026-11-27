@@ -2,9 +2,11 @@ package com.ettcounter.app.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ettcounter.app.EttCounterApplication
+import com.ettcounter.app.R
 import com.ettcounter.app.audio.FeedbackEngine
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
@@ -30,9 +32,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-enum class MainTab(val label: String) {
-    LIVE_TODAY("Live & Today"),
-    HISTORY("History & Stats")
+enum class MainTab(@StringRes val labelRes: Int) {
+    LIVE_TODAY(R.string.tab_live_today),
+    HISTORY(R.string.tab_history)
 }
 
 data class HistoryUiState(

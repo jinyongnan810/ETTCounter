@@ -1,5 +1,8 @@
 package com.ettcounter.app.model
 
+import androidx.annotation.StringRes
+import com.ettcounter.app.R
+
 enum class DominantHand {
     RIGHT,
     LEFT
@@ -48,11 +51,11 @@ enum class GameState {
     POST_BOUNCE
 }
 
-enum class PeriodGranularity(val label: String) {
-    DAY("Day"),
-    WEEK("Week"),
-    MONTH("Month"),
-    ALL_TIME("All Time")
+enum class PeriodGranularity(@StringRes val labelRes: Int) {
+    DAY(R.string.granularity_day),
+    WEEK(R.string.granularity_week),
+    MONTH(R.string.granularity_month),
+    ALL_TIME(R.string.granularity_all_time)
 }
 
 sealed interface ServerConnectionState {

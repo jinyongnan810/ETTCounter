@@ -33,9 +33,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ettcounter.app.R
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.ui.theme.EttColors
@@ -47,16 +49,12 @@ fun SetupDiagnosticsCard(
     modifier: Modifier = Modifier
 ) {
     val isUnreachable = connectionState is ServerConnectionState.Unreachable
-    val title = if (isUnreachable) {
-        "ETT File Server Not Reachable (Port 8090)"
-    } else {
-        "No ETT Log Files Found on Port 8090"
-    }
-    val detail = if (isUnreachable) {
-        "Could not connect to http://127.0.0.1:8090. Open Eleven Table Tennis on your Quest and enable both settings:"
-    } else {
-        "Connected to ETT file server (port 8090), but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:"
-    }
+    val title = stringResource(
+        if (isUnreachable) R.string.diag_title_unreachable else R.string.diag_title_no_logs
+    )
+    val detail = stringResource(
+        if (isUnreachable) R.string.diag_detail_unreachable else R.string.diag_detail_no_logs
+    )
 
     Column(
         modifier = modifier
@@ -96,7 +94,7 @@ fun SetupDiagnosticsCard(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Retry", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
             }
         }
         Text(
@@ -109,13 +107,13 @@ fun SetupDiagnosticsCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StepPill(
-                label = "1. Enable Logging",
-                path = "Settings → Advanced → Logging",
+                label = stringResource(R.string.diag_step_logging_label),
+                path = stringResource(R.string.diag_step_logging_path),
                 modifier = Modifier.weight(1f)
             )
             StepPill(
-                label = "2. Enable File Sharing",
-                path = "Settings → Advanced → Network",
+                label = stringResource(R.string.diag_step_sharing_label),
+                path = stringResource(R.string.diag_step_sharing_path),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -189,7 +187,7 @@ fun StackedRatioBar(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "$name: $count (${"%.0f".format(pct)}%)",
+                        text = stringResource(R.string.ratio_segment_format, name, count, pct),
                         style = MaterialTheme.typography.labelMedium,
                         color = EttColors.TextSecondary
                     )
@@ -219,7 +217,7 @@ fun PeriodStackedBarChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "No shot history recorded for this period yet.",
+                text = stringResource(R.string.empty_chart_history),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )

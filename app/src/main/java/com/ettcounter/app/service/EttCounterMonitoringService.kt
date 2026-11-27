@@ -258,20 +258,30 @@ class EttCounterMonitoringService : Service() {
         )
         val statusText = when (val st = snap.connectionState) {
             is ServerConnectionState.Tailing ->
-                "Live · FH ${snap.forehandCount} | BH ${snap.backhandCount} | Total ${snap.totalRallyShots}"
+                getString(
+                    R.string.notif_status_tailing,
+                    snap.forehandCount,
+                    snap.backhandCount,
+                    snap.totalRallyShots
+                )
             is ServerConnectionState.Backfilling ->
-                "Syncing ${st.fileIndex}/${st.totalFiles}: ${st.currentFile}"
+                getString(
+                    R.string.notif_status_backfilling,
+                    st.fileIndex,
+                    st.totalFiles,
+                    st.currentFile
+                )
             is ServerConnectionState.NoLogsFound ->
-                "Connected to 8090 — enable Logging in ETT"
+                getString(R.string.notif_status_no_logs)
             is ServerConnectionState.Unreachable ->
-                "Waiting for ETT port 8090 (File Sharing + Logging)"
+                getString(R.string.notif_status_unreachable)
             ServerConnectionState.Idle ->
-                "Monitoring paused"
+                getString(R.string.notif_status_idle)
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("ETTCounter")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(statusText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
