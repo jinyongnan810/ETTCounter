@@ -1,0 +1,112 @@
+package com.ettcounter.app.parser
+
+import com.ettcounter.app.model.DominantHand
+import com.ettcounter.app.model.GameState
+import com.ettcounter.app.model.SpinType
+import com.ettcounter.app.model.StrokeTier
+import com.ettcounter.app.model.TableSide
+import com.ettcounter.app.model.Vec3
+import com.ettcounter.app.model.Wing
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StrokeClassifierTest {
+
+    @Test
+    fun `right handed SideA classifies positive X as forehand and negative X as backhand`() {
+        val fh = StrokeClassifier.classify(
+            pos = Vec3(0.35f, 0.95f, -1.5f),
+            vel = Vec3(-1.0f, 1.5f, 7.0f),
+            rRateDegPerSec = Vec3(12000f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertNotNull(fh)
+        assertEquals(Wing.FOREHAND, fh!!.wing)
+        assertEquals(SpinType.TOPSPIN, fh.spinType)
+        assertEquals(StrokeTier.HEAVY_LOOP, fh.strokeTier)
+        assertFalse(fh.isServe)
+
+        val bh = StrokeClassifier.classify(
+            pos = Vec3(-0.35f, 0.95f, -1.5f),
+            vel = Vec3(1.0f, 1.5f, 7.0f),
+            rRateDegPerSec = Vec3(-10000f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertNotNull(bh)
+        assertEquals(Wing.BACKHAND, bh!!.wing)
+        assertEquals(SpinType.CHOP, bh.spinType)
+    }
+
+    @Test
+    fun `right handed SideB flips lateral and spin signs`() {
+        val fhOnSideB = StrokeClassifier.classify(
+            pos = Vec3(-0.40f, 0.95f, 1.5f),
+            vel = Vec3(1.2f, 1.8f, -8.0f),
+            rRateDegPerSec = Vec3(-12000f, 0f, 0f), // negative X rRate on SideB is topspin
+            tableSide = TableSide.SIDE_B,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_SERVICE_HIT
+        )
+        assertNotNull(fhOnSideB)
+        assertEquals(Wing.FOREHAND, fhOnSideB!!.wing)
+        assertEquals(SpinType.TOPSPIN, fhOnSideB.spinType)
+        assertTrue(fhOnSideB.isServe)
+    }
+
+    @Test
+    fun `left handed player flips forehand and backhand sides`() {
+        val leftFh = StrokeClassifier.classify(
+            pos = Vec3(-0.40f, 0.95f, -1.5f),
+            vel = Vec3(0f, 1.5f, 6.0f),
+            rRateDegPerSec = Vec3(0f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.LEFT,
+            gameState = GameState.POST_HIT
+        )
+        assertNotNull(leftFh)
+        assertEquals(Wing.FOREHAND, leftFh!!.wing)
+        assertEquals(SpinType.FLAT, leftFh.spinType)
+    }
+
+    @Test
+    fun `deadzone 0 makes center shots binary and rejects floor or side-table outliers`() {
+        val binaryCenter = StrokeClassifier.classify(
+            pos = Vec3(0.02f, 0.95f, -1.5f),
+            vel = Vec3(0f, 1.5f, 6.0f),
+            rRateDegPerSec = Vec3(0f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT,
+            deadzoneMeters = 0f
+        )
+        assertEquals(Wing.FOREHAND, binaryCenter?.wing)
+
+        val floorSpawn = StrokeClassifier.classify(
+            pos = Vec3(0.06f, 0.02f, -2.80f),
+            vel = Vec3(0f, 3.5f, 0f),
+            rRateDegPerSec = Vec3(0f, 0f, 0f),
+            tableSide = TableSide.SIDE_B,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertNull(floorSpawn)
+
+        val sideTable = StrokeClassifier.classify(
+            pos = Vec3(2.71f, 1.03f, 1.01f),
+            vel = Vec3(-2.24f, 4.65f, 0.30f),
+            rRateDegPerSec = Vec3(-13000f, 0f, 0f),
+            tableSide = TableSide.SPECTATOR,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_SERVICE_HIT
+        )
+        assertNull(sideTable)
+    }
+}

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">ETTCounter</string>
+    <string name="notification_channel_name">ETT Shot Monitoring</string>
+    <string name="notification_channel_desc">Keeps ETTCounter running in the background while Eleven Table Tennis is active in VR.</string>
+</resources>
