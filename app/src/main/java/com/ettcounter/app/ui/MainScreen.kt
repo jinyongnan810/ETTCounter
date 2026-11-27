@@ -79,6 +79,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// Root Compose screen coordinating the top bar, diagnostics banners, tabs, and settings dialog.
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
@@ -183,6 +184,7 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 }
 
+// Renders the header bar with app title, connection status pill, tab chips, and action buttons.
 @Composable
 private fun TopHeaderBar(
     live: LiveSessionSnapshot,
@@ -259,6 +261,7 @@ private fun TopHeaderBar(
     }
 }
 
+// Renders a compact status pill indicating the current ETT log server connection state.
 @Composable
 private fun ConnectionStatusPill(state: ServerConnectionState) {
     val (label, dotColor) = when (state) {
@@ -291,6 +294,7 @@ private fun ConnectionStatusPill(state: ServerConnectionState) {
     }
 }
 
+// Displays the Live & Today dashboard with hero counters, wing/spin bars, and recent shots.
 @Composable
 private fun LiveTodayContent(
     live: LiveSessionSnapshot,
@@ -492,6 +496,7 @@ private fun LiveTodayContent(
     }
 }
 
+// Displays historical period selectors, summary ratios, bar chart, period list, and sessions.
 @Composable
 private fun HistoryAndStatsContent(
     history: HistoryUiState,
@@ -719,6 +724,7 @@ private fun HistoryAndStatsContent(
     }
 }
 
+// Renders a clickable summary card row representing one play session in the history list.
 @Composable
 private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
     val datePattern = stringResource(R.string.session_date_format)
@@ -767,6 +773,7 @@ private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
     }
 }
 
+// Displays detailed shot breakdowns and match results for a selected play session.
 @Composable
 private fun SessionDrillDownView(
     session: SessionSummaryRow,
@@ -893,6 +900,7 @@ private fun SessionDrillDownView(
     }
 }
 
+// Renders a prominent numeric counter card for forehand, backhand, or total rally shots.
 @Composable
 private fun HeroCounterCard(
     title: String,
@@ -930,6 +938,7 @@ private fun HeroCounterCard(
     }
 }
 
+// Reusable bordered dark surface card container with a header title and optional trailing slot.
 @Composable
 private fun SectionCard(
     title: String,
@@ -962,6 +971,7 @@ private fun SectionCard(
     }
 }
 
+// Modal dialog allowing the user to configure classification, audio feedback, and data reset.
 @Composable
 private fun SettingsDialog(
     prefs: UserPreferences,
@@ -1127,6 +1137,7 @@ private fun SettingsDialog(
     )
 }
 
+// Returns the localized display string for a TableSide value.
 @Composable
 private fun localizedTableSide(side: TableSide): String = stringResource(
     when (side) {
@@ -1136,6 +1147,7 @@ private fun localizedTableSide(side: TableSide): String = stringResource(
     }
 )
 
+// Returns the localized display string for a HandPreference option.
 @Composable
 private fun localizedHandPreference(pref: HandPreference): String = stringResource(
     when (pref) {
@@ -1145,6 +1157,7 @@ private fun localizedHandPreference(pref: HandPreference): String = stringResour
     }
 )
 
+// Returns the localized display string for a persisted DominantHand enum name.
 @Composable
 private fun localizedDominantHand(handName: String): String = when (handName) {
     DominantHand.RIGHT.name -> stringResource(R.string.hand_right)
@@ -1152,6 +1165,7 @@ private fun localizedDominantHand(handName: String): String = when (handName) {
     else -> handName
 }
 
+// Returns the localized display string for a persisted Wing enum name.
 @Composable
 private fun localizedWingName(wingName: String): String = when (wingName) {
     Wing.FOREHAND.name -> stringResource(R.string.wing_forehand)
@@ -1160,6 +1174,7 @@ private fun localizedWingName(wingName: String): String = when (wingName) {
     else -> wingName
 }
 
+// Returns the localized display string for a persisted SpinType enum name.
 @Composable
 private fun localizedSpinName(spinName: String): String = when (spinName) {
     SpinType.TOPSPIN.name -> stringResource(R.string.spin_topspin)

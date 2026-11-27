@@ -42,6 +42,7 @@ import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.ui.theme.EttColors
 
+// Displays troubleshooting instructions and a retry action when the ETT HTTP server is offline or empty.
 @Composable
 fun SetupDiagnosticsCard(
     connectionState: ServerConnectionState,
@@ -120,6 +121,7 @@ fun SetupDiagnosticsCard(
     }
 }
 
+// Renders a single labeled setup instruction pill inside the diagnostics card.
 @Composable
 private fun StepPill(label: String, path: String, modifier: Modifier = Modifier) {
     Column(
@@ -143,6 +145,7 @@ private fun StepPill(label: String, path: String, modifier: Modifier = Modifier)
     }
 }
 
+// Renders a horizontal proportional stacked bar with a color-coded legend below it.
 @Composable
 fun StackedRatioBar(
     segments: List<Triple<String, Int, Color>>,
@@ -197,6 +200,7 @@ fun StackedRatioBar(
     }
 }
 
+// Renders an interactive stacked bar chart of forehand/middle/backhand counts across periods.
 @Composable
 fun PeriodStackedBarChart(
     items: List<PeriodCountStats>,
@@ -314,6 +318,7 @@ fun PeriodStackedBarChart(
     }
 }
 
+// Shortens a period bucket key (date, ISO week, or month) for compact chart axis labels.
 private fun shortPeriodLabel(key: String): String {
     return when {
         key.length == 10 && key[4] == '-' -> key.substring(5) // MM-DD

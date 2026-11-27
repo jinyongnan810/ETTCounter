@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+// Room database definition holding ingested file watermarks, sessions, matches, and shots.
 @Database(
     entities = [
         IngestedFileEntity::class,
@@ -18,13 +19,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {
+    // Provides the DAO used for all database queries and writes.
     abstract fun dao(): EttCounterDao
 
+    // Holds the singleton database instance and schema migrations.
     companion object {
+        // Cached thread-safe singleton reference to the database.
         @Volatile
         private var INSTANCE: EttCounterDatabase? = null
 
+        // Migration converting stored shot spin columns from RPM to revolutions per second.
         val MIGRATION_1_2 = object : Migration(1, 2) {
+            // Renames RPM columns to rev/s and divides existing stored spin values by 60.
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE shot_events RENAME COLUMN topRpm TO topRevPerSec")
                 db.execSQL("ALTER TABLE shot_events RENAME COLUMN sideRpm TO sideRevPerSec")
@@ -40,6 +46,7 @@ abstract class EttCounterDatabase : RoomDatabase() {
             }
         }
 
+        // Returns the singleton EttCounterDatabase, building it lazily if needed.
         fun getInstance(context: Context): EttCounterDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(

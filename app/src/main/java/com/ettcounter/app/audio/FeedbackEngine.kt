@@ -12,14 +12,22 @@ import com.ettcounter.app.model.Wing
 import java.util.Locale
 import java.util.UUID
 
+// Audio feedback engine managing Text-to-Speech milestone callouts and shot chime tones.
 class FeedbackEngine(context: Context) {
+    // Application context retained to load string resources and obtain system services.
     private val appContext = context.applicationContext
+    // System audio manager used to request and release transient audio focus.
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    // Android TextToSpeech engine instance for spoken milestone announcements.
     private var tts: TextToSpeech? = null
+    // Tracks whether the TextToSpeech engine has completed initialization.
     private var ttsReady = false
+    // Tone generator used to emit brief chime beeps for live shots.
     private var toneGenerator: ToneGenerator? = null
+    // Currently held transient ducking audio focus request, if any.
     private var activeFocusRequest: AudioFocusRequest? = null
 
+    // Audio attributes configuring TTS playback for accessibility/speech ducking.
     private val speechAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -31,10 +39,14 @@ class FeedbackEngine(context: Context) {
                 applyPreferredLanguage()
                 tts?.setAudioAttributes(speechAttributes)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    // Invoked when a TTS utterance begins playback.
                     override fun onStart(utteranceId: String?) {}
+                    // Releases audio focus when a TTS utterance finishes normally.
                     override fun onDone(utteranceId: String?) = releaseFocus()
+                    // Releases audio focus on legacy TTS error callback.
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) = releaseFocus()
+                    // Releases audio focus when a TTS utterance fails with an error code.
                     override fun onError(utteranceId: String?, errorCode: Int) = releaseFocus()
                 })
                 ttsReady = true
@@ -45,6 +57,7 @@ class FeedbackEngine(context: Context) {
         }.getOrNull()
     }
 
+    // Configures the TTS engine to use the device locale if available, falling back to US English.
     private fun applyPreferredLanguage() {
         val engine = tts ?: return
         val preferred = Locale.getDefault()
@@ -56,6 +69,7 @@ class FeedbackEngine(context: Context) {
         }
     }
 
+    // Speaks a milestone summary containing total, forehand, and backhand shot counts.
     fun announceMilestone(totalShots: Int, forehandCount: Int, backhandCount: Int) {
         val text = appContext.getString(
             R.string.tts_milestone_announcement,
@@ -66,10 +80,12 @@ class FeedbackEngine(context: Context) {
         speak(text)
     }
 
+    // Speaks a sample announcement so the user can test audio output from settings.
     fun playTestAnnouncement() {
         speak(appContext.getString(R.string.tts_test_announcement))
     }
 
+    // Plays a short wing-distinctive chime tone when a live shot is detected.
     fun playShotChime(wing: Wing) {
         val tone = when (wing) {
             Wing.FOREHAND -> ToneGenerator.TONE_PROP_ACK
@@ -79,6 +95,7 @@ class FeedbackEngine(context: Context) {
         toneGenerator?.startTone(tone, 65)
     }
 
+    // Requests transient ducking audio focus and speaks the given text via TTS.
     private fun speak(text: String) {
         if (!ttsReady) return
         applyPreferredLanguage()
@@ -87,6 +104,7 @@ class FeedbackEngine(context: Context) {
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
 
+    // Requests temporary audio focus that ducks background game/music audio during speech.
     private fun requestTransientDuckFocus() {
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(speechAttributes)
@@ -96,6 +114,7 @@ class FeedbackEngine(context: Context) {
         audioManager.requestAudioFocus(req)
     }
 
+    // Abandons any active transient audio focus request.
     private fun releaseFocus() {
         activeFocusRequest?.let { req ->
             audioManager.abandonAudioFocusRequest(req)
@@ -103,6 +122,7 @@ class FeedbackEngine(context: Context) {
         }
     }
 
+    // Stops playback and frees TextToSpeech, ToneGenerator, and audio focus resources.
     fun release() {
         releaseFocus()
         tts?.stop()

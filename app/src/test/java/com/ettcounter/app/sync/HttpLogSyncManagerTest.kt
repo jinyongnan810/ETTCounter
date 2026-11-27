@@ -23,11 +23,15 @@ import org.junit.Before
 import org.junit.Test
 import java.time.ZoneOffset
 
+// Unit tests for HttpLogSyncManager covering unreachable servers, backfill, and tailing.
 class HttpLogSyncManagerTest {
 
+    // Local MockWebServer instance simulating ETT's HTTP file share endpoints.
     private lateinit var server: MockWebServer
+    // In-memory fake DAO storing watermarks, sessions, matches, and shots during tests.
     private lateinit var fakeDao: FakeEttCounterDao
 
+    // Starts the mock HTTP server and initializes a fresh FakeEttCounterDao before each test.
     @Before
     fun setup() {
         server = MockWebServer()
@@ -35,11 +39,13 @@ class HttpLogSyncManagerTest {
         fakeDao = FakeEttCounterDao()
     }
 
+    // Shuts down the mock HTTP server after each test completes.
     @After
     fun tearDown() {
         server.shutdown()
     }
 
+    // Verifies syncOnce reports Unreachable when the HTTP port refuses connections.
     @Test
     fun `returns Unreachable when port is closed`() = runTest {
         val url = server.url("/").toString()
@@ -50,6 +56,7 @@ class HttpLogSyncManagerTest {
         assertTrue(result.connectionState is ServerConnectionState.Unreachable)
     }
 
+    // Verifies syncOnce reports NoLogsFound when the directory listing contains no log files.
     @Test
     fun `returns NoLogsFound when getListing has no ALL log files`() = runTest {
         server.enqueue(
@@ -60,6 +67,7 @@ class HttpLogSyncManagerTest {
         assertEquals(ServerConnectionState.NoLogsFound, result.connectionState)
     }
 
+    // Verifies chronological backfill, size-based fast skip, and partial-line buffering.
     @Test
     fun `backfills older files chronologically via FileShareManager JSON and skips unchanged files`() = runTest {
         val file1 = "ALL-11.24.2026.7.20.40.PM.log"
@@ -81,6 +89,7 @@ class HttpLogSyncManagerTest {
         var downloadRequestsCount = 0
 
         server.dispatcher = object : Dispatcher() {
+            // Serves /getListing and /downloadFile responses using current in-memory log strings.
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path ?: ""
                 return when {
@@ -144,24 +153,36 @@ class HttpLogSyncManagerTest {
         assertEquals(1, res4.newlyIngestedShots.size)
     }
 
+    // In-memory EttCounterDao fake used to verify sync persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
+        // Stored file watermarks keyed by filename.
         val watermarks = mutableMapOf<String, IngestedFileEntity>()
+        // Stored play sessions keyed by sessionId.
         val sessions = mutableMapOf<String, PlaySessionEntity>()
+        // Stored matches keyed by matchId.
         val matches = mutableMapOf<String, MatchEntity>()
+        // Stored shot events keyed by hitId in insertion order.
         val shots = linkedMapOf<String, ShotEventEntity>()
 
+        // Returns the watermark for fileName, or null if not yet ingested.
         override suspend fun getIngestedFile(fileName: String) = watermarks[fileName]
+        // Returns all stored file watermarks.
         override suspend fun getAllIngestedFiles() = watermarks.values.toList()
+        // Inserts or replaces a file watermark record.
         override suspend fun upsertIngestedFile(entity: IngestedFileEntity) {
             watermarks[entity.fileName] = entity
         }
+        // Inserts or replaces a play session record.
         override suspend fun upsertSession(session: PlaySessionEntity) {
             sessions[session.sessionId] = session
         }
+        // Returns the play session matching sessionId, or null if absent.
         override suspend fun getSession(sessionId: String) = sessions[sessionId]
+        // Inserts or replaces each match in the provided list.
         override suspend fun upsertMatches(matches: List<MatchEntity>) {
             matches.forEach { this.matches[it.matchId] = it }
         }
+        // Inserts non-duplicate shots and returns row IDs or -1L for duplicates.
         override suspend fun insertShotsIgnoreDuplicates(shots: List<ShotEventEntity>): List<Long> {
             return shots.mapIndexed { idx, s ->
                 if (this.shots.containsKey(s.hitId)) -1L else {
@@ -170,26 +191,41 @@ class HttpLogSyncManagerTest {
                 }
             }
         }
+        // Updates the point outcome on a stored shot matching hitId.
         override suspend fun updateShotOutcome(hitId: String, outcome: String) {
             shots[hitId]?.let { shots[hitId] = it.copy(pointOutcome = outcome) }
         }
+        // Returns an empty flow for daily stats in tests.
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        // Returns an empty flow for weekly stats in tests.
         override fun observeWeeklyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        // Returns an empty flow for monthly stats in tests.
         override fun observeMonthlyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        // Returns a zeroed all-time stats flow for tests.
         override fun observeAllTimeStats(): Flow<PeriodCountStats> = flowOf(
             PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
         )
+        // Returns a zeroed stats flow for the requested localDate in tests.
         override fun observeStatsForDate(localDate: String): Flow<PeriodCountStats> = flowOf(
             PeriodCountStats(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
         )
+        // Returns an empty flow for weekly daily breakdowns in tests.
         override fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        // Returns an empty flow for monthly daily breakdowns in tests.
         override fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        // Returns an empty flow for session summaries in tests.
         override fun observeAllSessionSummaries(): Flow<List<SessionSummaryRow>> = flowOf(emptyList())
+        // Returns an empty flow for match summaries in tests.
         override fun observeMatchSummariesForSession(sessionId: String): Flow<List<MatchSummaryRow>> = flowOf(emptyList())
+        // Returns an empty flow for recent shots in tests.
         override fun observeRecentShots(limit: Int): Flow<List<ShotEventEntity>> = flowOf(emptyList())
+        // Clears all stored shots.
         override suspend fun deleteAllShots() = shots.clear()
+        // Clears all stored matches.
         override suspend fun deleteAllMatches() = matches.clear()
+        // Clears all stored sessions.
         override suspend fun deleteAllSessions() = sessions.clear()
+        // Clears all stored file watermarks.
         override suspend fun deleteAllWatermarks() = watermarks.clear()
     }
 }

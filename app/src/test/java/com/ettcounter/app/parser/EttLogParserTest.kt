@@ -9,8 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 
+// Unit tests verifying ETT log line parsing, deduplication, and watermark resume behavior.
 class EttLogParserTest {
 
+    // Verifies MyCollision pairs with postCollisionState and deduplicates the matching MPMatch hit.
     @Test
     fun `pairs MyCollision with postCollisionState and deduplicates MPMatch Sending ball hit`() {
         val logLines = listOf(
@@ -56,6 +58,7 @@ class EttLogParserTest {
         assertEquals(1, out.bestRallyStreak)
     }
 
+    // Verifies offline AI hits without MPMatch lines are still counted via MyCollision blocks.
     @Test
     fun `single player AI hit without MPMatch is counted via MyCollision`() {
         val logLines = listOf(
@@ -82,6 +85,7 @@ class EttLogParserTest {
         assertEquals(SpinType.CHOP.name, out.newShots.first().spinType)
     }
 
+    // Verifies events at or before the resume watermark are skipped when re-parsing lines.
     @Test
     fun `watermark skips already processed hits when re-reading lines`() {
         val tsMs = EttLogParser.parseLogTimestamp("11/21/2026 22:37:22", ZoneOffset.UTC)!!

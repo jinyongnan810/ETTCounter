@@ -13,13 +13,18 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 
+// Application class that initializes shared database, preferences, and log sync dependencies.
 class EttCounterApplication : Application() {
 
+    // Background IO coroutine scope tied to the application lifecycle.
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    // Singleton Room database instance for persisted shots, matches, and sessions.
     val database: EttCounterDatabase by lazy { EttCounterDatabase.getInstance(this) }
+    // Repository managing DataStore-backed user settings.
     val preferencesRepository: UserPreferencesRepository by lazy { UserPreferencesRepository(this) }
 
+    // Hot StateFlow exposing the latest user preferences across the app.
     val preferencesState: StateFlow<UserPreferences> by lazy {
         preferencesRepository.preferencesFlow.stateIn(
             scope = appScope,
@@ -28,6 +33,7 @@ class EttCounterApplication : Application() {
         )
     }
 
+    // Coordinator that polls and ingests ETT log files from the local HTTP server.
     val syncManager: HttpLogSyncManager by lazy {
         HttpLogSyncManager(
             dao = database.dao(),
@@ -39,5 +45,6 @@ class EttCounterApplication : Application() {
         )
     }
 
+    // Returns the most recent snapshot of user preferences synchronously.
     fun currentPreferences(): UserPreferences = preferencesState.value
 }

@@ -7,32 +7,41 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+// Room DAO providing queries and transactional mutations for logs, sessions, matches, and shots.
 @Dao
 interface EttCounterDao {
 
     // --- Watermarks ---
+    // Fetches the ingestion watermark record for a specific log file, if it exists.
     @Query("SELECT * FROM ingested_files WHERE fileName = :fileName LIMIT 1")
     suspend fun getIngestedFile(fileName: String): IngestedFileEntity?
 
+    // Returns all ingested file watermarks ordered chronologically by file start time.
     @Query("SELECT * FROM ingested_files ORDER BY fileStartTimeMs ASC")
     suspend fun getAllIngestedFiles(): List<IngestedFileEntity>
 
+    // Inserts or updates the ingestion watermark for a log file.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertIngestedFile(entity: IngestedFileEntity)
 
     // --- Sessions / Matches / Shots ---
+    // Inserts or replaces a play session summary record.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSession(session: PlaySessionEntity)
 
+    // Fetches a single play session by its session ID, or null if absent.
     @Query("SELECT * FROM play_sessions WHERE sessionId = :sessionId LIMIT 1")
     suspend fun getSession(sessionId: String): PlaySessionEntity?
 
+    // Inserts or updates a batch of multiplayer match records.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMatches(matches: List<MatchEntity>)
 
+    // Inserts shot events while ignoring duplicate hitIds already stored.
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertShotsIgnoreDuplicates(shots: List<ShotEventEntity>): List<Long>
 
+    // Sets the point outcome on a previously inserted shot if not yet recorded.
     @Query(
         """
         UPDATE shot_events
@@ -42,6 +51,7 @@ interface EttCounterDao {
     )
     suspend fun updateShotOutcome(hitId: String, outcome: String)
 
+    // Atomically persists a parsed batch of session, matches, shots, outcome, and watermark.
     @Transaction
     suspend fun commitParsedBatch(
         session: PlaySessionEntity,
@@ -68,6 +78,7 @@ interface EttCounterDao {
 
     // --- Period Aggregations (Day / Week / Month / All-Time) ---
 
+    // Streams daily aggregated shot statistics ordered from newest to oldest day.
     @Query(
         """
         SELECT
@@ -94,6 +105,7 @@ interface EttCounterDao {
     )
     fun observeDailyStats(): Flow<List<PeriodCountStats>>
 
+    // Streams ISO-weekly aggregated shot statistics ordered from newest to oldest week.
     @Query(
         """
         SELECT
@@ -120,6 +132,7 @@ interface EttCounterDao {
     )
     fun observeWeeklyStats(): Flow<List<PeriodCountStats>>
 
+    // Streams monthly aggregated shot statistics ordered from newest to oldest month.
     @Query(
         """
         SELECT
@@ -146,6 +159,7 @@ interface EttCounterDao {
     )
     fun observeMonthlyStats(): Flow<List<PeriodCountStats>>
 
+    // Streams all-time aggregated shot statistics across all recorded sessions.
     @Query(
         """
         SELECT
@@ -170,6 +184,7 @@ interface EttCounterDao {
     )
     fun observeAllTimeStats(): Flow<PeriodCountStats>
 
+    // Streams aggregated shot statistics for a single local calendar date.
     @Query(
         """
         SELECT
@@ -195,6 +210,7 @@ interface EttCounterDao {
     )
     fun observeStatsForDate(localDate: String): Flow<PeriodCountStats>
 
+    // Streams daily breakdown stats within a given ISO week ordered chronologically.
     @Query(
         """
         SELECT
@@ -222,6 +238,7 @@ interface EttCounterDao {
     )
     fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>>
 
+    // Streams daily breakdown stats within a given calendar month ordered chronologically.
     @Query(
         """
         SELECT
@@ -250,6 +267,7 @@ interface EttCounterDao {
     fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>>
 
     // --- Sessions & Matches ---
+    // Streams all play sessions with their aggregated shot counts and speed/spin peaks.
     @Query(
         """
         SELECT
@@ -283,6 +301,7 @@ interface EttCounterDao {
     )
     fun observeAllSessionSummaries(): Flow<List<SessionSummaryRow>>
 
+    // Streams match summaries and shot metrics belonging to a specific play session.
     @Query(
         """
         SELECT
@@ -315,21 +334,27 @@ interface EttCounterDao {
     )
     fun observeMatchSummariesForSession(sessionId: String): Flow<List<MatchSummaryRow>>
 
+    // Streams the most recent shot events up to the specified row limit.
     @Query("SELECT * FROM shot_events ORDER BY timestampMs DESC, elapsedMs DESC LIMIT :limit")
     fun observeRecentShots(limit: Int): Flow<List<ShotEventEntity>>
 
+    // Deletes all stored shot event rows.
     @Query("DELETE FROM shot_events")
     suspend fun deleteAllShots()
 
+    // Deletes all stored match rows.
     @Query("DELETE FROM matches")
     suspend fun deleteAllMatches()
 
+    // Deletes all stored play session rows.
     @Query("DELETE FROM play_sessions")
     suspend fun deleteAllSessions()
 
+    // Deletes all ingested file watermark rows.
     @Query("DELETE FROM ingested_files")
     suspend fun deleteAllWatermarks()
 
+    // Atomically wipes all shots, matches, sessions, and file watermarks from the database.
     @Transaction
     suspend fun clearAllData() {
         deleteAllShots()

@@ -21,31 +21,53 @@ import java.net.URLEncoder
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
+// Summary returned after completing a single HTTP log synchronization pass.
 data class SyncCycleResult(
+    // Resulting server connection and tailing/backfilling state.
     val connectionState: ServerConnectionState,
+    // Newly ingested live shots emitted during this sync pass.
     val newlyIngestedShots: List<ShotEventEntity>,
+    // True when newlyIngestedShots contains real-time shots suitable for audio feedback.
     val isLiveTailEvents: Boolean,
+    // Active match opponent username from the latest log file, if any.
     val latestOpponent: String?,
+    // Active match opponent ELO string from the latest log file, if known.
     val latestOpponentElo: String?,
+    // Current rally streak from the latest log file.
     val latestRallyStreak: Int,
+    // Best rally streak observed in the latest log file.
     val latestBestRallyStreak: Int
 )
 
+// Incrementally fetches, parses, and persists ETT log files from the local HTTP file server.
 class HttpLogSyncManager(
+    // Room DAO used for reading watermarks and committing parsed batches.
     private val dao: EttCounterDao,
+    // Root HTTP URL of the ETT FileShareManager server.
     private val baseUrl: String = DEFAULT_BASE_URL,
+    // OkHttp client used to execute directory listing and log download requests.
     private val client: OkHttpClient = defaultOkHttpClient(),
+    // Provider returning the current user hand preference override.
     private val handPreference: () -> HandPreference = { HandPreference.AUTO },
+    // Provider returning the current center deadzone width in meters.
     private val deadzoneMeters: () -> Float = { 0.05f },
+    // Callback notified during multi-file backfills so the UI can show progress.
     private val onProgressState: (ServerConnectionState) -> Unit = {},
+    // Time zone used when parsing log filenames and timestamps.
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) {
+    // Mutex ensuring only one sync cycle executes at a time.
     private val syncMutex = Mutex()
+    // Cached per-file EttLogParser instances retained across incremental tail polls.
     private val parsers = mutableMapOf<String, EttLogParser>()
+    // Dominant hand carried forward across sequential log files.
     private var carriedHand: DominantHand? = null
+    // Table side carried forward across sequential log files.
     private var carriedSide: TableSide = TableSide.SPECTATOR
+    // Becomes true after the first sync completes so later polls treat new shots as live.
     private var hasCompletedInitialCatchup: Boolean = false
 
+    // Clears in-memory parser caches and state, typically after wiping stored history.
     fun resetRuntimeState() {
         parsers.clear()
         carriedHand = null
@@ -53,6 +75,7 @@ class HttpLogSyncManager(
         hasCompletedInitialCatchup = false
     }
 
+    // Polls the HTTP server directory, backfills older logs, and tails the active log file.
     suspend fun syncOnce(nowMs: Long = System.currentTimeMillis()): SyncCycleResult = syncMutex.withLock {
         val rootBase = baseUrl.trimEnd('/')
         val listingUrl = "$rootBase/getListing?path=logs"
@@ -229,16 +252,25 @@ class HttpLogSyncManager(
         )
     }
 
+    // Internal summary returned after downloading and parsing one remote log file.
     private data class FileSyncResult(
+        // Shots parsed and newly committed for this file.
         val insertedShots: List<ShotEventEntity>,
+        // Player table side at the end of parsing this file.
         val tableSide: TableSide,
+        // Detected dominant hand from this file, if any.
         val detectedHand: DominantHand?,
+        // Active opponent username at the end of this file, if any.
         val opponent: String?,
+        // Active opponent ELO rating string at the end of this file, if known.
         val opponentElo: String?,
+        // Current rally streak at the end of this file.
         val rallyStreak: Int,
+        // Best rally streak seen in this file.
         val bestRallyStreak: Int
     )
 
+    // Downloads new bytes for a single log file, parses complete lines, and commits the batch.
     private suspend fun syncSingleFile(
         rootBase: String,
         remoteFile: RemoteLogFile,
@@ -362,6 +394,7 @@ class HttpLogSyncManager(
         )
     }
 
+    // Retries syncing a remote log file from byte offset 0 after detecting truncation or rotation.
     private suspend fun syncSingleFileFromZero(
         rootBase: String,
         remoteFile: RemoteLogFile,
@@ -373,6 +406,7 @@ class HttpLogSyncManager(
         return syncSingleFile(rootBase, remoteFile, resetWatermark, isLatestFile, nowMs)
     }
 
+    // Returns the cached EttLogParser for a file or creates a new one seeded from its watermark.
     private fun getOrCreateParser(
         remoteFile: RemoteLogFile,
         watermark: IngestedFileEntity?
@@ -400,6 +434,7 @@ class HttpLogSyncManager(
         }
     }
 
+    // Reads newline-terminated lines from an HTTP stream into the parser and returns committed bytes.
     private fun consumeStream(
         stream: java.io.InputStream,
         parser: EttLogParser
@@ -428,6 +463,7 @@ class HttpLogSyncManager(
         return bytesCommitted
     }
 
+    // Discards the first bytesToSkip bytes when the server ignores Range headers and sends 200 OK.
     private fun skipExactBytes(stream: java.io.InputStream, bytesToSkip: Long) {
         var remaining = bytesToSkip
         val buf = ByteArray(32 * 1024)
@@ -438,10 +474,14 @@ class HttpLogSyncManager(
         }
     }
 
+    // Default HTTP configuration and live-tail threshold constants.
     companion object {
+        // Default localhost base URL for ETT's FileShareManager HTTP server on Quest/Android.
         const val DEFAULT_BASE_URL = "http://127.0.0.1:8090"
+        // Maximum age in milliseconds for initial-catchup shots to still trigger live notifications.
         private const val LIVE_THRESHOLD_MS = 15_000L
 
+        // Builds the default OkHttpClient with short connect and read timeouts for local polling.
         fun defaultOkHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
                 .connectTimeout(2000, TimeUnit.MILLISECONDS)

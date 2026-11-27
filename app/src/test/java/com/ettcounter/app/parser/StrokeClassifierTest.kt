@@ -14,8 +14,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Unit tests verifying wing, spin, handedness, and outlier filtering in StrokeClassifier.
 class StrokeClassifierTest {
 
+    // Verifies right-handed Side A shots map positive X to forehand and negative X to backhand.
     @Test
     fun `right handed SideA classifies positive X as forehand and negative X as backhand`() {
         val fh = StrokeClassifier.classify(
@@ -46,6 +48,7 @@ class StrokeClassifierTest {
         assertEquals(SpinType.CHOP, bh.spinType)
     }
 
+    // Verifies Side B orientation inverts lateral X and spin X signs relative to Side A.
     @Test
     fun `right handed SideB flips lateral and spin signs`() {
         val fhOnSideB = StrokeClassifier.classify(
@@ -62,6 +65,7 @@ class StrokeClassifierTest {
         assertTrue(fhOnSideB.isServe)
     }
 
+    // Verifies left-handed players invert forehand and backhand lateral wing mapping.
     @Test
     fun `left handed player flips forehand and backhand sides`() {
         val leftFh = StrokeClassifier.classify(
@@ -77,6 +81,7 @@ class StrokeClassifierTest {
         assertEquals(SpinType.FLAT, leftFh.spinType)
     }
 
+    // Verifies zero deadzone disables middle shots and out-of-bounds contacts are rejected.
     @Test
     fun `deadzone 0 makes center shots binary and rejects floor or side-table outliers`() {
         val binaryCenter = StrokeClassifier.classify(

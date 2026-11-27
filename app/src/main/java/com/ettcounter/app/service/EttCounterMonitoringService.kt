@@ -31,14 +31,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+// Singleton controller exposing live session state and commands to control monitoring service.
 object MonitoringController {
+    // Backing mutable state flow for the active live monitoring snapshot.
     private val _liveSnapshot = MutableStateFlow(LiveSessionSnapshot())
+    // Read-only state flow observed by the UI to display live shot counts and connection status.
     val liveSnapshot: StateFlow<LiveSessionSnapshot> = _liveSnapshot.asStateFlow()
 
+    // Atomically transforms the current live session snapshot.
     internal fun updateSnapshot(transform: (LiveSessionSnapshot) -> LiveSessionSnapshot) {
         _liveSnapshot.update(transform)
     }
 
+    // Starts the foreground monitoring service to continuously poll ETT logs.
     fun startMonitoring(context: Context) {
         val intent = Intent(context, EttCounterMonitoringService::class.java).apply {
             action = EttCounterMonitoringService.ACTION_START
@@ -46,6 +51,7 @@ object MonitoringController {
         context.startForegroundService(intent)
     }
 
+    // Requests the foreground monitoring service to stop polling and shut down.
     fun stopMonitoring(context: Context) {
         val intent = Intent(context, EttCounterMonitoringService::class.java).apply {
             action = EttCounterMonitoringService.ACTION_STOP
@@ -53,6 +59,7 @@ object MonitoringController {
         context.startService(intent)
     }
 
+    // Triggers a one-off log synchronization pass via the monitoring service.
     fun syncOnceNow(context: Context) {
         val intent = Intent(context, EttCounterMonitoringService::class.java).apply {
             action = EttCounterMonitoringService.ACTION_SYNC_ONCE
@@ -60,6 +67,7 @@ object MonitoringController {
         context.startService(intent)
     }
 
+    // Resets the in-memory live session counters without deleting persisted database history.
     fun resetLiveSession() {
         _liveSnapshot.update {
             it.copy(
@@ -81,18 +89,24 @@ object MonitoringController {
     }
 }
 
+// Foreground Android service that polls ETT logs, updates live counters, and plays audio cues.
 class EttCounterMonitoringService : Service() {
 
+    // Background IO coroutine scope for log polling loops.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Active coroutine job running the periodic sync polling loop, if monitoring.
     private var pollJob: Job? = null
+    // Audio engine used to play chimes and TTS milestone announcements.
     private lateinit var feedbackEngine: FeedbackEngine
 
+    // Initializes the audio feedback engine and registers the notification channel.
     override fun onCreate() {
         super.onCreate()
         feedbackEngine = FeedbackEngine(this)
         ensureNotificationChannel()
     }
 
+    // Handles start, stop, and single-sync intent actions sent to the service.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
@@ -113,6 +127,7 @@ class EttCounterMonitoringService : Service() {
         }
     }
 
+    // Promotes the service to foreground with a persistent status notification.
     private fun startForegroundWithNotification() {
         val notification = buildNotification(MonitoringController.liveSnapshot.value)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -126,6 +141,7 @@ class EttCounterMonitoringService : Service() {
         }
     }
 
+    // Launches the continuous polling coroutine if not already active.
     private fun startPolling() {
         if (pollJob?.isActive == true) return
         MonitoringController.updateSnapshot { it.copy(isMonitoring = true) }
@@ -138,6 +154,7 @@ class EttCounterMonitoringService : Service() {
         }
     }
 
+    // Cancels the active polling loop and resets monitoring state to Idle.
     private fun stopPolling() {
         pollJob?.cancel()
         pollJob = null
@@ -146,6 +163,7 @@ class EttCounterMonitoringService : Service() {
         }
     }
 
+    // Executes one sync cycle, updates live counters/audio/notification, and returns next delay.
     private suspend fun performSingleSync(): Long {
         val app = application as EttCounterApplication
         val prefs = app.currentPreferences()
@@ -235,6 +253,7 @@ class EttCounterMonitoringService : Service() {
         }
     }
 
+    // Creates the low-importance notification channel used by the foreground service.
     private fun ensureNotificationChannel() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
@@ -248,6 +267,7 @@ class EttCounterMonitoringService : Service() {
         nm.createNotificationChannel(channel)
     }
 
+    // Builds the ongoing status notification reflecting the current connection and shot counts.
     private fun buildNotification(snap: LiveSessionSnapshot): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
@@ -289,8 +309,10 @@ class EttCounterMonitoringService : Service() {
             .build()
     }
 
+    // Returns null because this service does not support client binding.
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Cancels polling, cleans up coroutines, and releases audio resources on service teardown.
     override fun onDestroy() {
         pollJob?.cancel()
         scope.cancel()
@@ -298,11 +320,17 @@ class EttCounterMonitoringService : Service() {
         super.onDestroy()
     }
 
+    // Service intent actions and notification identifier constants.
     companion object {
+        // Intent action to start continuous foreground log monitoring.
         const val ACTION_START = "com.ettcounter.app.action.START"
+        // Intent action to stop monitoring and remove the foreground notification.
         const val ACTION_STOP = "com.ettcounter.app.action.STOP"
+        // Intent action to run a single background sync without continuous polling.
         const val ACTION_SYNC_ONCE = "com.ettcounter.app.action.SYNC_ONCE"
+        // Notification channel ID for the foreground monitoring status notification.
         private const val CHANNEL_ID = "ett_monitoring_channel"
+        // Fixed notification ID used to post and update the foreground notification.
         private const val NOTIFICATION_ID = 1001
     }
 }
