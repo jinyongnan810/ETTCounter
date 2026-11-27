@@ -17,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.URLEncoder
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -36,6 +37,7 @@ class HttpLogSyncManager(
     private val client: OkHttpClient = defaultOkHttpClient(),
     private val handPreference: () -> HandPreference = { HandPreference.AUTO },
     private val deadzoneMeters: () -> Float = { 0.05f },
+    private val onProgressState: (ServerConnectionState) -> Unit = {},
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) {
     private val syncMutex = Mutex()
@@ -52,13 +54,18 @@ class HttpLogSyncManager(
     }
 
     suspend fun syncOnce(nowMs: Long = System.currentTimeMillis()): SyncCycleResult = syncMutex.withLock {
-        val normalizedBase = baseUrl.trimEnd('/') + "/"
-        val listReq = Request.Builder().url(normalizedBase).get().build()
+        val rootBase = baseUrl.trimEnd('/')
+        val listingUrl = "$rootBase/getListing?path=logs"
+        val listReq = Request.Builder().url(listingUrl).get().build()
 
-        val listingBody = try {
+        val remoteFiles = try {
             client.newCall(listReq).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    if (resp.code == 404) {
+                when {
+                    resp.isSuccessful -> {
+                        val body = resp.body?.string().orEmpty()
+                        HttpDirectoryParser.parseFileShareListingJson(body, zoneId)
+                    }
+                    resp.code == 404 -> {
                         return SyncCycleResult(
                             connectionState = ServerConnectionState.NoLogsFound,
                             newlyIngestedShots = emptyList(),
@@ -69,17 +76,18 @@ class HttpLogSyncManager(
                             latestBestRallyStreak = 0
                         )
                     }
-                    return SyncCycleResult(
-                        connectionState = ServerConnectionState.Unreachable("HTTP ${resp.code}"),
-                        newlyIngestedShots = emptyList(),
-                        isLiveTailEvents = false,
-                        latestOpponent = null,
-                        latestOpponentElo = null,
-                        latestRallyStreak = 0,
-                        latestBestRallyStreak = 0
-                    )
+                    else -> {
+                        return SyncCycleResult(
+                            connectionState = ServerConnectionState.Unreachable("HTTP ${resp.code}"),
+                            newlyIngestedShots = emptyList(),
+                            isLiveTailEvents = false,
+                            latestOpponent = null,
+                            latestOpponentElo = null,
+                            latestRallyStreak = 0,
+                            latestBestRallyStreak = 0
+                        )
+                    }
                 }
-                resp.body?.string().orEmpty()
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -95,7 +103,6 @@ class HttpLogSyncManager(
             )
         }
 
-        val remoteFiles = HttpDirectoryParser.parseDirectoryListing(listingBody, zoneId)
         if (remoteFiles.isEmpty()) {
             return SyncCycleResult(
                 connectionState = ServerConnectionState.NoLogsFound,
@@ -120,6 +127,10 @@ class HttpLogSyncManager(
             val isLatestFile = (index == totalFiles - 1)
             val existingWatermark = dao.getIngestedFile(remoteFile.fileName)
 
+            val sizeMatchesOffset = existingWatermark != null &&
+                remoteFile.sizeBytes != null &&
+                remoteFile.sizeBytes == existingWatermark.lastByteOffset
+
             if (existingWatermark?.isFinalized == true && !isLatestFile) {
                 carriedHand = existingWatermark.lastPaddleHand?.let {
                     runCatching { DominantHand.valueOf(it) }.getOrNull()
@@ -130,8 +141,39 @@ class HttpLogSyncManager(
                 continue
             }
 
+            // Fast skip on unchanged file size (critical because ETT Mono-HTTPAPI ignores Range headers)
+            if (sizeMatchesOffset) {
+                val wm = existingWatermark!!
+                if (!isLatestFile && !wm.isFinalized) {
+                    dao.upsertIngestedFile(wm.copy(isFinalized = true, updatedAtMs = nowMs))
+                }
+                carriedHand = wm.lastPaddleHand?.let {
+                    runCatching { DominantHand.valueOf(it) }.getOrNull()
+                } ?: carriedHand
+                carriedSide = wm.lastTableSide?.let {
+                    runCatching { TableSide.valueOf(it) }.getOrNull()
+                } ?: carriedSide
+                if (isLatestFile) {
+                    finalState = ServerConnectionState.Tailing(
+                        activeFileName = remoteFile.fileName,
+                        tableSide = carriedSide,
+                        detectedHand = carriedHand
+                    )
+                }
+                continue
+            }
+
+            if (!isLatestFile) {
+                val backfillState = ServerConnectionState.Backfilling(
+                    currentFile = remoteFile.fileName,
+                    fileIndex = index + 1,
+                    totalFiles = totalFiles
+                )
+                onProgressState(backfillState)
+            }
+
             val fileResult = syncSingleFile(
-                normalizedBase = normalizedBase,
+                rootBase = rootBase,
                 remoteFile = remoteFile,
                 existingWatermark = existingWatermark,
                 isLatestFile = isLatestFile,
@@ -143,7 +185,6 @@ class HttpLogSyncManager(
                     if (hasCompletedInitialCatchup) {
                         liveShotsCollected.addAll(fileResult.insertedShots)
                     } else {
-                        // Only treat recent shots (last 15s) as live during initial catch-up
                         liveShotsCollected.addAll(
                             fileResult.insertedShots.filter { nowMs - it.timestampMs <= LIVE_THRESHOLD_MS }
                         )
@@ -199,22 +240,29 @@ class HttpLogSyncManager(
     )
 
     private suspend fun syncSingleFile(
-        normalizedBase: String,
+        rootBase: String,
         remoteFile: RemoteLogFile,
         existingWatermark: IngestedFileEntity?,
         isLatestFile: Boolean,
         nowMs: Long
     ): FileSyncResult? {
         var offset = existingWatermark?.lastByteOffset ?: 0L
-        val fileUrl = normalizedBase + remoteFile.fileName
+        if (remoteFile.sizeBytes != null && remoteFile.sizeBytes < offset) {
+            // File shrunk/rotated in place -> reset offset to 0, keep timestamp watermark
+            offset = 0L
+            parsers.remove(remoteFile.fileName)
+        }
+
+        val encodedPath = URLEncoder.encode(remoteFile.remotePath, "UTF-8").replace("+", "%20")
+        val fileUrl = "$rootBase/downloadFile?path=$encodedPath"
 
         val reqBuilder = Request.Builder().url(fileUrl).get()
         if (offset > 0L) {
             reqBuilder.header("Range", "bytes=$offset-")
         }
 
-        val insertedShots = mutableListOf<ShotEventEntity>()
-        val parser = getOrCreateParser(remoteFile, existingWatermark)
+        val effectiveWatermark = existingWatermark?.copy(lastByteOffset = offset)
+        val parser = getOrCreateParser(remoteFile, effectiveWatermark)
 
         val bytesConsumedResult = try {
             client.newCall(reqBuilder.build()).execute().use { resp ->
@@ -226,19 +274,17 @@ class HttpLogSyncManager(
                     200 -> {
                         val stream = resp.body?.byteStream() ?: return null
                         if (offset > 0L) {
-                            // Server ignored Range header; skip already-read bytes before parsing
                             skipExactBytes(stream, offset)
                         }
                         consumeStream(stream, parser)
                     }
                     416 -> {
-                        val contentRange = resp.header("Content-Range") // e.g., bytes */12345
+                        val contentRange = resp.header("Content-Range")
                         val totalLen = contentRange?.substringAfter('/')?.toLongOrNull()
                         if (totalLen != null && totalLen < offset) {
-                            // Truncated or rotated in place -> reset offset to 0, keep timestamp watermark!
                             offset = 0L
                             parsers.remove(remoteFile.fileName)
-                            return syncSingleFileFromZero(normalizedBase, remoteFile, existingWatermark, isLatestFile, nowMs)
+                            return syncSingleFileFromZero(rootBase, remoteFile, existingWatermark, isLatestFile, nowMs)
                         }
                         0L
                     }
@@ -290,7 +336,12 @@ class HttpLogSyncManager(
             updatedAtMs = nowMs
         )
 
-        if (output.newShots.isNotEmpty() || output.updatedMatches.isNotEmpty() || bytesConsumedResult > 0L || existingWatermark == null || newWatermark.isFinalized != existingWatermark.isFinalized) {
+        if (output.newShots.isNotEmpty() ||
+            output.updatedMatches.isNotEmpty() ||
+            bytesConsumedResult > 0L ||
+            existingWatermark == null ||
+            newWatermark.isFinalized != existingWatermark.isFinalized
+        ) {
             dao.commitParsedBatch(
                 session = sessionEntity,
                 matches = output.updatedMatches,
@@ -298,11 +349,10 @@ class HttpLogSyncManager(
                 watermark = newWatermark,
                 lastShotOutcomeUpdate = output.lastShotOutcomeUpdate
             )
-            insertedShots.addAll(output.newShots)
         }
 
         return FileSyncResult(
-            insertedShots = insertedShots,
+            insertedShots = output.newShots,
             tableSide = output.tableSide,
             detectedHand = output.detectedHand ?: carriedHand,
             opponent = output.currentOpponent,
@@ -313,14 +363,14 @@ class HttpLogSyncManager(
     }
 
     private suspend fun syncSingleFileFromZero(
-        normalizedBase: String,
+        rootBase: String,
         remoteFile: RemoteLogFile,
         existingWatermark: IngestedFileEntity?,
         isLatestFile: Boolean,
         nowMs: Long
     ): FileSyncResult? {
         val resetWatermark = existingWatermark?.copy(lastByteOffset = 0L)
-        return syncSingleFile(normalizedBase, remoteFile, resetWatermark, isLatestFile, nowMs)
+        return syncSingleFile(rootBase, remoteFile, resetWatermark, isLatestFile, nowMs)
     }
 
     private fun getOrCreateParser(
@@ -375,14 +425,12 @@ class HttpLogSyncManager(
                 }
             }
         }
-        // Any trailing bytes without '\n' are NOT committed to offset, so the next
-        // HTTP Range request starting at offset re-fetches the complete line cleanly.
         return bytesCommitted
     }
 
     private fun skipExactBytes(stream: java.io.InputStream, bytesToSkip: Long) {
         var remaining = bytesToSkip
-        val buf = ByteArray(16 * 1024)
+        val buf = ByteArray(32 * 1024)
         while (remaining > 0) {
             val n = stream.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
             if (n <= 0) break
@@ -391,13 +439,13 @@ class HttpLogSyncManager(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://127.0.0.1:8090/logs/"
+        const val DEFAULT_BASE_URL = "http://127.0.0.1:8090"
         private const val LIVE_THRESHOLD_MS = 15_000L
 
         fun defaultOkHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
-                .connectTimeout(1500, TimeUnit.MILLISECONDS)
-                .readTimeout(3000, TimeUnit.MILLISECONDS)
+                .connectTimeout(2000, TimeUnit.MILLISECONDS)
+                .readTimeout(15000, TimeUnit.MILLISECONDS)
                 .build()
         }
     }

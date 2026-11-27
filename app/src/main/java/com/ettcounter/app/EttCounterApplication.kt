@@ -4,6 +4,7 @@ import android.app.Application
 import com.ettcounter.app.data.db.EttCounterDatabase
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.data.prefs.UserPreferencesRepository
+import com.ettcounter.app.service.MonitoringController
 import com.ettcounter.app.sync.HttpLogSyncManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,10 @@ class EttCounterApplication : Application() {
         HttpLogSyncManager(
             dao = database.dao(),
             handPreference = { preferencesState.value.handPreference },
-            deadzoneMeters = { preferencesState.value.deadzoneMeters }
+            deadzoneMeters = { preferencesState.value.deadzoneMeters },
+            onProgressState = { state ->
+                MonitoringController.updateSnapshot { it.copy(connectionState = state) }
+            }
         )
     }
 

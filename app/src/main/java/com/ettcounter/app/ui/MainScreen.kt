@@ -115,6 +115,25 @@ fun MainScreen(viewModel: MainViewModel) {
                     connectionState = live.connectionState,
                     onRetry = viewModel::syncAndBackfillNow
                 )
+            } else if (live.connectionState is ServerConnectionState.Backfilling) {
+                val bf = live.connectionState as ServerConnectionState.Backfilling
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(EttColors.Middle.copy(alpha = 0.14f))
+                        .border(1.dp, EttColors.Middle.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Backfilling missed ETT logs (${bf.fileIndex}/${bf.totalFiles}): ${bf.currentFile}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = EttColors.Middle,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             when (selectedTab) {
@@ -261,15 +280,13 @@ private fun LiveTodayContent(
     onResetLive: () -> Unit
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Hero Live Counters Row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val total = live.totalRallyShots.coerceAtLeast(1)
             HeroCounterCard(
@@ -298,7 +315,7 @@ private fun LiveTodayContent(
         // Middle Row: Live Breakdown vs Today Persistent Totals
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionCard(
                 title = "Live Session Breakdown",
@@ -306,7 +323,7 @@ private fun LiveTodayContent(
                     TextButton(onClick = onResetLive) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Counter")
+                        Text("Reset")
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -318,7 +335,7 @@ private fun LiveTodayContent(
                         Triple("BH", live.backhandCount, EttColors.Backhand)
                     )
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 StackedRatioBar(
                     segments = listOf(
                         Triple("Topspin", live.topspinCount, EttColors.Topspin),
@@ -327,7 +344,7 @@ private fun LiveTodayContent(
                     )
                 )
                 if (live.currentOpponent != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Active Match: vs ${live.currentOpponent} ${live.currentOpponentElo?.let { "($it ELO)" } ?: ""}",
                         style = MaterialTheme.typography.bodySmall,
@@ -355,7 +372,7 @@ private fun LiveTodayContent(
                         fontWeight = FontWeight.Bold,
                         color = EttColors.TextPrimary
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     StackedRatioBar(
                         segments = listOf(
                             Triple("FH", ts.forehandCount, EttColors.Forehand),
@@ -363,7 +380,7 @@ private fun LiveTodayContent(
                             Triple("BH", ts.backhandCount, EttColors.Backhand)
                         )
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Avg/Peak Speed: ${"%.1f".format(ts.avgSpeedMps)} / ${"%.1f".format(ts.maxSpeedMps)} m/s · Max Spin: ${"%.0f".format(ts.maxTotalRpm)} rpm",
                         style = MaterialTheme.typography.bodySmall,
@@ -373,8 +390,13 @@ private fun LiveTodayContent(
             }
         }
 
-        // Recent Shots Feed
-        SectionCard(title = "Recent Stored Shots") {
+        // Recent Shots Feed (fits remaining fixed panel height without scrolling)
+        SectionCard(
+            title = "Recent Stored Shots",
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
             if (recentShots.isEmpty()) {
                 Text(
                     text = "Waiting for shots...",
@@ -383,13 +405,13 @@ private fun LiveTodayContent(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    recentShots.take(5).forEach { shot ->
+                    recentShots.take(3).forEach { shot ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(EttColors.SurfaceVariant.copy(alpha = 0.5f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             val wingColor = when (shot.wing) {
@@ -744,7 +766,7 @@ private fun HeroCounterCard(
             .clip(RoundedCornerShape(14.dp))
             .background(EttColors.Surface)
             .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-            .padding(16.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
             text = title,
@@ -752,14 +774,14 @@ private fun HeroCounterCard(
             fontWeight = FontWeight.Bold,
             color = accent
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = count.toString(),
-            fontSize = 44.sp,
+            fontSize = 36.sp,
             fontWeight = FontWeight.ExtraBold,
             color = EttColors.TextPrimary
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,
@@ -780,7 +802,7 @@ private fun SectionCard(
             .clip(RoundedCornerShape(12.dp))
             .background(EttColors.Surface)
             .border(1.dp, EttColors.Border, RoundedCornerShape(12.dp))
-            .padding(14.dp)
+            .padding(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -795,7 +817,7 @@ private fun SectionCard(
             )
             trailing?.invoke()
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         content()
     }
 }

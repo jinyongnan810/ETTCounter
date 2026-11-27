@@ -1,5 +1,6 @@
 package com.ettcounter.app.sync
 
+import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -7,7 +8,10 @@ import java.util.Locale
 
 data class RemoteLogFile(
     val fileName: String,
-    val fileStartTimeMs: Long
+    val remotePath: String,
+    val fileStartTimeMs: Long,
+    val sizeBytes: Long? = null,
+    val lastModifiedMs: Long? = null
 )
 
 object HttpDirectoryParser {
@@ -16,7 +20,43 @@ object HttpDirectoryParser {
     private val fileNameTimeRegex = Regex("""ALL-(\d{2}\.\d{2}\.\d{4}\.\d{1,2}\.\d{2}\.\d{2}\.(?:AM|PM))\.log""", RegexOption.IGNORE_CASE)
     private val fileTimeFormatter = DateTimeFormatter.ofPattern("MM.dd.yyyy.h.mm.ss.a", Locale.US)
 
-    fun parseDirectoryListing(body: String, zoneId: ZoneId = ZoneId.systemDefault()): List<RemoteLogFile> {
+    /**
+     * Parses ETT FileShareManager's `/getListing?path=logs` JSON payload:
+     * `{"output":[{"name":"ALL-...log","path":"logs/ALL-...log","type":"file","lastModified":"...","size":"..."}]}`
+     */
+    fun parseFileShareListingJson(jsonBody: String, zoneId: ZoneId = ZoneId.systemDefault()): List<RemoteLogFile> {
+        val root = runCatching { JSONObject(jsonBody) }.getOrNull() ?: return emptyList()
+        val output = root.optJSONArray("output") ?: return emptyList()
+        val files = mutableListOf<RemoteLogFile>()
+
+        for (i in 0 until output.length()) {
+            val item = output.optJSONObject(i) ?: continue
+            val type = item.optString("type")
+            if (type != "file") continue
+            val name = item.optString("name")
+            if (!name.startsWith("ALL-", ignoreCase = true) || !name.endsWith(".log", ignoreCase = true)) {
+                continue
+            }
+            val path = item.optString("path").ifEmpty { "logs/$name" }
+            val size = item.optString("size").toLongOrNull()
+                ?: item.optLong("size", -1L).takeIf { it >= 0L }
+            val lastMod = item.optString("lastModified").toLongOrNull()
+                ?: item.optLong("lastModified", -1L).takeIf { it >= 0L }
+            files.add(
+                RemoteLogFile(
+                    fileName = name,
+                    remotePath = path,
+                    fileStartTimeMs = parseFileStartTimeMillis(name, zoneId),
+                    sizeBytes = size,
+                    lastModifiedMs = lastMod
+                )
+            )
+        }
+
+        return files.sortedWith(compareBy<RemoteLogFile> { it.fileStartTimeMs }.thenBy { it.fileName })
+    }
+
+    fun parseHtmlDirectoryListing(body: String, zoneId: ZoneId = ZoneId.systemDefault()): List<RemoteLogFile> {
         val foundNames = linkedSetOf<String>()
 
         hrefRegex.findAll(body).forEach { match ->
@@ -32,6 +72,7 @@ object HttpDirectoryParser {
         return foundNames.map { name ->
             RemoteLogFile(
                 fileName = name,
+                remotePath = "logs/$name",
                 fileStartTimeMs = parseFileStartTimeMillis(name, zoneId)
             )
         }.sortedWith(compareBy<RemoteLogFile> { it.fileStartTimeMs }.thenBy { it.fileName })

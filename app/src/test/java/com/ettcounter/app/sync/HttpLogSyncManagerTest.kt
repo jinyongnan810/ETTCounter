@@ -42,7 +42,7 @@ class HttpLogSyncManagerTest {
 
     @Test
     fun `returns Unreachable when port is closed`() = runTest {
-        val url = server.url("/logs/").toString()
+        val url = server.url("/").toString()
         server.shutdown()
 
         val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = url, zoneId = ZoneOffset.UTC)
@@ -51,15 +51,17 @@ class HttpLogSyncManagerTest {
     }
 
     @Test
-    fun `returns NoLogsFound when directory has no ALL log files`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("<html><body>Empty</body></html>"))
-        val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/logs/").toString(), zoneId = ZoneOffset.UTC)
+    fun `returns NoLogsFound when getListing has no ALL log files`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"output":[]}""")
+        )
+        val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
         val result = manager.syncOnce()
         assertEquals(ServerConnectionState.NoLogsFound, result.connectionState)
     }
 
     @Test
-    fun `backfills older files chronologically and tails incremental Range without duplicates`() = runTest {
+    fun `backfills older files chronologically via FileShareManager JSON and skips unchanged files`() = runTest {
         val file1 = "ALL-11.24.2026.7.20.40.PM.log"
         val file2 = "ALL-11.26.2026.10.03.06.PM.log"
 
@@ -76,17 +78,32 @@ class HttpLogSyncManagerTest {
             [11/26/2026 22:10:25][439242,51195][MPMatch]Sending ball hit to opponent: p:(0.40,1.00,1.50)  v:(0.0,1.8,-7.0)  r:(-9000,0,0)
         """.trimIndent() + "\n"
 
-        val rangeHeadersSeen = mutableListOf<String?>()
+        var downloadRequestsCount = 0
 
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path ?: ""
                 return when {
-                    path == "/logs/" -> MockResponse().setResponseCode(200).setBody(
-                        """<a href="$file2">$file2</a><a href="$file1">$file1</a>"""
-                    )
-                    path == "/logs/$file1" -> serveWithRange(content1, request.getHeader("Range"), rangeHeadersSeen)
-                    path == "/logs/$file2" -> serveWithRange(content2, request.getHeader("Range"), rangeHeadersSeen)
+                    path == "/getListing?path=logs" -> {
+                        val size1 = content1.toByteArray(Charsets.UTF_8).size
+                        val size2 = content2.toByteArray(Charsets.UTF_8).size
+                        MockResponse().setResponseCode(200).setBody(
+                            """
+                            {"output":[
+                              {"name":"$file2","path":"logs/$file2","type":"file","lastModified":"1795702781558","size":"$size2"},
+                              {"name":"$file1","path":"logs/$file1","type":"file","lastModified":"1795518630725","size":"$size1"}
+                            ]}
+                            """.trimIndent()
+                        )
+                    }
+                    path.startsWith("/downloadFile?path=") -> {
+                        downloadRequestsCount++
+                        when {
+                            path.contains(file1) -> MockResponse().setResponseCode(200).setBody(content1)
+                            path.contains(file2) -> MockResponse().setResponseCode(200).setBody(content2)
+                            else -> MockResponse().setResponseCode(404)
+                        }
+                    }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -94,7 +111,7 @@ class HttpLogSyncManagerTest {
 
         val manager = HttpLogSyncManager(
             dao = fakeDao,
-            baseUrl = server.url("/logs/").toString(),
+            baseUrl = server.url("/").toString(),
             zoneId = ZoneOffset.UTC
         )
 
@@ -102,15 +119,16 @@ class HttpLogSyncManagerTest {
         val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
         assertTrue(res1.connectionState is ServerConnectionState.Tailing)
         assertEquals(2, fakeDao.shots.size)
+        assertEquals(2, downloadRequestsCount)
         assertTrue(fakeDao.watermarks[file1]!!.isFinalized)
         assertEquals(content1.toByteArray().size.toLong(), fakeDao.watermarks[file1]!!.lastByteOffset)
         assertEquals(content2.toByteArray().size.toLong(), fakeDao.watermarks[file2]!!.lastByteOffset)
 
-        // Sync #2 with NO new data: 0 new shots, file1 skipped, file2 queried with Range
-        rangeHeadersSeen.clear()
+        // Sync #2 with NO size change: ZERO download requests!
+        downloadRequestsCount = 0
         val res2 = manager.syncOnce(nowMs = 2_000_000_001_000L)
         assertEquals(2, fakeDao.shots.size)
-        assertEquals(listOf("bytes=${content2.toByteArray().size}-"), rangeHeadersSeen)
+        assertEquals(0, downloadRequestsCount)
         assertTrue(res2.newlyIngestedShots.isEmpty())
 
         // Append partial line without newline -> must NOT advance offset or emit partial shot
@@ -119,35 +137,11 @@ class HttpLogSyncManagerTest {
         manager.syncOnce(nowMs = 2_000_000_002_000L)
         assertEquals(2, fakeDao.shots.size)
 
-        // Complete the line with newline -> must emit the 3rd shot cleanly
+        // Complete the line with newline -> must emit the 3rd shot cleanly even when server returns 200 OK full file
         content2 += "5,1.50)  v:(0.0,1.9,-7.5)  r:(-10000,0,0)\n"
         val res4 = manager.syncOnce(nowMs = 2_000_000_003_000L)
         assertEquals(3, fakeDao.shots.size)
         assertEquals(1, res4.newlyIngestedShots.size)
-    }
-
-    private fun serveWithRange(
-        fullText: String,
-        rangeHeader: String?,
-        recorder: MutableList<String?>
-    ): MockResponse {
-        val bytes = fullText.toByteArray(Charsets.UTF_8)
-        if (rangeHeader == null) {
-            return MockResponse().setResponseCode(200).setBody(fullText)
-        }
-        recorder.add(rangeHeader)
-        val start = rangeHeader.removePrefix("bytes=").substringBefore('-').toInt()
-        return if (start >= bytes.size) {
-            MockResponse()
-                .setResponseCode(416)
-                .addHeader("Content-Range", "bytes */${bytes.size}")
-        } else {
-            val slice = bytes.copyOfRange(start, bytes.size).toString(Charsets.UTF_8)
-            MockResponse()
-                .setResponseCode(206)
-                .addHeader("Content-Range", "bytes $start-${bytes.size - 1}/${bytes.size}")
-                .setBody(slice)
-        }
     }
 
     private class FakeEttCounterDao : EttCounterDao {

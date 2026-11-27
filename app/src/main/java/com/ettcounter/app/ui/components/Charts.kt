@@ -53,9 +53,9 @@ fun SetupDiagnosticsCard(
         "No ETT Log Files Found on Port 8090"
     }
     val detail = if (isUnreachable) {
-        "Could not connect to http://127.0.0.1:8090/logs/. Open Eleven Table Tennis on your Quest and enable both settings:"
+        "Could not connect to http://127.0.0.1:8090. Open Eleven Table Tennis on your Quest and enable both settings:"
     } else {
-        "Connected to ETT file server, but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:"
+        "Connected to ETT file server (port 8090), but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:"
     }
 
     Column(

@@ -229,7 +229,7 @@ class EttCounterMonitoringService : Service() {
         }
 
         return when (result.connectionState) {
-            is ServerConnectionState.Tailing -> 350L
+            is ServerConnectionState.Tailing -> 500L
             is ServerConnectionState.Backfilling -> 100L
             else -> 1500L
         }
