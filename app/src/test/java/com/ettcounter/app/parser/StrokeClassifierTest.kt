@@ -30,6 +30,7 @@ class StrokeClassifierTest {
         assertEquals(Wing.FOREHAND, fh!!.wing)
         assertEquals(SpinType.TOPSPIN, fh.spinType)
         assertEquals(StrokeTier.HEAVY_LOOP, fh.strokeTier)
+        assertEquals(12000f / 360f, fh.topRevPerSec, 0.01f)
         assertFalse(fh.isServe)
 
         val bh = StrokeClassifier.classify(

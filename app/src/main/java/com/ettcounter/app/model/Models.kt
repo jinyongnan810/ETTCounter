@@ -96,7 +96,7 @@ data class LiveSessionSnapshot(
     val currentOpponentElo: String? = null,
     val lastShotWing: Wing? = null,
     val lastShotSpeedMps: Float? = null,
-    val lastShotSpinRpm: Float? = null,
+    val lastShotSpinRevPerSec: Float? = null,
     val lastUpdatedMs: Long = 0L
 ) {
     val totalRallyShots: Int get() = forehandCount + backhandCount + middleCount

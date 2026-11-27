@@ -85,8 +85,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         GROUP BY localDate
         ORDER BY localDate DESC
@@ -111,8 +111,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         GROUP BY localWeek
         ORDER BY localWeek DESC
@@ -137,8 +137,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         GROUP BY localMonth
         ORDER BY localMonth DESC
@@ -163,8 +163,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         """
     )
@@ -187,8 +187,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         WHERE localDate = :localDate
         """
@@ -212,8 +212,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         WHERE localWeek = :localWeek
         GROUP BY localDate
@@ -239,8 +239,8 @@ interface EttCounterDao {
             COUNT(DISTINCT localDate) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS avgTotalRpm,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRpm END), 0) AS maxTotalRpm
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM shot_events
         WHERE localMonth = :localMonth
         GROUP BY localDate
@@ -274,7 +274,7 @@ interface EttCounterDao {
             COUNT(DISTINCT se.matchId) AS matchCount,
             COALESCE(AVG(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS maxSpeedMps,
-            COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.totalRpm END), 0) AS maxTotalRpm
+            COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM play_sessions ps
         LEFT JOIN shot_events se ON ps.sessionId = se.sessionId
         GROUP BY ps.sessionId
@@ -305,7 +305,7 @@ interface EttCounterDao {
             COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.spinType = 'FLAT' THEN 1 ELSE 0 END), 0) AS flatCount,
             COALESCE(AVG(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS maxSpeedMps,
-            COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.totalRpm END), 0) AS maxTotalRpm
+            COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM matches m
         LEFT JOIN shot_events se ON m.matchId = se.matchId
         WHERE m.sessionId = :sessionId

@@ -74,7 +74,7 @@ object MonitoringController {
                 bestRallyStreak = 0,
                 lastShotWing = null,
                 lastShotSpeedMps = null,
-                lastShotSpinRpm = null,
+                lastShotSpinRevPerSec = null,
                 lastUpdatedMs = System.currentTimeMillis()
             )
         }
@@ -164,7 +164,7 @@ class EttCounterMonitoringService : Service() {
             var flat = prev.flatCount
             var lastWing = prev.lastShotWing
             var lastSpeed = prev.lastShotSpeedMps
-            var lastSpin = prev.lastShotSpinRpm
+            var lastSpin = prev.lastShotSpinRevPerSec
 
             if (result.isLiveTailEvents) {
                 for (shot in result.newlyIngestedShots) {
@@ -186,7 +186,7 @@ class EttCounterMonitoringService : Service() {
                     }
                     lastWing = wing
                     lastSpeed = shot.speedMps
-                    lastSpin = shot.totalRpm
+                    lastSpin = shot.totalRevPerSec
                     chimeWing = wing
 
                     val newTotal = fh + bh + mid
@@ -211,7 +211,7 @@ class EttCounterMonitoringService : Service() {
                 currentOpponentElo = result.latestOpponentElo,
                 lastShotWing = lastWing,
                 lastShotSpeedMps = lastSpeed,
-                lastShotSpinRpm = lastSpin,
+                lastShotSpinRevPerSec = lastSpin,
                 lastUpdatedMs = System.currentTimeMillis()
             )
         }

@@ -353,9 +353,9 @@ class EttLogParser(
             spinType = classified.spinType.name,
             strokeTier = classified.strokeTier.name,
             speedMps = classified.speedMps,
-            topRpm = classified.topRpm,
-            sideRpm = classified.sideRpm,
-            totalRpm = classified.totalRpm,
+            topRevPerSec = classified.topRevPerSec,
+            sideRevPerSec = classified.sideRevPerSec,
+            totalRevPerSec = classified.totalRevPerSec,
             contactX = pos.x,
             contactY = pos.y,
             contactZ = pos.z

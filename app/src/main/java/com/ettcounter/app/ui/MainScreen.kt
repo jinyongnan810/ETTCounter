@@ -382,7 +382,7 @@ private fun LiveTodayContent(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Avg/Peak Speed: ${"%.1f".format(ts.avgSpeedMps)} / ${"%.1f".format(ts.maxSpeedMps)} m/s · Max Spin: ${"%.0f".format(ts.maxTotalRpm)} rpm",
+                        text = "Avg/Peak Speed: ${"%.1f".format(ts.avgSpeedMps)} / ${"%.1f".format(ts.maxSpeedMps)} m/s · Max Spin: ${"%.1f".format(ts.maxTotalRevPerSec)} rev/s",
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.TextSecondary
                     )
@@ -426,7 +426,7 @@ private fun LiveTodayContent(
                                 color = wingColor
                             )
                             Text(
-                                text = "${"%.1f".format(shot.speedMps)} m/s · ${"%.0f".format(shot.topRpm)} top rpm",
+                                text = "${"%.1f".format(shot.speedMps)} m/s · ${"%.1f".format(shot.topRevPerSec)} top rev/s",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = EttColors.TextSecondary
                             )
@@ -697,7 +697,7 @@ private fun SessionDrillDownView(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Hand: ${session.dominantHand} · Avg/Peak Speed: ${"%.1f".format(session.avgSpeedMps)} / ${"%.1f".format(session.maxSpeedMps)} m/s · Max Spin: ${"%.0f".format(session.maxTotalRpm)} rpm",
+                text = "Hand: ${session.dominantHand} · Avg/Peak Speed: ${"%.1f".format(session.avgSpeedMps)} / ${"%.1f".format(session.maxSpeedMps)} m/s · Max Spin: ${"%.1f".format(session.maxTotalRevPerSec)} rev/s",
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )

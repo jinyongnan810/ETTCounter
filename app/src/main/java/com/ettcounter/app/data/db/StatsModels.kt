@@ -15,8 +15,8 @@ data class PeriodCountStats(
     val activeDaysCount: Int,
     val avgSpeedMps: Float,
     val maxSpeedMps: Float,
-    val avgTotalRpm: Float,
-    val maxTotalRpm: Float
+    val avgTotalRevPerSec: Float,
+    val maxTotalRevPerSec: Float
 ) {
     val forehandPct: Float
         get() = if (totalRallyShots > 0) forehandCount * 100f / totalRallyShots else 0f
@@ -50,7 +50,7 @@ data class SessionSummaryRow(
     val matchCount: Int,
     val avgSpeedMps: Float,
     val maxSpeedMps: Float,
-    val maxTotalRpm: Float
+    val maxTotalRevPerSec: Float
 )
 
 data class MatchSummaryRow(
@@ -73,5 +73,5 @@ data class MatchSummaryRow(
     val flatCount: Int,
     val avgSpeedMps: Float,
     val maxSpeedMps: Float,
-    val maxTotalRpm: Float
+    val maxTotalRevPerSec: Float
 )

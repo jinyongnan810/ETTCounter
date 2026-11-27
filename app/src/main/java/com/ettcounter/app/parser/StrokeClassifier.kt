@@ -15,9 +15,9 @@ data class ClassifiedShot(
     val spinType: SpinType,
     val strokeTier: StrokeTier,
     val speedMps: Float,
-    val topRpm: Float,
-    val sideRpm: Float,
-    val totalRpm: Float,
+    val topRevPerSec: Float,
+    val sideRevPerSec: Float,
+    val totalRevPerSec: Float,
     val contactPos: Vec3
 )
 
@@ -27,6 +27,8 @@ object StrokeClassifier {
     private const val MAX_TABLE_ABS_Z = 2.80f
     private const val MIN_SPEED_MPS = 1.0f
     private const val MIN_FORWARD_VZ = 0.5f
+    private const val LIGHT_SPIN_REV_PER_SEC = 400f / 60f   // ~6.67 rev/s
+    private const val HEAVY_SPIN_REV_PER_SEC = 25.0f       // 1500 rpm / 60
 
     fun classify(
         pos: Vec3,
@@ -70,21 +72,21 @@ object StrokeClassifier {
 
         val isServe = gameState == GameState.POST_SERVICE_HIT
 
-        val topRpm = (rRateDegPerSec.x * sideSign) / 6.0f
-        val sideRpm = (rRateDegPerSec.y * sideSign) / 6.0f
-        val totalRpm = rRateDegPerSec.magnitude() / 6.0f
+        val topRevPerSec = (rRateDegPerSec.x * sideSign) / 360.0f
+        val sideRevPerSec = (rRateDegPerSec.y * sideSign) / 360.0f
+        val totalRevPerSec = rRateDegPerSec.magnitude() / 360.0f
 
         val spinType = when {
-            topRpm >= 400f -> SpinType.TOPSPIN
-            topRpm <= -400f -> SpinType.CHOP
+            topRevPerSec >= LIGHT_SPIN_REV_PER_SEC -> SpinType.TOPSPIN
+            topRevPerSec <= -LIGHT_SPIN_REV_PER_SEC -> SpinType.CHOP
             else -> SpinType.FLAT
         }
 
         val strokeTier = when {
-            topRpm >= 1500f -> StrokeTier.HEAVY_LOOP
-            topRpm >= 400f -> StrokeTier.LIGHT_TOPSPIN
-            topRpm <= -1500f -> StrokeTier.HEAVY_CHOP
-            topRpm <= -400f -> StrokeTier.PUSH_LIGHT_CHOP
+            topRevPerSec >= HEAVY_SPIN_REV_PER_SEC -> StrokeTier.HEAVY_LOOP
+            topRevPerSec >= LIGHT_SPIN_REV_PER_SEC -> StrokeTier.LIGHT_TOPSPIN
+            topRevPerSec <= -HEAVY_SPIN_REV_PER_SEC -> StrokeTier.HEAVY_CHOP
+            topRevPerSec <= -LIGHT_SPIN_REV_PER_SEC -> StrokeTier.PUSH_LIGHT_CHOP
             speedMps >= 11.0f -> StrokeTier.FAST_DRIVE
             else -> StrokeTier.FLAT_BLOCK
         }
@@ -95,9 +97,9 @@ object StrokeClassifier {
             spinType = spinType,
             strokeTier = strokeTier,
             speedMps = speedMps,
-            topRpm = topRpm,
-            sideRpm = sideRpm,
-            totalRpm = totalRpm,
+            topRevPerSec = topRevPerSec,
+            sideRevPerSec = sideRevPerSec,
+            totalRevPerSec = totalRevPerSec,
             contactPos = pos
         )
     }
