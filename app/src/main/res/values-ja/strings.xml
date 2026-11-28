@@ -53,11 +53,7 @@
     <string name="section_today_breakdown">今日の内訳</string>
     <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから「同期」を押してください。</string>
     <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転: %3$.1f 回転/秒</string>
-    <string name="section_recent_shots">最近の記録ショット</string>
-    <string name="empty_recent_shots">まだ同期されたショットはありません。</string>
-    <string name="shot_item_label">%1$s · %2$s</string>
-    <string name="shot_item_label_serve">サーブ · %1$s · %2$s</string>
-    <string name="shot_item_metrics">%1$.1f m/s · トップ回転 %2$.1f 回転/秒</string>
+    <string name="empty_today_activity">今日の練習・試合記録はまだありません。</string>
     <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
 
     <!-- History & Stats -->
@@ -70,10 +66,24 @@
     <string name="empty_recorded_data">記録されたデータはまだありません。</string>
     <string name="period_summary_counts">ラリー %1$d球 · サーブ %2$d球</string>
     <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
-    <string name="chart_title_day">日別 フォア / バック 打球数（タップで選択）</string>
+    <string name="chart_title_day">日別カレンダー（タップで選択）</string>
     <string name="chart_title_week">選択週の日別内訳（フォア / バック）</string>
     <string name="chart_title_month">選択月の日別内訳（フォア / バック）</string>
     <string name="chart_title_all_time">月別 フォア / バック 推移</string>
+    <string name="calendar_month_format">yyyy年M月</string>
+    <string name="cd_previous_month">前の月</string>
+    <string name="cd_next_month">次の月</string>
+    <string name="calendar_legend_active">記録あり</string>
+    <string name="calendar_legend_selected">選択中</string>
+    <string-array name="calendar_weekdays">
+        <item>日</item>
+        <item>月</item>
+        <item>火</item>
+        <item>水</item>
+        <item>木</item>
+        <item>金</item>
+        <item>土</item>
+    </string-array>
     <string name="empty_chart_history">この期間の打球履歴はまだ記録されていません。</string>
     <string name="period_list_title_day">すべての日 (%1$d)</string>
     <string name="period_list_title_week">すべての週 (%1$d)</string>

@@ -53,11 +53,7 @@
     <string name="section_today_breakdown">Today\'s Breakdown</string>
     <string name="empty_today_shots">No shots recorded today yet. Play ETT and tap Sync.</string>
     <string name="stats_speed_spin">Avg/Peak Speed: %1$.1f / %2$.1f m/s · Max Spin: %3$.1f rev/s</string>
-    <string name="section_recent_shots">Recent Stored Shots</string>
-    <string name="empty_recent_shots">No shots synced yet.</string>
-    <string name="shot_item_label">%1$s · %2$s</string>
-    <string name="shot_item_label_serve">SERVE · %1$s · %2$s</string>
-    <string name="shot_item_metrics">%1$.1f m/s · %2$.1f top rev/s</string>
+    <string name="empty_today_activity">No practice or matches recorded today yet.</string>
     <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
 
     <!-- History & Stats -->
@@ -70,10 +66,24 @@
     <string name="empty_recorded_data">No recorded data yet.</string>
     <string name="period_summary_counts">%1$d Rally Shots · %2$d Serves</string>
     <string name="period_summary_details">Days: %1$d · Matches: %2$d · Peak %3$.1f m/s</string>
-    <string name="chart_title_day">Daily FH / BH Volume (Tap to Select)</string>
+    <string name="chart_title_day">Activity Calendar (Tap Day to Select)</string>
     <string name="chart_title_week">Days in Selected Week (FH / BH)</string>
     <string name="chart_title_month">Days in Selected Month (FH / BH)</string>
     <string name="chart_title_all_time">Monthly FH / BH Trend</string>
+    <string name="calendar_month_format">MMMM yyyy</string>
+    <string name="cd_previous_month">Previous Month</string>
+    <string name="cd_next_month">Next Month</string>
+    <string name="calendar_legend_active">Active</string>
+    <string name="calendar_legend_selected">Selected</string>
+    <string-array name="calendar_weekdays">
+        <item>SU</item>
+        <item>MO</item>
+        <item>TU</item>
+        <item>WE</item>
+        <item>TH</item>
+        <item>FR</item>
+        <item>SA</item>
+    </string-array>
     <string name="empty_chart_history">No shot history recorded for this period yet.</string>
     <string name="period_list_title_day">All Days (%1$d)</string>
     <string name="period_list_title_week">All Weeks (%1$d)</string>

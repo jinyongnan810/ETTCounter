@@ -10,7 +10,6 @@ import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
@@ -36,11 +35,29 @@ enum class MainTab(
     // String resource ID for the tab chip label.
     @StringRes val labelRes: Int
 ) {
-    // Today's cumulative shot summary and recent shots view.
+    // Today's cumulative shot summary, practice, and matches view.
     TODAY(R.string.tab_today),
     // Historical period breakdown, charts, daily practice, and match drill-down view.
     HISTORY(R.string.tab_history)
 }
+
+// Combined UI state backing the Today tab.
+data class TodayUiState(
+    // Today's local calendar date key (yyyy-MM-dd).
+    val localDate: String = "",
+    // Today's cumulative rally, serve, and match totals, or null while loading.
+    val stats: PeriodCountStats? = null,
+    // Grouped free-hit practice stats for today.
+    val freePractice: FreePracticeSummaryRow? = null,
+    // Multiplayer matches played today.
+    val matches: List<MatchSummaryRow> = emptyList(),
+    // Currently opened today activity (free practice or match), or null when viewing the dashboard.
+    val selectedActivity: DayActivitySelection? = null,
+    // Summary row for the currently opened today match, if any.
+    val selectedMatchSummary: MatchSummaryRow? = null,
+    // Shot winrates for the currently opened today match.
+    val selectedMatchWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY
+)
 
 // Drill-down target inside a selected day (either grouped free-hit practice or a single match).
 sealed interface DayActivitySelection {
@@ -96,15 +113,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Today's local date key (yyyy-MM-dd), refreshed on sync to handle midnight rollovers.
     private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
+    // Mutable state backing the currently drilled-down activity on the Today tab.
+    private val _todaySelectedActivity = MutableStateFlow<DayActivitySelection?>(null)
 
     // Live stream of today's persisted rally, serve, and match totals.
-    val todayStats: StateFlow<PeriodCountStats?> = _todayDateKey.flatMapLatest { dateKey ->
+    private val todayStatsFlow: Flow<PeriodCountStats?> = _todayDateKey.flatMapLatest { dateKey ->
         dao.observeStatsForDate(dateKey)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    }
 
-    // Live stream of the 10 most recently recorded shots.
-    val recentShots: StateFlow<List<ShotEventEntity>> = dao.observeRecentShots(10)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Live stream of today's grouped free-hit practice summary.
+    private val todayFreePracticeFlow: Flow<FreePracticeSummaryRow?> = _todayDateKey.flatMapLatest { dateKey ->
+        dao.observeFreePracticeSummaryForDate(dateKey)
+    }
+
+    // Live stream of today's multiplayer matches.
+    private val todayMatchesFlow: Flow<List<MatchSummaryRow>> = _todayDateKey.flatMapLatest { dateKey ->
+        dao.observeMatchSummariesForDate(dateKey)
+    }
+
+    // Streams shot winrates for the currently drilled-down match on the Today tab.
+    private val todaySelectedMatchWinRatesFlow: Flow<MatchShotWinRateSummary> = _todaySelectedActivity.flatMapLatest { activity ->
+        if (activity is DayActivitySelection.Match) {
+            dao.observeMatchShotWinRatesForMatch(activity.matchId).map { MatchShotWinRateSummary.fromRows(it) }
+        } else {
+            flowOf(MatchShotWinRateSummary.EMPTY)
+        }
+    }
+
+    // Combined StateFlow supplying all data needed by the Today tab.
+    val todayState: StateFlow<TodayUiState> = combine(
+        combine(_todayDateKey, todayStatsFlow, todayFreePracticeFlow) { dateKey, stats, freePractice ->
+            Triple(dateKey, stats, freePractice)
+        },
+        combine(todayMatchesFlow, _todaySelectedActivity, todaySelectedMatchWinRatesFlow) { matches, selectedActivity, winRates ->
+            Triple(matches, selectedActivity, winRates)
+        }
+    ) { (dateKey, stats, freePractice), (matches, selectedActivity, winRates) ->
+        val selectedMatch = (selectedActivity as? DayActivitySelection.Match)?.let { sel ->
+            matches.firstOrNull { it.matchId == sel.matchId }
+        }
+        TodayUiState(
+            localDate = dateKey,
+            stats = stats,
+            freePractice = freePractice,
+            matches = matches,
+            selectedActivity = selectedActivity,
+            selectedMatchSummary = selectedMatch,
+            selectedMatchWinRates = winRates
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
 
     // Mutable state backing the active navigation tab.
     private val _selectedTab = MutableStateFlow(MainTab.TODAY)
@@ -335,6 +392,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Opens a today activity drill-down (free practice or match), or clears it when null is passed.
+    fun selectTodayActivity(activity: DayActivitySelection?) {
+        _todaySelectedActivity.value = activity
+    }
+
     // Opens a day activity drill-down (free practice or match), or clears it when null is passed.
     fun selectActivity(activity: DayActivitySelection?) {
         _selectedActivity.value = activity
@@ -357,6 +419,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Clears all persisted database records, sync parser caches, and connection state.
     fun clearAllHistory() {
+        _todaySelectedActivity.value = null
         _selectedActivity.value = null
         viewModelScope.launch(Dispatchers.IO) {
             app.database.dao().clearAllData()

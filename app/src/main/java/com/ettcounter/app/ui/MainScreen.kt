@@ -65,7 +65,6 @@ import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.db.ShotTypeWinRate
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.HandPreference
@@ -74,6 +73,7 @@ import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.Wing
+import com.ettcounter.app.ui.components.MonthCalendarChart
 import com.ettcounter.app.ui.components.PeriodStackedBarChart
 import com.ettcounter.app.ui.components.RatioSegment
 import com.ettcounter.app.ui.components.SetupDiagnosticsCard
@@ -89,8 +89,7 @@ import java.util.Locale
 fun MainScreen(viewModel: MainViewModel) {
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
-    val todayStats by viewModel.todayStats.collectAsStateWithLifecycle()
-    val recentShots by viewModel.recentShots.collectAsStateWithLifecycle()
+    val todayState by viewModel.todayState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val history by viewModel.historyState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
@@ -124,9 +123,9 @@ fun MainScreen(viewModel: MainViewModel) {
         ) {
             when (selectedTab) {
                 MainTab.TODAY -> TodayContent(
-                    todayStats = todayStats,
-                    recentShots = recentShots,
-                    statusBanner = statusBanner
+                    today = todayState,
+                    statusBanner = statusBanner,
+                    onSelectActivity = viewModel::selectTodayActivity
                 )
                 MainTab.HISTORY -> HistoryAndStatsContent(
                     history = history,
@@ -304,13 +303,35 @@ private fun ConnectionStatusPill(state: ServerConnectionState) {
     }
 }
 
-// Displays Today's dashboard with hero counters, wing/spin breakdown bars, and recent shots.
+// Displays Today's dashboard with hero counters, wing/spin breakdown bars, and practice/matches.
 @Composable
 private fun TodayContent(
-    todayStats: PeriodCountStats?,
-    recentShots: List<ShotEventEntity>,
-    statusBanner: @Composable () -> Unit
+    today: TodayUiState,
+    statusBanner: @Composable () -> Unit,
+    onSelectActivity: (DayActivitySelection?) -> Unit
 ) {
+    when (val selected = today.selectedActivity) {
+        is DayActivitySelection.FreePractice -> {
+            FreePracticeDetailView(
+                localDate = selected.localDate,
+                freePractice = today.freePractice,
+                statusBanner = statusBanner,
+                onBack = { onSelectActivity(null) }
+            )
+            return
+        }
+        is DayActivitySelection.Match -> {
+            MatchDetailView(
+                match = today.selectedMatchSummary,
+                winRates = today.selectedMatchWinRates,
+                statusBanner = statusBanner,
+                onBack = { onSelectActivity(null) }
+            )
+            return
+        }
+        null -> Unit
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -320,13 +341,13 @@ private fun TodayContent(
     ) {
         statusBanner()
 
-        val ts = todayStats
+        val ts = today.stats
         val forehand = ts?.forehandCount ?: 0
         val backhand = ts?.backhandCount ?: 0
         val middle = ts?.middleCount ?: 0
         val totalRally = ts?.totalRallyShots ?: 0
         val serves = ts?.serveCount ?: 0
-        val matches = ts?.matchCount ?: 0
+        val matchesCount = ts?.matchCount ?: 0
         val denom = totalRally.coerceAtLeast(1)
 
         // Hero Today Counters Row
@@ -362,7 +383,7 @@ private fun TodayContent(
                 subtitle = stringResource(
                     R.string.subtitle_serves_matches,
                     serves,
-                    matches
+                    matchesCount
                 ),
                 accent = EttColors.Middle,
                 tooltip = stringResource(R.string.tooltip_rally),
@@ -409,55 +430,32 @@ private fun TodayContent(
             }
         }
 
-        // Recent Shots Feed
+        // Today's Practice & Matches
         SectionCard(
-            title = stringResource(R.string.section_recent_shots),
+            title = stringResource(R.string.section_day_activity),
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (recentShots.isEmpty()) {
+            val fp = today.freePractice
+            val todayMatches = today.matches
+            if ((fp == null || !fp.hasShots) && todayMatches.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.empty_recent_shots),
+                    text = stringResource(R.string.empty_today_activity),
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    recentShots.forEach { shot ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(EttColors.SurfaceVariant.copy(alpha = 0.5f))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val wingColor = when (shot.wing) {
-                                Wing.FOREHAND.name -> EttColors.Forehand
-                                Wing.BACKHAND.name -> EttColors.Backhand
-                                else -> EttColors.Middle
-                            }
-                            val wingText = localizedWingName(shot.wing)
-                            val spinText = localizedSpinName(shot.spinType)
-                            Text(
-                                text = if (shot.isServe) {
-                                    stringResource(R.string.shot_item_label_serve, wingText, spinText)
-                                } else {
-                                    stringResource(R.string.shot_item_label, wingText, spinText)
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = wingColor
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.shot_item_metrics,
-                                    shot.speedMps,
-                                    shot.topRevPerSec
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = EttColors.TextSecondary
-                            )
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (fp != null && fp.hasShots) {
+                        FreePracticeCardRow(
+                            practice = fp,
+                            onClick = { onSelectActivity(DayActivitySelection.FreePractice(fp.localDate)) }
+                        )
+                    }
+                    todayMatches.forEach { match ->
+                        MatchCardRow(
+                            match = match,
+                            onClick = { onSelectActivity(DayActivitySelection.Match(match.matchId)) }
+                        )
                     }
                 }
             }
@@ -620,13 +618,24 @@ private fun HistoryAndStatsContent(
                             PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
                         }
                     ),
+                    trailing = if (history.granularity == PeriodGranularity.DAY) {
+                        { CalendarLegend() }
+                    } else null,
                     modifier = Modifier.weight(1.25f)
                 ) {
-                    PeriodStackedBarChart(
-                        items = history.chartBreakdown,
-                        selectedKey = history.selectedPeriodStats?.periodKey,
-                        onSelectPeriod = onSelectPeriodKey
-                    )
+                    if (history.granularity == PeriodGranularity.DAY) {
+                        MonthCalendarChart(
+                            items = history.chartBreakdown,
+                            selectedKey = history.selectedPeriodStats?.periodKey,
+                            onSelectPeriod = onSelectPeriodKey
+                        )
+                    } else {
+                        PeriodStackedBarChart(
+                            items = history.chartBreakdown,
+                            selectedKey = history.selectedPeriodStats?.periodKey,
+                            onSelectPeriod = onSelectPeriodKey
+                        )
+                    }
                 }
             }
 
@@ -1769,6 +1778,50 @@ private fun localizedHandPreference(pref: HandPreference): String = stringResour
     }
 )
 
+// Compact legend explaining active vs selected day circles in the Month Calendar header.
+@Composable
+private fun CalendarLegend() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(EttColors.Middle.copy(alpha = 0.25f))
+                    .border(1.dp, EttColors.Middle.copy(alpha = 0.7f), CircleShape)
+            )
+            Text(
+                text = stringResource(R.string.calendar_legend_active),
+                style = MaterialTheme.typography.labelSmall,
+                color = EttColors.TextSecondary
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(EttColors.Middle)
+                    .border(1.dp, EttColors.TextPrimary.copy(alpha = 0.85f), CircleShape)
+            )
+            Text(
+                text = stringResource(R.string.calendar_legend_selected),
+                style = MaterialTheme.typography.labelSmall,
+                color = EttColors.TextPrimary
+            )
+        }
+    }
+}
+
 // Returns the localized display string for a persisted Wing enum name.
 @Composable
 private fun localizedWingName(wingName: String): String = when (wingName) {
@@ -1776,13 +1829,4 @@ private fun localizedWingName(wingName: String): String = when (wingName) {
     Wing.BACKHAND.name -> stringResource(R.string.wing_backhand)
     Wing.MIDDLE.name -> stringResource(R.string.wing_middle)
     else -> wingName
-}
-
-// Returns the localized display string for a persisted SpinType enum name.
-@Composable
-private fun localizedSpinName(spinName: String): String = when (spinName) {
-    SpinType.TOPSPIN.name -> stringResource(R.string.spin_topspin)
-    SpinType.CHOP.name -> stringResource(R.string.spin_chop)
-    SpinType.FLAT.name -> stringResource(R.string.spin_flat)
-    else -> spinName
 }

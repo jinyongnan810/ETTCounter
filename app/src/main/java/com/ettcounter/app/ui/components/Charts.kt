@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
@@ -28,13 +30,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,14 +51,21 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ettcounter.app.R
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.ui.theme.EttColors
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 // Displays troubleshooting instructions and a retry action when the ETT HTTP server is offline or empty.
 @Composable
@@ -413,10 +428,329 @@ fun PeriodStackedBarChart(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = shortPeriodLabel(item.periodKey),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (displayItems.size > 8) 9.sp else 11.sp
+                    ),
                     color = if (isSelected) EttColors.Middle else EttColors.TextSecondary,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Clip
+                )
+            }
+        }
+    }
+}
+
+// Grid geometry derived for a Sunday-first month calendar display.
+internal data class MonthCalendarGridSpec(
+    val leadingEmptyCells: Int,
+    val daysInMonth: Int,
+    val weekCount: Int
+)
+
+// Computes leading empty cells, day count, and week row count for a Sunday-first calendar grid.
+internal fun buildMonthCalendarGridSpec(month: YearMonth): MonthCalendarGridSpec {
+    val leadingEmpty = month.atDay(1).dayOfWeek.value % 7
+    val daysInMonth = month.lengthOfMonth()
+    val weekCount = (leadingEmpty + daysInMonth + 6) / 7
+    return MonthCalendarGridSpec(
+        leadingEmptyCells = leadingEmpty,
+        daysInMonth = daysInMonth,
+        weekCount = weekCount
+    )
+}
+
+// Formats daily rally shot totals compactly for calendar cell labels without text overflow.
+internal fun formatCompactShotCount(count: Int): String {
+    if (count < 1000) return count.toString()
+    if (count >= 9950) return "${(count + 500) / 1000}K"
+    return String.format(Locale.US, "%.1fK", count / 1000f)
+}
+
+// Renders an interactive Sunday-first month calendar highlighting active days and daily shot volume.
+@Composable
+fun MonthCalendarChart(
+    items: List<PeriodCountStats>,
+    selectedKey: String?,
+    onSelectPeriod: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val statsByDate = remember(items) {
+        items.mapNotNull { item ->
+            runCatching { LocalDate.parse(item.periodKey) to item }.getOrNull()
+        }.toMap()
+    }
+    val selectedDate = remember(selectedKey) {
+        selectedKey?.let { key -> runCatching { LocalDate.parse(key) }.getOrNull() }
+    }
+    val todayDate = remember { LocalDate.now() }
+    val latestDataMonth = remember(statsByDate) {
+        statsByDate.keys.maxOrNull()?.let { YearMonth.from(it) }
+    }
+    val minAllowedMonth = remember { YearMonth.of(2020, 1) }
+    val maxAllowedMonth = remember(latestDataMonth, todayDate) {
+        val currentMonth = YearMonth.from(todayDate)
+        if (latestDataMonth != null && latestDataMonth.isAfter(currentMonth)) latestDataMonth else currentMonth
+    }
+
+    var displayedMonth by remember {
+        mutableStateOf(selectedDate?.let { YearMonth.from(it) } ?: maxAllowedMonth)
+    }
+
+    LaunchedEffect(selectedDate) {
+        if (selectedDate != null) {
+            displayedMonth = YearMonth.from(selectedDate)
+        }
+    }
+
+    val monthFormatPattern = stringResource(R.string.calendar_month_format)
+    val locale = Locale.getDefault()
+    val monthFormatter = remember(monthFormatPattern, locale) {
+        DateTimeFormatter.ofPattern(monthFormatPattern, locale)
+    }
+    val weekdays = stringArrayResource(R.array.calendar_weekdays)
+    val gridSpec = remember(displayedMonth) { buildMonthCalendarGridSpec(displayedMonth) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(EttColors.SurfaceVariant.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Month navigation header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val canGoPrev = displayedMonth.isAfter(minAllowedMonth)
+            IconButton(
+                onClick = { displayedMonth = displayedMonth.minusMonths(1) },
+                enabled = canGoPrev,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(EttColors.SurfaceVariant)
+                    .border(
+                        width = 1.dp,
+                        color = if (canGoPrev) EttColors.Border else EttColors.Border.copy(alpha = 0.4f),
+                        shape = CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.cd_previous_month),
+                    tint = if (canGoPrev) EttColors.TextPrimary else EttColors.TextSecondary.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Text(
+                text = displayedMonth.format(monthFormatter),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+
+            val canGoNext = displayedMonth.isBefore(maxAllowedMonth)
+            IconButton(
+                onClick = { displayedMonth = displayedMonth.plusMonths(1) },
+                enabled = canGoNext,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(EttColors.SurfaceVariant)
+                    .border(
+                        width = 1.dp,
+                        color = if (canGoNext) EttColors.Border else EttColors.Border.copy(alpha = 0.4f),
+                        shape = CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.cd_next_month),
+                    tint = if (canGoNext) EttColors.TextPrimary else EttColors.TextSecondary.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // Weekday headers (Sunday -> Saturday)
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekdays.forEach { dayName ->
+                Text(
+                    text = dayName,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        letterSpacing = 0.5.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = EttColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        // Day rows
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            for (week in 0 until gridSpec.weekCount) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    for (dow in 0 until 7) {
+                        val cellIndex = week * 7 + dow
+                        val dayNum = cellIndex - gridSpec.leadingEmptyCells + 1
+                        if (dayNum < 1 || dayNum > gridSpec.daysInMonth) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        } else {
+                            val date = displayedMonth.atDay(dayNum)
+                            val dayStats = statsByDate[date]
+                            val isSelected = selectedDate == date
+                            val isToday = todayDate == date
+                            CalendarDayCell(
+                                dayNumber = dayNum,
+                                stats = dayStats,
+                                isSelected = isSelected,
+                                isToday = isToday,
+                                onClick = if (dayStats != null) {
+                                    { onSelectPeriod(dayStats.periodKey) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Renders a single day cell inside MonthCalendarChart with active/selected states and compact shot count.
+@Composable
+private fun CalendarDayCell(
+    dayNumber: Int,
+    stats: PeriodCountStats?,
+    isSelected: Boolean,
+    isToday: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val hasActivity = stats != null
+    val cellModifier = modifier
+        .clip(RoundedCornerShape(8.dp))
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(vertical = 2.dp)
+
+    Column(
+        modifier = cellModifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(34.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                isSelected -> {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, EttColors.TextPrimary.copy(alpha = 0.85f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(EttColors.Middle),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = dayNumber.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = EttColors.Background,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+                hasActivity -> {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(EttColors.Middle.copy(alpha = 0.22f))
+                            .border(1.dp, EttColors.Middle.copy(alpha = 0.55f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = dayNumber.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.TextPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                isToday -> {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, EttColors.Border, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = dayNumber.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = EttColors.TextPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        text = dayNumber.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EttColors.TextSecondary.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier.height(13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (stats != null) {
+                Text(
+                    text = formatCompactShotCount(stats.totalRallyShots),
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) EttColors.TextPrimary else EttColors.Middle,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -426,7 +760,11 @@ fun PeriodStackedBarChart(
 // Shortens a period bucket key (date, ISO week, or month) for compact chart axis labels.
 private fun shortPeriodLabel(key: String): String {
     return when {
-        key.length == 10 && key[4] == '-' -> key.substring(5) // MM-DD
+        key.length == 10 && key[4] == '-' -> {
+            val month = key.substring(5, 7).toIntOrNull() ?: key.substring(5, 7)
+            val day = key.substring(8, 10).toIntOrNull() ?: key.substring(8, 10)
+            "$month/$day"
+        }
         key.contains("-W") -> key.substringAfter("-")         // W48
         key.length == 7 && key[4] == '-' -> key.substring(2)  // YY-MM
         else -> key
