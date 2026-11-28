@@ -505,13 +505,24 @@ interface EttCounterDao {
     )
     fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>>
 
-    // Streams match point serve/receive winrate totals for the requested period.
+    // Streams match point serve/receive, ace, and rally-length winrate totals for the requested period.
     @Query(
         """
         SELECT
-            mp.isLocalServe,
-            COUNT(*) AS totalPoints,
-            SUM(CASE WHEN mp.localWon = 1 THEN 1 ELSE 0 END) AS wonPoints
+            COALESCE(SUM(CASE WHEN mp.isLocalServe = 1 THEN 1 ELSE 0 END), 0) AS serveTotalPoints,
+            COALESCE(SUM(CASE WHEN mp.isLocalServe = 1 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS serveWonPoints,
+            COALESCE(SUM(CASE WHEN mp.isLocalServe = 1 AND mp.totalShotCount = 1 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS serveAceCount,
+            COALESCE(SUM(CASE WHEN mp.isLocalServe = 0 THEN 1 ELSE 0 END), 0) AS receiveTotalPoints,
+            COALESCE(SUM(CASE WHEN mp.isLocalServe = 0 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS receiveWonPoints,
+            COALESCE(SUM(CASE WHEN mp.isLocalServe = 0 AND mp.totalShotCount = 1 AND mp.localWon = 0 THEN 1 ELSE 0 END), 0) AS receiveAceCount,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount <= 3 THEN 1 ELSE 0 END), 0) AS within3Total,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount <= 3 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS within3Won,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount <= 5 THEN 1 ELSE 0 END), 0) AS within5Total,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount <= 5 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS within5Won,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount BETWEEN 5 AND 9 THEN 1 ELSE 0 END), 0) AS fiveToNineTotal,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount BETWEEN 5 AND 9 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS fiveToNineWon,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount >= 10 THEN 1 ELSE 0 END), 0) AS tenPlusTotal,
+            COALESCE(SUM(CASE WHEN mp.totalShotCount >= 10 AND mp.localWon = 1 THEN 1 ELSE 0 END), 0) AS tenPlusWon
         FROM match_points mp
         LEFT JOIN matches m ON mp.matchId = m.matchId
         WHERE (
@@ -520,24 +531,33 @@ interface EttCounterDao {
             OR (:granularity = 'WEEK' AND COALESCE(m.localWeek, mp.localWeek) = :periodKey)
             OR (:granularity = 'MONTH' AND COALESCE(m.localMonth, mp.localMonth) = :periodKey)
           )
-        GROUP BY mp.isLocalServe
         """
     )
-    fun observeMatchPointWinRates(granularity: String, periodKey: String): Flow<List<MatchPointWinRateRow>>
+    fun observeMatchPointSummary(granularity: String, periodKey: String): Flow<MatchPointSummaryRow?>
 
-    // Streams match point serve/receive winrate totals for a single multiplayer match.
+    // Streams match point serve/receive, ace, and rally-length winrate totals for a single multiplayer match.
     @Query(
         """
         SELECT
-            isLocalServe,
-            COUNT(*) AS totalPoints,
-            SUM(CASE WHEN localWon = 1 THEN 1 ELSE 0 END) AS wonPoints
+            COALESCE(SUM(CASE WHEN isLocalServe = 1 THEN 1 ELSE 0 END), 0) AS serveTotalPoints,
+            COALESCE(SUM(CASE WHEN isLocalServe = 1 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS serveWonPoints,
+            COALESCE(SUM(CASE WHEN isLocalServe = 1 AND totalShotCount = 1 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS serveAceCount,
+            COALESCE(SUM(CASE WHEN isLocalServe = 0 THEN 1 ELSE 0 END), 0) AS receiveTotalPoints,
+            COALESCE(SUM(CASE WHEN isLocalServe = 0 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS receiveWonPoints,
+            COALESCE(SUM(CASE WHEN isLocalServe = 0 AND totalShotCount = 1 AND localWon = 0 THEN 1 ELSE 0 END), 0) AS receiveAceCount,
+            COALESCE(SUM(CASE WHEN totalShotCount <= 3 THEN 1 ELSE 0 END), 0) AS within3Total,
+            COALESCE(SUM(CASE WHEN totalShotCount <= 3 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS within3Won,
+            COALESCE(SUM(CASE WHEN totalShotCount <= 5 THEN 1 ELSE 0 END), 0) AS within5Total,
+            COALESCE(SUM(CASE WHEN totalShotCount <= 5 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS within5Won,
+            COALESCE(SUM(CASE WHEN totalShotCount BETWEEN 5 AND 9 THEN 1 ELSE 0 END), 0) AS fiveToNineTotal,
+            COALESCE(SUM(CASE WHEN totalShotCount BETWEEN 5 AND 9 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS fiveToNineWon,
+            COALESCE(SUM(CASE WHEN totalShotCount >= 10 THEN 1 ELSE 0 END), 0) AS tenPlusTotal,
+            COALESCE(SUM(CASE WHEN totalShotCount >= 10 AND localWon = 1 THEN 1 ELSE 0 END), 0) AS tenPlusWon
         FROM match_points
         WHERE matchId = :matchId
-        GROUP BY isLocalServe
         """
     )
-    fun observeMatchPointWinRatesForMatch(matchId: String): Flow<List<MatchPointWinRateRow>>
+    fun observeMatchPointSummaryForMatch(matchId: String): Flow<MatchPointSummaryRow?>
 
     // --- Day Activity (Free Practice + Matches) ---
     // Streams aggregated free-hit practice shot statistics (matchId IS NULL) for a given day.

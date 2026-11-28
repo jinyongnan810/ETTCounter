@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "c297488450bed0c42e1c0eab569c4dfe",
+    "identityHash": "33f189999edaf85a0f198cf11fa66c87",
     "entities": [
       {
         "tableName": "ingested_files",
@@ -428,7 +428,7 @@
       },
       {
         "tableName": "match_points",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`pointId` TEXT NOT NULL, `matchId` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, `localDate` TEXT NOT NULL, `localWeek` TEXT NOT NULL, `localMonth` TEXT NOT NULL, `elapsedMs` INTEGER NOT NULL, `frame` INTEGER NOT NULL, `isLocalServe` INTEGER NOT NULL, `localWon` INTEGER NOT NULL, `endOutcome` TEXT NOT NULL, `localHitCount` INTEGER NOT NULL, PRIMARY KEY(`pointId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`pointId` TEXT NOT NULL, `matchId` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, `localDate` TEXT NOT NULL, `localWeek` TEXT NOT NULL, `localMonth` TEXT NOT NULL, `elapsedMs` INTEGER NOT NULL, `frame` INTEGER NOT NULL, `isLocalServe` INTEGER NOT NULL, `localWon` INTEGER NOT NULL, `endOutcome` TEXT NOT NULL, `localHitCount` INTEGER NOT NULL, `totalShotCount` INTEGER NOT NULL, PRIMARY KEY(`pointId`))",
         "fields": [
           {
             "fieldPath": "pointId",
@@ -501,6 +501,12 @@
             "columnName": "localHitCount",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "totalShotCount",
+            "columnName": "totalShotCount",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -562,7 +568,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c297488450bed0c42e1c0eab569c4dfe')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '33f189999edaf85a0f198cf11fa66c87')"
     ]
   }
 }

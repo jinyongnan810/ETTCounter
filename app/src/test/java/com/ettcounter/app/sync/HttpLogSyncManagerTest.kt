@@ -5,7 +5,7 @@ import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.IngestedFileEntity
 import com.ettcounter.app.data.db.MatchEntity
 import com.ettcounter.app.data.db.MatchPointEntity
-import com.ettcounter.app.data.db.MatchPointWinRateRow
+import com.ettcounter.app.data.db.MatchPointSummaryRow
 import com.ettcounter.app.data.db.MatchShotWinRateRow
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
@@ -359,6 +359,7 @@ class HttpLogSyncManagerTest {
         assertEquals(1, fakeDao.points.size)
         assertTrue(fakeDao.points.values.first().isLocalServe)
         assertTrue(fakeDao.points.values.first().localWon)
+        assertEquals(4, fakeDao.points.values.first().totalShotCount)
     }
 
     // Verifies all matches and free-hit practice of a day remain intact across match completion, trailing logs, restarts, and multiple log files.
@@ -548,12 +549,12 @@ class HttpLogSyncManagerTest {
         // Returns an empty flow for single-match shot winrates in tests.
         override fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>> =
             flowOf(emptyList())
-        // Returns an empty flow for match point winrates in tests.
-        override fun observeMatchPointWinRates(granularity: String, periodKey: String): Flow<List<MatchPointWinRateRow>> =
-            flowOf(emptyList())
-        // Returns an empty flow for single-match point winrates in tests.
-        override fun observeMatchPointWinRatesForMatch(matchId: String): Flow<List<MatchPointWinRateRow>> =
-            flowOf(emptyList())
+        // Returns a null flow for match point summary in tests.
+        override fun observeMatchPointSummary(granularity: String, periodKey: String): Flow<MatchPointSummaryRow?> =
+            flowOf(null)
+        // Returns a null flow for single-match point summary in tests.
+        override fun observeMatchPointSummaryForMatch(matchId: String): Flow<MatchPointSummaryRow?> =
+            flowOf(null)
         // Returns an empty flow for daily stats in tests.
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns an empty flow for weekly stats in tests.

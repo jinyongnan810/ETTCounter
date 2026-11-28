@@ -87,6 +87,7 @@ erDiagram
         INTEGER localWon "boolean (0/1)"
         TEXT endOutcome
         INTEGER localHitCount
+        INTEGER totalShotCount
     }
 
     matches |o..o{ shot_events : "matchId (nullable; logical)"
@@ -229,3 +230,4 @@ Stores one row per decided multiplayer point so serve and receive point win rate
 | `localWon` | `INTEGER` | `Boolean` | `NOT NULL` | `1` if the local player won the point; `0` if lost. |
 | `endOutcome` | `TEXT` | `String` | `NOT NULL` | Point-ending `GameLogic` response tag (with `PongGameResponse_` prefix stripped). |
 | `localHitCount` | `INTEGER` | `Int` | `NOT NULL` | Number of local shots struck during this point (`0` on untouched aces or opponent serve faults). |
+| `totalShotCount` | `INTEGER` | `Int` | `NOT NULL` | Total shots struck by both players during this point (`1` on untouched serve/receive aces and serve faults). |

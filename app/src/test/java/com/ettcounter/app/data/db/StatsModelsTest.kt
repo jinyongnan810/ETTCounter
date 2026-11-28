@@ -69,12 +69,24 @@ class StatsModelsTest {
                 wonShots = 1
             )
         )
-        val pointRows = listOf(
-            MatchPointWinRateRow(isLocalServe = true, totalPoints = 8, wonPoints = 6),
-            MatchPointWinRateRow(isLocalServe = false, totalPoints = 10, wonPoints = 4)
+        val pointSummary = MatchPointSummaryRow(
+            serveTotalPoints = 8,
+            serveWonPoints = 6,
+            serveAceCount = 2,
+            receiveTotalPoints = 10,
+            receiveWonPoints = 4,
+            receiveAceCount = 3,
+            within3Total = 9,
+            within3Won = 6,
+            within5Total = 12,
+            within5Won = 7,
+            fiveToNineTotal = 6,
+            fiveToNineWon = 3,
+            tenPlusTotal = 3,
+            tenPlusWon = 1
         )
 
-        val summary = MatchShotWinRateSummary.fromRows(rows, pointRows)
+        val summary = MatchShotWinRateSummary.fromRows(rows, pointSummary)
 
         // Overall: 44 total, 40 decided, 24 won => 60%
         assertEquals(44, summary.totalMatchShots)
@@ -90,6 +102,14 @@ class StatsModelsTest {
         assertEquals(32, summary.rally.decidedShots)
         assertEquals(18, summary.rally.wonShots)
         assertEquals(56.25f, summary.rally.winRatePct, 0.01f)
+
+        // Aces & Rally Length
+        assertEquals(25f, summary.serveAce.winRatePct, 0.01f)
+        assertEquals(30f, summary.receiveAce.winRatePct, 0.01f)
+        assertEquals(66.67f, summary.within3Shots.winRatePct, 0.02f)
+        assertEquals(58.33f, summary.within5Shots.winRatePct, 0.02f)
+        assertEquals(50f, summary.fiveToNineShots.winRatePct, 0.01f)
+        assertEquals(33.33f, summary.tenPlusShots.winRatePct, 0.02f)
 
         // By Serve Type
         assertEquals(75f, summary.byServeType.getValue(ServeType.SIDE_BACKSPIN).winRatePct, 0.01f)

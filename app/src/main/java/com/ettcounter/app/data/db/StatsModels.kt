@@ -151,14 +151,36 @@ data class MatchShotWinRateRow(
     val wonShots: Int
 )
 
-// Raw grouped decided match point counts returned by Room for serve and receive point winrates.
-data class MatchPointWinRateRow(
-    // True when the local player served the point; false when receiving the opponent's serve.
-    val isLocalServe: Boolean,
-    // Total decided points matching this serve/receive role.
-    val totalPoints: Int,
-    // Decided points won by the local player.
-    val wonPoints: Int
+// Aggregated decided match point counts returned by Room for serve/receive, ace rates, and rally length buckets.
+data class MatchPointSummaryRow(
+    // Total decided points where the local player served.
+    val serveTotalPoints: Int = 0,
+    // Decided serve points won by the local player.
+    val serveWonPoints: Int = 0,
+    // Untouched serve aces (local serve, totalShotCount = 1, localWon = true).
+    val serveAceCount: Int = 0,
+    // Total decided points where the local player received the opponent's serve.
+    val receiveTotalPoints: Int = 0,
+    // Decided receive points won by the local player.
+    val receiveWonPoints: Int = 0,
+    // Untouched receive aces lost (opponent serve, totalShotCount = 1, localWon = false).
+    val receiveAceCount: Int = 0,
+    // Decided points ending within 3 total shots (1..3).
+    val within3Total: Int = 0,
+    // Points within 3 total shots won by the local player.
+    val within3Won: Int = 0,
+    // Decided points ending within 5 total shots (1..5).
+    val within5Total: Int = 0,
+    // Points within 5 total shots won by the local player.
+    val within5Won: Int = 0,
+    // Decided points ending in 5 to 9 total shots.
+    val fiveToNineTotal: Int = 0,
+    // Points of 5 to 9 total shots won by the local player.
+    val fiveToNineWon: Int = 0,
+    // Decided points lasting 10 or more total shots.
+    val tenPlusTotal: Int = 0,
+    // Points of 10 or more total shots won by the local player.
+    val tenPlusWon: Int = 0
 )
 
 // Aggregated winrate metrics for a single shot category (e.g., Serve, Forehand, Topspin, Heavy Loop).
@@ -175,7 +197,7 @@ data class ShotTypeWinRate(
         get() = if (decidedShots > 0) wonShots * 100f / decidedShots else 0f
 }
 
-// Complete match shot winrate breakdown across Serve, Receive, Serve Type, Wing, Spin, and Stroke Tier (free practice excluded).
+// Complete match shot winrate breakdown across Serve, Receive, Aces, Rally Length, Serve Type, Wing, Spin, and Stroke Tier.
 data class MatchShotWinRateSummary(
     // Total match shots across all categories in the period.
     val totalMatchShots: Int,
@@ -189,6 +211,18 @@ data class MatchShotWinRateSummary(
     val receive: ShotTypeWinRate,
     // Winrate across all non-serve rally shots (isServe = false).
     val rally: ShotTypeWinRate,
+    // Untouched serve ace rate out of decided serve points.
+    val serveAce: ShotTypeWinRate,
+    // Untouched opponent ace rate conceded out of decided receive points.
+    val receiveAce: ShotTypeWinRate,
+    // Point winrate for points ending within 3 total shots (1..3).
+    val within3Shots: ShotTypeWinRate,
+    // Point winrate for points ending within 5 total shots (1..5).
+    val within5Shots: ShotTypeWinRate,
+    // Point winrate for points ending in 5 to 9 total shots.
+    val fiveToNineShots: ShotTypeWinRate,
+    // Point winrate for points lasting 10 or more total shots.
+    val tenPlusShots: ShotTypeWinRate,
     // Serve winrates keyed by ServeType enum.
     val byServeType: Map<ServeType, ShotTypeWinRate>,
     // Rally winrates keyed by Wing enum.
@@ -210,18 +244,24 @@ data class MatchShotWinRateSummary(
             serve = ShotTypeWinRate(0, 0, 0),
             receive = ShotTypeWinRate(0, 0, 0),
             rally = ShotTypeWinRate(0, 0, 0),
+            serveAce = ShotTypeWinRate(0, 0, 0),
+            receiveAce = ShotTypeWinRate(0, 0, 0),
+            within3Shots = ShotTypeWinRate(0, 0, 0),
+            within5Shots = ShotTypeWinRate(0, 0, 0),
+            fiveToNineShots = ShotTypeWinRate(0, 0, 0),
+            tenPlusShots = ShotTypeWinRate(0, 0, 0),
             byServeType = ServeType.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
             byWing = Wing.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
             bySpin = SpinType.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
             byStrokeTier = StrokeTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) }
         )
 
-        // Aggregates raw Room shot and point rows into Serve, Receive, ServeType, Rally, Wing, Spin, and StrokeTier winrates.
+        // Aggregates raw Room shot and point summary rows into Serve, Receive, Aces, Rally Length, ServeType, Wing, Spin, and StrokeTier winrates.
         fun fromRows(
             rows: List<MatchShotWinRateRow>,
-            pointRows: List<MatchPointWinRateRow> = emptyList()
+            pointSummary: MatchPointSummaryRow? = null
         ): MatchShotWinRateSummary {
-            if (rows.isEmpty() && pointRows.isEmpty()) return EMPTY
+            if (rows.isEmpty() && pointSummary == null) return EMPTY
             fun List<MatchShotWinRateRow>.sumRate(): ShotTypeWinRate = ShotTypeWinRate(
                 totalShots = sumOf { it.totalShots },
                 decidedShots = sumOf { it.decidedShots },
@@ -231,21 +271,21 @@ data class MatchShotWinRateSummary(
             val serveRows = rows.filter { it.isServe }
             val rallyRows = rows.filter { !it.isServe }
             val overall = rows.sumRate()
-            val receiveRows = pointRows.filter { !it.isLocalServe }
-            val receiveTotal = receiveRows.sumOf { it.totalPoints }
-            val receiveWon = receiveRows.sumOf { it.wonPoints }
+            val p = pointSummary ?: MatchPointSummaryRow()
 
             return MatchShotWinRateSummary(
                 totalMatchShots = overall.totalShots,
                 totalDecidedShots = overall.decidedShots,
                 totalWonShots = overall.wonShots,
                 serve = serveRows.sumRate(),
-                receive = ShotTypeWinRate(
-                    totalShots = receiveTotal,
-                    decidedShots = receiveTotal,
-                    wonShots = receiveWon
-                ),
+                receive = ShotTypeWinRate(p.receiveTotalPoints, p.receiveTotalPoints, p.receiveWonPoints),
                 rally = rallyRows.sumRate(),
+                serveAce = ShotTypeWinRate(p.serveTotalPoints, p.serveTotalPoints, p.serveAceCount),
+                receiveAce = ShotTypeWinRate(p.receiveTotalPoints, p.receiveTotalPoints, p.receiveAceCount),
+                within3Shots = ShotTypeWinRate(p.within3Total, p.within3Total, p.within3Won),
+                within5Shots = ShotTypeWinRate(p.within5Total, p.within5Total, p.within5Won),
+                fiveToNineShots = ShotTypeWinRate(p.fiveToNineTotal, p.fiveToNineTotal, p.fiveToNineWon),
+                tenPlusShots = ShotTypeWinRate(p.tenPlusTotal, p.tenPlusTotal, p.tenPlusWon),
                 byServeType = ServeType.entries.associateWith { st ->
                     serveRows.filter { it.serveType == st.name }.sumRate()
                 },

@@ -186,6 +186,8 @@ class EttLogParser(
 
     // Hit IDs of all local shots struck during the currently active rally point.
     private val pointLocalHitIds = mutableListOf<String>()
+    // Count of opponent hits observed during the currently active rally point.
+    private var pointOpponentHitCount: Int = 0
 
     // Shots accumulated for the current batch before drainOutput() is called.
     private val batchShots = mutableListOf<ShotEventEntity>()
@@ -272,6 +274,7 @@ class EttLogParser(
                 if (gameState == GameState.PRE_POINT) {
                     pendingMpTossElapsedMs = -1L
                     currentPointRole = null
+                    pointOpponentHitCount = 0
                 }
                 if (gameState == GameState.POST_SERVICE_HIT && lastLocalHitId != null) {
                     val sameFrame = (lastLocalHitFrame == frame && frame >= 0L) ||
@@ -297,6 +300,7 @@ class EttLogParser(
                         // A serve starts a new point, so drop any earlier pre-serve hits from pointLocalHitIds.
                         pointLocalHitIds.clear()
                         pointLocalHitIds.add(serveHitId)
+                        pointOpponentHitCount = 0
                     }
                 }
                 if ((gameState == GameState.POST_SERVICE_HIT || gameState == GameState.POST_SERVICE_BOUNCE) &&
@@ -356,6 +360,7 @@ class EttLogParser(
                     currentPointRole = PointRole.RECEIVE
                 }
                 lastHitter = Hitter.OPPONENT
+                pointOpponentHitCount += 1
                 if (afterWatermark) {
                     currentRallyStreak += 1
                     if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
@@ -416,7 +421,8 @@ class EttLogParser(
                                         isLocalServe = isLocalServe,
                                         localWon = localWon,
                                         endOutcome = resp,
-                                        localHitCount = pointLocalHitIds.size
+                                        localHitCount = pointLocalHitIds.size,
+                                        totalShotCount = pointLocalHitIds.size + pointOpponentHitCount
                                     )
                                 )
                             }
@@ -424,6 +430,7 @@ class EttLogParser(
                     }
                     currentPointRole = null
                     pointLocalHitIds.clear()
+                    pointOpponentHitCount = 0
                     lastHitter = null
                     lastLocalHitId = null
                     if (afterWatermark) {
@@ -584,6 +591,7 @@ class EttLogParser(
         val hitId = buildHitId(fileName, wallTimeMs, elapsedMs, frame, pos)
         if (classified.isServe) {
             pointLocalHitIds.clear()
+            pointOpponentHitCount = 0
             currentPointRole = PointRole.SERVE
         }
         pointLocalHitIds.add(hitId)
@@ -711,6 +719,7 @@ class EttLogParser(
                 pendingMpTossElapsedMs = -1L
                 currentPointRole = null
                 pointLocalHitIds.clear()
+                pointOpponentHitCount = 0
                 lastHitter = null
                 lastLocalHitId = null
                 if (afterWatermark) currentRallyStreak = 0
@@ -764,6 +773,7 @@ class EttLogParser(
                     pendingMpTossElapsedMs = -1L
                     currentPointRole = null
                     pointLocalHitIds.clear()
+                    pointOpponentHitCount = 0
                     lastHitter = null
                     lastLocalHitId = null
                     if (afterWatermark) currentRallyStreak = 0

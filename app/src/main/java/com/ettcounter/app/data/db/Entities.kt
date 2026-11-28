@@ -168,5 +168,7 @@ data class MatchPointEntity(
     // Point-ending GameLogic response tag (with PongGameResponse_ prefix stripped).
     val endOutcome: String,
     // Number of local shots struck during this point (0 for untouched aces or opponent serve faults).
-    val localHitCount: Int
+    val localHitCount: Int,
+    // Total shots struck by both players during this point (1 for untouched serve/receive aces and serve faults).
+    val totalShotCount: Int = localHitCount
 )

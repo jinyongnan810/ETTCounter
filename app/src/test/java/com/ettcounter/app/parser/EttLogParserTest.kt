@@ -342,22 +342,66 @@ class EttLogParserTest {
         assertFalse(out.newShots[1].isServe)
         assertNull(out.newShots[1].serveType)
 
-        // All 4 points recorded: 1 serve point (won) + 3 receive points (1 ace loss, 1 fault win, 1 rally win)
+        // All 4 points recorded: 1 serve ace (1 shot), 1 receive ace (1 shot), 1 opp fault (1 shot), 1 2-shot receive win
         assertEquals(4, out.newPoints.size)
         assertTrue(out.newPoints[0].isLocalServe)
         assertTrue(out.newPoints[0].localWon)
         assertEquals(1, out.newPoints[0].localHitCount)
+        assertEquals(1, out.newPoints[0].totalShotCount)
 
         assertFalse(out.newPoints[1].isLocalServe)
         assertFalse(out.newPoints[1].localWon)
         assertEquals(0, out.newPoints[1].localHitCount)
+        assertEquals(1, out.newPoints[1].totalShotCount)
 
         assertFalse(out.newPoints[2].isLocalServe)
         assertTrue(out.newPoints[2].localWon)
         assertEquals(0, out.newPoints[2].localHitCount)
+        assertEquals(1, out.newPoints[2].totalShotCount)
 
         assertFalse(out.newPoints[3].isLocalServe)
         assertTrue(out.newPoints[3].localWon)
         assertEquals(1, out.newPoints[3].localHitCount)
+        assertEquals(2, out.newPoints[3].totalShotCount)
+    }
+
+    // Verifies totalShotCount accurately counts both local and opponent hits across longer rallies (3rd, 5-9, 10+ shots).
+    @Test
+    fun `counts totalShotCount across both players in multi-shot rallies`() {
+        val lines = mutableListOf(
+            """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            // 10-shot rally starting with local serve (5 local + 5 opponent = 10 total)
+            """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit"""
+        )
+        var t = 56000L
+        var f = 5100L
+        repeat(4) {
+            lines.add("""[11/28/2026 11:41:52][$t,$f][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""")
+            t += 500L; f += 50L
+            lines.add("""[11/28/2026 11:41:53][$t,$f][GameLogic]setting current state from PostBounce to PostHit""")
+            lines.add("""[11/28/2026 11:41:53][$t,$f][MPMatch]Sending ball hit to opponent: p:(0.40,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(10000,0,0)""")
+            t += 500L; f += 50L
+        }
+        // Opponent 10th ball misses far side -> local wins on 10-shot rally
+        lines.add("""[11/28/2026 11:41:57][$t,$f][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""")
+        t += 500L; f += 50L
+        lines.add("""[11/28/2026 11:41:58][$t,$f][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""")
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        lines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(1, out.newPoints.size)
+        assertEquals(5, out.newPoints[0].localHitCount)
+        assertEquals(10, out.newPoints[0].totalShotCount)
+        assertTrue(out.newPoints[0].localWon)
     }
 }

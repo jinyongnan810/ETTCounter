@@ -922,6 +922,52 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
                                 }
                             )
                         }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            WinRateGroup(
+                                title = stringResource(R.string.winrate_group_rally_length),
+                                rows = listOf(
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_serve_ace),
+                                        accent = EttColors.Forehand,
+                                        stats = winRates.serveAce,
+                                        tooltip = stringResource(R.string.tooltip_serve_ace),
+                                        overrideBarColor = EttColors.Forehand
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_receive_ace),
+                                        accent = EttColors.Error,
+                                        stats = winRates.receiveAce,
+                                        tooltip = stringResource(R.string.tooltip_receive_ace),
+                                        overrideBarColor = if (winRates.receiveAce.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_within_3),
+                                        accent = EttColors.Middle,
+                                        stats = winRates.within3Shots,
+                                        tooltip = stringResource(R.string.tooltip_within_3)
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_within_5),
+                                        accent = EttColors.Topspin,
+                                        stats = winRates.within5Shots,
+                                        tooltip = stringResource(R.string.tooltip_within_5)
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_5_to_9),
+                                        accent = EttColors.Warning,
+                                        stats = winRates.fiveToNineShots,
+                                        tooltip = stringResource(R.string.tooltip_5_to_9)
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_10_plus),
+                                        accent = EttColors.Chop,
+                                        stats = winRates.tenPlusShots,
+                                        tooltip = stringResource(R.string.tooltip_10_plus)
+                                    )
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -971,6 +1017,10 @@ private fun WinRateHelpDialog(onDismiss: () -> Unit) {
                     title = stringResource(R.string.winrate_help_serve_type_title),
                     body = stringResource(R.string.winrate_help_serve_type_body)
                 )
+                WinRateHelpSection(
+                    title = stringResource(R.string.winrate_help_rally_length_title),
+                    body = stringResource(R.string.winrate_help_rally_length_body)
+                )
             }
         },
         confirmButton = {
@@ -1008,7 +1058,8 @@ private data class WinRateItem(
     val label: String,
     val accent: Color,
     val stats: ShotTypeWinRate,
-    val tooltip: String
+    val tooltip: String,
+    val overrideBarColor: Color? = null
 )
 
 // Renders a titled group of shot winrate bars.
@@ -1034,7 +1085,11 @@ private fun WinRateGroup(
 @Composable
 private fun WinRateRow(item: WinRateItem) {
     val stats = item.stats
-    val barColor = winRateColor(stats)
+    val barColor = if (stats.decidedShots > 0) {
+        item.overrideBarColor ?: winRateColor(stats)
+    } else {
+        EttColors.TextSecondary
+    }
     val valueText = if (stats.decidedShots > 0) {
         stringResource(R.string.winrate_value_pct, stats.winRatePct, stats.wonShots, stats.decidedShots)
     } else {

@@ -136,9 +136,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (activity is DayActivitySelection.Match) {
             combine(
                 dao.observeMatchShotWinRatesForMatch(activity.matchId),
-                dao.observeMatchPointWinRatesForMatch(activity.matchId)
-            ) { shotRows, pointRows ->
-                MatchShotWinRateSummary.fromRows(shotRows, pointRows)
+                dao.observeMatchPointSummaryForMatch(activity.matchId)
+            ) { shotRows, pointSummary ->
+                MatchShotWinRateSummary.fromRows(shotRows, pointSummary)
             }
         } else {
             flowOf(MatchShotWinRateSummary.EMPTY)
@@ -262,9 +262,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (activity is DayActivitySelection.Match) {
             combine(
                 dao.observeMatchShotWinRatesForMatch(activity.matchId),
-                dao.observeMatchPointWinRatesForMatch(activity.matchId)
-            ) { shotRows, pointRows ->
-                MatchShotWinRateSummary.fromRows(shotRows, pointRows)
+                dao.observeMatchPointSummaryForMatch(activity.matchId)
+            ) { shotRows, pointSummary ->
+                MatchShotWinRateSummary.fromRows(shotRows, pointSummary)
             }
         } else {
             flowOf(MatchShotWinRateSummary.EMPTY)
@@ -278,9 +278,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             combine(
                 dao.observeMatchShotWinRates(gran.name, key),
-                dao.observeMatchPointWinRates(gran.name, key)
-            ) { shotRows, pointRows ->
-                MatchShotWinRateSummary.fromRows(shotRows, pointRows)
+                dao.observeMatchPointSummary(gran.name, key)
+            ) { shotRows, pointSummary ->
+                MatchShotWinRateSummary.fromRows(shotRows, pointSummary)
             }
         }
     }
