@@ -18,7 +18,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Batch of parsed entities and updated session state drained from EttLogParser.
+// Batch of parsed entities and updated player/match state drained from EttLogParser.
 data class ParserOutput(
     // Newly classified shots accumulated since the previous drain.
     val newShots: List<ShotEventEntity>,
@@ -38,13 +38,15 @@ data class ParserOutput(
     val detectedHand: DominantHand?,
     // Current table side occupied by the local player.
     val tableSide: TableSide,
+    // Current active multiplayer match ID, or null outside a match.
+    val activeMatchId: String?,
     // Current active match opponent username, or null outside a match.
     val currentOpponent: String?,
     // Current active match opponent ELO rating string, if available.
     val currentOpponentElo: String?,
     // Current consecutive hit count in the ongoing rally.
     val currentRallyStreak: Int,
-    // Highest consecutive rally streak observed so far in this session.
+    // Highest consecutive rally streak observed so far in this log file.
     val bestRallyStreak: Int,
     // Wall-clock timestamp in epoch milliseconds of the last parsed line.
     val lastWallTimeMs: Long,
@@ -60,14 +62,15 @@ data class ParserOutput(
 class EttLogParser(
     // Name of the log file being parsed, used in deterministic hit ID generation.
     private val fileName: String,
-    // Session ID assigned to all shots and matches parsed from this file.
-    private val sessionId: String,
-    // Initial session timestamp parsed from the filename in epoch milliseconds.
+    // Initial timestamp parsed from the filename in epoch milliseconds.
     private val fileStartTimeMs: Long,
     initialHand: DominantHand? = null,
     initialTableSide: TableSide = TableSide.SPECTATOR,
     initialLocalPlayerId: String? = null,
     initialLocalPlayerName: String? = null,
+    initialActiveMatchId: String? = null,
+    initialOpponent: String? = null,
+    initialOpponentElo: String? = null,
     // Provider returning the current user hand preference override.
     private val handPreference: () -> HandPreference = { HandPreference.AUTO },
     // Provider returning the current center deadzone width in meters.
@@ -95,11 +98,11 @@ class EttLogParser(
     private var gameState: GameState = GameState.NULL_STATE
 
     // Active multiplayer match ID between MatchCreated and MatchFinished events.
-    private var activeMatchId: String? = null
+    private var activeMatchId: String? = initialActiveMatchId
     // Active match opponent's display name.
-    private var currentOpponent: String? = null
+    private var currentOpponent: String? = initialOpponent
     // Active match opponent's ELO rating string.
-    private var currentOpponentElo: String? = null
+    private var currentOpponentElo: String? = initialOpponentElo
     // Running count of consecutive hits in the current rally.
     private var currentRallyStreak: Int = 0
     // Peak consecutive rally streak recorded in this parser instance.
@@ -380,6 +383,7 @@ class EttLogParser(
             localPlayerId = localPlayerId,
             detectedHand = detectedHand,
             tableSide = tableSide,
+            activeMatchId = activeMatchId,
             currentOpponent = currentOpponent,
             currentOpponentElo = currentOpponentElo,
             currentRallyStreak = currentRallyStreak,
@@ -527,7 +531,6 @@ class EttLogParser(
         val buckets = TimeBucketFormatter.fromEpochMillis(wallTimeMs, zoneId)
         val shot = ShotEventEntity(
             hitId = hitId,
-            sessionId = sessionId,
             matchId = activeMatchId,
             timestampMs = wallTimeMs,
             localDate = buckets.localDate,
@@ -580,7 +583,7 @@ class EttLogParser(
             // Step 3: Filter for MatchCreated / MatchFinished events and extract core match attributes.
             val key = obj.optString("key")
             if (key != "MatchCreated" && key != "MatchFinished") return
-            val matchObj = firstDataObj ?: return
+            val matchObj = firstDataObj ?: obj.optJSONObject("data") ?: return
             val matchId = matchObj.optString("Id").ifEmpty { return }
             val ranked = matchObj.optString("Ranked").equals("True", ignoreCase = true)
             val winnerSide = matchObj.optString("Winner", "-1").toIntOrNull() ?: -1
@@ -621,6 +624,9 @@ class EttLogParser(
             val roundsJson = matchObj.optJSONArray("Rounds")?.toString()
             if (key == "MatchCreated") {
                 val startedAt = matchStartTimes.getOrPut(matchId) { wallTimeMs }
+                val existing = batchMatches[matchId]
+                val effectiveStartedAt = existing?.startedAtMs ?: startedAt
+                val matchBuckets = TimeBucketFormatter.fromEpochMillis(effectiveStartedAt, zoneId)
                 activeMatchId = matchId
                 currentOpponent = oppName
                 currentOpponentElo = oppElo
@@ -631,32 +637,42 @@ class EttLogParser(
                 lastLocalHitId = null
                 if (afterWatermark) currentRallyStreak = 0
                 if (afterWatermark) {
-                    val existing = batchMatches[matchId]
                     batchMatches[matchId] = MatchEntity(
                         matchId = matchId,
-                        sessionId = sessionId,
+                        localDate = matchBuckets.localDate,
+                        localWeek = matchBuckets.localWeek,
+                        localMonth = matchBuckets.localMonth,
                         opponentName = oppName,
                         opponentElo = oppElo,
                         isRanked = ranked,
                         isWinner = existing?.isWinner,
                         roundScoresJson = roundsJson ?: existing?.roundScoresJson,
-                        startedAtMs = existing?.startedAtMs ?: startedAt,
+                        startedAtMs = effectiveStartedAt,
                         endedAtMs = existing?.endedAtMs ?: wallTimeMs
                     )
                 }
             } else {
                 // Resolve win/loss by comparing the Winner team index against the local player's team index.
                 val isWinner = if (winnerSide >= 0 && localTeam >= 0) winnerSide == localTeam else null
-                val startedAt = matchStartTimes.remove(matchId) ?: batchMatches[matchId]?.startedAtMs ?: wallTimeMs
+                val existingInBatch = batchMatches[matchId]
+                val startedAt = matchStartTimes.remove(matchId) ?: existingInBatch?.startedAtMs ?: wallTimeMs
+                val matchBuckets = TimeBucketFormatter.fromEpochMillis(startedAt, zoneId)
                 if (afterWatermark) {
+                    val resolvedOpponent = if (oppName == "Opponent" && existingInBatch != null && existingInBatch.opponentName.isNotBlank()) {
+                        existingInBatch.opponentName
+                    } else {
+                        oppName
+                    }
                     batchMatches[matchId] = MatchEntity(
                         matchId = matchId,
-                        sessionId = sessionId,
-                        opponentName = oppName,
-                        opponentElo = oppElo,
+                        localDate = existingInBatch?.localDate ?: matchBuckets.localDate,
+                        localWeek = existingInBatch?.localWeek ?: matchBuckets.localWeek,
+                        localMonth = existingInBatch?.localMonth ?: matchBuckets.localMonth,
+                        opponentName = resolvedOpponent,
+                        opponentElo = oppElo ?: existingInBatch?.opponentElo,
                         isRanked = ranked,
                         isWinner = isWinner,
-                        roundScoresJson = roundsJson,
+                        roundScoresJson = roundsJson ?: existingInBatch?.roundScoresJson,
                         startedAtMs = startedAt,
                         endedAtMs = wallTimeMs
                     )

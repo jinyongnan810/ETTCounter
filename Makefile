@@ -7,3 +7,7 @@ build:
 	export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH" && \
 	export JAVA_HOME="/opt/homebrew/opt/openjdk@23/libexec/openjdk.jdk/Contents/Home" && \
 	cd /Users/kin/Documents/GitHub/ETTCounter && ./gradlew assembleDebug
+
+
+uninstall:
+	/Users/kin/Library/Android/sdk/platform-tools/adb uninstall com.ettcounter.app

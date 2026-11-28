@@ -10,8 +10,8 @@
 
 - **Today Shot Summary:** Tracks your **Forehand**, **Backhand**, **Middle**, and **Serve** counts for today alongside your recent synced shots.
 - **Spin & Speed Stats:** Measures topspin, chop/push, and flat shots, plus ball speed (`m/s`) and spin (`rev/s`).
-- **History & Charts:** Browse your shot volume by **Day**, **Week**, **Month**, or **All Time**, and tap any session to view individual matches and results.
-- **Automatic & Manual Sync:** Automatically syncs Eleven Table Tennis logs whenever you bring ETTCounter to the foreground, or tap **Sync** anytime to import new and past sessions.
+- **History & Charts:** Browse your shot volume by **Day**, **Week**, **Month**, or **All Time**, and tap any day's **Free Hit Practice** summary or individual **Matches** to inspect breakdowns and shot win rates.
+- **Automatic & Manual Sync:** Automatically syncs Eleven Table Tennis logs whenever you bring ETTCounter to the foreground, or tap **Sync** anytime to import new and past logs.
 - **Private & Local:** Runs completely on your Quest headset—no external servers, accounts, or internet upload required.
 
 ---

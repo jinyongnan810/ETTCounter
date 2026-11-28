@@ -60,14 +60,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ettcounter.app.R
+import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.db.SessionSummaryRow
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.db.ShotTypeWinRate
 import com.ettcounter.app.data.prefs.UserPreferences
-import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
 import com.ettcounter.app.model.ServerConnectionState
@@ -133,7 +132,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     onPrevPeriod = viewModel::selectPreviousPeriod,
                     onNextPeriod = viewModel::selectNextPeriod,
                     onSelectPeriodKey = viewModel::selectPeriodByKey,
-                    onSelectSession = viewModel::selectSession
+                    onSelectActivity = viewModel::selectActivity
                 )
             }
         }
@@ -324,7 +323,7 @@ private fun TodayContent(
         val middle = ts?.middleCount ?: 0
         val totalRally = ts?.totalRallyShots ?: 0
         val serves = ts?.serveCount ?: 0
-        val sessions = ts?.sessionCount ?: 0
+        val matches = ts?.matchCount ?: 0
         val denom = totalRally.coerceAtLeast(1)
 
         // Hero Today Counters Row
@@ -356,9 +355,9 @@ private fun TodayContent(
                 title = stringResource(R.string.card_total_rally_title),
                 count = totalRally,
                 subtitle = stringResource(
-                    R.string.subtitle_serves_sessions,
+                    R.string.subtitle_serves_matches,
                     serves,
-                    sessions
+                    matches
                 ),
                 accent = EttColors.Middle,
                 modifier = Modifier.weight(1.1f)
@@ -462,7 +461,7 @@ private fun TodayContent(
     }
 }
 
-// Displays historical period selectors, summary ratios, bar chart, period list, and sessions.
+// Displays historical period selectors, summary ratios, bar chart, period list, and daily practice/matches.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryAndStatsContent(
@@ -472,16 +471,28 @@ private fun HistoryAndStatsContent(
     onPrevPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
     onSelectPeriodKey: (String) -> Unit,
-    onSelectSession: (String?) -> Unit
+    onSelectActivity: (DayActivitySelection?) -> Unit
 ) {
-    if (history.selectedSession != null) {
-        SessionDrillDownView(
-            session = history.selectedSession,
-            matches = history.matchesInSelectedSession,
-            statusBanner = statusBanner,
-            onBack = { onSelectSession(null) }
-        )
-        return
+    when (val selected = history.selectedActivity) {
+        is DayActivitySelection.FreePractice -> {
+            FreePracticeDetailView(
+                localDate = selected.localDate,
+                freePractice = history.freePracticeForSelectedDay,
+                statusBanner = statusBanner,
+                onBack = { onSelectActivity(null) }
+            )
+            return
+        }
+        is DayActivitySelection.Match -> {
+            MatchDetailView(
+                match = history.selectedMatchSummary,
+                winRates = history.selectedMatchWinRates,
+                statusBanner = statusBanner,
+                onBack = { onSelectActivity(null) }
+            )
+            return
+        }
+        null -> Unit
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -589,7 +600,6 @@ private fun HistoryAndStatsContent(
                             text = stringResource(
                                 R.string.period_summary_details,
                                 stats.activeDaysCount,
-                                stats.sessionCount,
                                 stats.matchCount,
                                 stats.maxSpeedMps
                             ),
@@ -621,7 +631,7 @@ private fun HistoryAndStatsContent(
             // Match Shot Win Rates (Free Practice Excluded)
             MatchShotWinRatesCard(winRates = history.matchShotWinRates)
 
-            // Bottom Split: Every Day/Week/Month Table + Sessions in Selected Period
+            // Bottom Split: Period List + Practice & Matches (for Day) or Active Days (for Week/Month/All-Time)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -668,7 +678,6 @@ private fun HistoryAndStatsContent(
                                     Text(
                                         text = stringResource(
                                             R.string.period_row_subtitle,
-                                            p.sessionCount,
                                             p.matchCount,
                                             p.serveCount
                                         ),
@@ -692,18 +701,61 @@ private fun HistoryAndStatsContent(
                     }
                 }
 
-                SectionCard(
-                    title = stringResource(R.string.section_sessions_in_period, history.filteredSessions.size),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(listCardHeight)
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                if (history.granularity == PeriodGranularity.DAY) {
+                    SectionCard(
+                        title = stringResource(R.string.section_day_activity),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(listCardHeight)
                     ) {
-                        items(history.filteredSessions, key = { it.sessionId }) { session ->
-                            SessionCardRow(session = session, onClick = { onSelectSession(session.sessionId) })
+                        val fp = history.freePracticeForSelectedDay
+                        val hasPractice = fp?.hasShots == true
+                        val matches = history.matchesForSelectedDay
+                        if (!hasPractice && matches.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.empty_day_activity),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EttColors.TextSecondary
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (hasPractice && fp != null) {
+                                    item(key = "free_practice_${fp.localDate}") {
+                                        FreePracticeCardRow(
+                                            practice = fp,
+                                            onClick = { onSelectActivity(DayActivitySelection.FreePractice(fp.localDate)) }
+                                        )
+                                    }
+                                }
+                                items(matches, key = { it.matchId }) { match ->
+                                    MatchCardRow(
+                                        match = match,
+                                        onClick = { onSelectActivity(DayActivitySelection.Match(match.matchId)) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    SectionCard(
+                        title = stringResource(R.string.section_days_in_period, history.daysInSelectedPeriod.size),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(listCardHeight)
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(history.daysInSelectedPeriod, key = { it.periodKey }) { day ->
+                                DayInPeriodCardRow(
+                                    day = day,
+                                    onClick = { onSelectPeriodKey(day.periodKey) }
+                                )
+                            }
                         }
                     }
                 }
@@ -926,12 +978,156 @@ private fun localizedSpinLabel(spin: SpinType): String = stringResource(
     }
 )
 
-// Renders a clickable summary card row representing one play session in the history list.
+// Renders a clickable summary card row representing all free-hit practice for the selected day.
 @Composable
-private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
-    val datePattern = stringResource(R.string.session_date_format)
+private fun FreePracticeCardRow(practice: FreePracticeSummaryRow, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(EttColors.Middle.copy(alpha = 0.12f))
+            .border(1.dp, EttColors.Middle.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.free_practice_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary
+                )
+                Text(
+                    text = stringResource(R.string.free_practice_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.Middle
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.free_practice_row_subtitle,
+                    practice.serveCount,
+                    practice.topspinCount,
+                    practice.chopCount,
+                    practice.flatCount,
+                    practice.maxSpeedMps
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
+        }
+        Text(
+            text = stringResource(
+                R.string.free_practice_row_counts,
+                practice.totalRallyShots,
+                practice.forehandCount,
+                practice.backhandCount
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = EttColors.Middle
+        )
+    }
+}
+
+// Renders a clickable summary card row representing one multiplayer match on the selected day.
+@Composable
+private fun MatchCardRow(match: MatchSummaryRow, onClick: () -> Unit) {
+    val timePattern = stringResource(R.string.match_time_format)
     val locale = Locale.getDefault()
-    val fmt = remember(datePattern, locale) { SimpleDateFormat(datePattern, locale) }
+    val fmt = remember(timePattern, locale) { SimpleDateFormat(timePattern, locale) }
+    val resultTag = stringResource(
+        when (match.isWinner) {
+            true -> R.string.match_result_win
+            false -> R.string.match_result_loss
+            null -> R.string.match_result_incomplete
+        }
+    )
+    val resultColor = when (match.isWinner) {
+        true -> EttColors.Forehand
+        false -> EttColors.Error
+        null -> EttColors.Warning
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(EttColors.SurfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = fmt.format(Date(match.startedAtMs)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = EttColors.TextSecondary
+                )
+                Text(
+                    text = if (match.opponentElo != null) {
+                        stringResource(R.string.match_vs_with_elo, match.opponentName, match.opponentElo)
+                    } else {
+                        stringResource(R.string.match_vs_no_elo, match.opponentName)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EttColors.TextSecondary
+                )
+                Text(
+                    text = resultTag,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = resultColor
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                R.string.match_row_summary,
+                match.totalRallyShots,
+                match.forehandCount,
+                match.backhandCount,
+                match.serveCount,
+                match.topspinCount,
+                match.chopCount
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = EttColors.TextSecondary
+        )
+    }
+}
+
+// Renders a clickable day row inside Week, Month, or All-Time views to jump directly to that day.
+@Composable
+private fun DayInPeriodCardRow(day: PeriodCountStats, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -942,20 +1138,18 @@ private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column {
             Text(
-                text = fmt.format(Date(session.startedAtMs)),
+                text = day.periodKey,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.TextPrimary
             )
             Text(
                 text = stringResource(
-                    R.string.session_row_subtitle,
-                    session.matchCount,
-                    session.bestRallyStreak,
-                    session.topspinCount,
-                    session.chopCount
+                    R.string.period_row_subtitle,
+                    day.matchCount,
+                    day.serveCount
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
@@ -963,10 +1157,10 @@ private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
         }
         Text(
             text = stringResource(
-                R.string.session_row_counts,
-                session.totalRallyShots,
-                session.forehandCount,
-                session.backhandCount
+                R.string.period_row_counts,
+                day.totalRallyShots,
+                day.forehandCount,
+                day.backhandCount
             ),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
@@ -975,11 +1169,11 @@ private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
     }
 }
 
-// Displays detailed shot breakdowns and match results for a selected play session.
+// Displays detailed wing, spin, speed, and spin rate breakdowns for a day's grouped free-hit practice.
 @Composable
-private fun SessionDrillDownView(
-    session: SessionSummaryRow,
-    matches: List<MatchSummaryRow>,
+private fun FreePracticeDetailView(
+    localDate: String,
+    freePractice: FreePracticeSummaryRow?,
     statusBanner: @Composable () -> Unit,
     onBack: () -> Unit
 ) {
@@ -1001,113 +1195,196 @@ private fun SessionDrillDownView(
                 )
             }
             Text(
-                text = stringResource(R.string.session_header, session.fileName),
+                text = stringResource(R.string.free_practice_detail_header, localDate),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.TextPrimary
             )
         }
 
+        if (freePractice == null || !freePractice.hasShots) {
+            SectionCard(
+                title = stringResource(R.string.free_practice_title),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.empty_day_activity),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
+            }
+            return
+        }
+
         SectionCard(
             title = stringResource(
-                R.string.session_breakdown_title,
-                session.totalRallyShots,
-                session.serveCount
-            )
+                R.string.activity_breakdown_title,
+                freePractice.totalRallyShots,
+                freePractice.serveCount
+            ),
+            modifier = Modifier.fillMaxWidth()
         ) {
             StackedRatioBar(
                 segments = listOf(
-                    Triple(stringResource(R.string.wing_fh_short), session.forehandCount, EttColors.Forehand),
-                    Triple(stringResource(R.string.wing_mid_short), session.middleCount, EttColors.Middle),
-                    Triple(stringResource(R.string.wing_bh_short), session.backhandCount, EttColors.Backhand)
+                    Triple(stringResource(R.string.wing_fh_short), freePractice.forehandCount, EttColors.Forehand),
+                    Triple(stringResource(R.string.wing_mid_short), freePractice.middleCount, EttColors.Middle),
+                    Triple(stringResource(R.string.wing_bh_short), freePractice.backhandCount, EttColors.Backhand)
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
             StackedRatioBar(
                 segments = listOf(
-                    Triple(stringResource(R.string.spin_topspin), session.topspinCount, EttColors.Topspin),
-                    Triple(stringResource(R.string.spin_chop), session.chopCount, EttColors.Chop),
-                    Triple(stringResource(R.string.spin_flat), session.flatCount, EttColors.Flat)
+                    Triple(stringResource(R.string.spin_topspin), freePractice.topspinCount, EttColors.Topspin),
+                    Triple(stringResource(R.string.spin_chop), freePractice.chopCount, EttColors.Chop),
+                    Triple(stringResource(R.string.spin_flat), freePractice.flatCount, EttColors.Flat)
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(
-                    R.string.session_breakdown_details,
-                    localizedDominantHand(session.dominantHand),
-                    session.avgSpeedMps,
-                    session.maxSpeedMps,
-                    session.maxTotalRevPerSec
+                    R.string.activity_breakdown_speed_spin,
+                    freePractice.avgSpeedMps,
+                    freePractice.maxSpeedMps,
+                    freePractice.avgTotalRevPerSec,
+                    freePractice.maxTotalRevPerSec
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
+        }
+    }
+}
+
+// Displays detailed shot breakdown and per-shot winrates for a selected multiplayer match.
+@Composable
+private fun MatchDetailView(
+    match: MatchSummaryRow?,
+    winRates: MatchShotWinRateSummary,
+    statusBanner: @Composable () -> Unit,
+    onBack: () -> Unit
+) {
+    val datePattern = stringResource(R.string.match_detail_date_format)
+    val locale = Locale.getDefault()
+    val fmt = remember(datePattern, locale) { SimpleDateFormat(datePattern, locale) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        statusBanner()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = EttColors.TextPrimary
+                    )
+                }
+                if (match != null) {
+                    Column {
+                        Text(
+                            text = if (match.opponentElo != null) {
+                                stringResource(R.string.match_vs_with_elo, match.opponentName, match.opponentElo)
+                            } else {
+                                stringResource(R.string.match_vs_no_elo, match.opponentName)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.TextPrimary
+                        )
+                        Text(
+                            text = "${fmt.format(Date(match.startedAtMs))} · ${
+                                stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
+                            }",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EttColors.TextSecondary
+                        )
+                    }
+                }
+            }
+            if (match != null) {
+                val resultTag = stringResource(
+                    when (match.isWinner) {
+                        true -> R.string.match_result_win
+                        false -> R.string.match_result_loss
+                        null -> R.string.match_result_incomplete
+                    }
+                )
+                val resultColor = when (match.isWinner) {
+                    true -> EttColors.Forehand
+                    false -> EttColors.Error
+                    null -> EttColors.Warning
+                }
+                Text(
+                    text = resultTag,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = resultColor
+                )
+            }
+        }
+
+        if (match == null) {
+            SectionCard(
+                title = stringResource(R.string.label_no_data),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.empty_day_activity),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
+            }
+            return
+        }
+
+        SectionCard(
+            title = stringResource(
+                R.string.activity_breakdown_title,
+                match.totalRallyShots,
+                match.serveCount
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            StackedRatioBar(
+                segments = listOf(
+                    Triple(stringResource(R.string.wing_fh_short), match.forehandCount, EttColors.Forehand),
+                    Triple(stringResource(R.string.wing_mid_short), match.middleCount, EttColors.Middle),
+                    Triple(stringResource(R.string.wing_bh_short), match.backhandCount, EttColors.Backhand)
+                )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            StackedRatioBar(
+                segments = listOf(
+                    Triple(stringResource(R.string.spin_topspin), match.topspinCount, EttColors.Topspin),
+                    Triple(stringResource(R.string.spin_chop), match.chopCount, EttColors.Chop),
+                    Triple(stringResource(R.string.spin_flat), match.flatCount, EttColors.Flat)
+                )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    R.string.activity_breakdown_speed_spin,
+                    match.avgSpeedMps,
+                    match.maxSpeedMps,
+                    match.avgTotalRevPerSec,
+                    match.maxTotalRevPerSec
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
         }
 
-        SectionCard(
-            title = stringResource(R.string.section_matches_in_session, matches.size),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (matches.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.empty_session_matches),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextSecondary
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    matches.forEach { m ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(EttColors.SurfaceVariant)
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val resultTag = stringResource(
-                                when (m.isWinner) {
-                                    true -> R.string.match_result_win
-                                    false -> R.string.match_result_loss
-                                    null -> R.string.match_result_incomplete
-                                }
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(
-                                    text = if (m.opponentElo != null) {
-                                        stringResource(R.string.match_vs_with_elo, m.opponentName, m.opponentElo)
-                                    } else {
-                                        stringResource(R.string.match_vs_no_elo, m.opponentName)
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EttColors.TextPrimary
-                                )
-                                Text(
-                                    text = resultTag,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (m.isWinner == true) EttColors.Forehand else EttColors.Backhand
-                                )
-                            }
-                            Text(
-                                text = stringResource(
-                                    R.string.match_row_summary,
-                                    m.totalRallyShots,
-                                    m.forehandCount,
-                                    m.backhandCount,
-                                    m.serveCount,
-                                    m.topspinCount,
-                                    m.chopCount
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = EttColors.TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        MatchShotWinRatesCard(winRates = winRates)
     }
 }
 
@@ -1302,14 +1579,6 @@ private fun localizedHandPreference(pref: HandPreference): String = stringResour
         HandPreference.LEFT -> R.string.hand_left
     }
 )
-
-// Returns the localized display string for a persisted DominantHand enum name.
-@Composable
-private fun localizedDominantHand(handName: String): String = when (handName) {
-    DominantHand.RIGHT.name -> stringResource(R.string.hand_right)
-    DominantHand.LEFT.name -> stringResource(R.string.hand_left)
-    else -> handName
-}
 
 // Returns the localized display string for a persisted Wing enum name.
 @Composable

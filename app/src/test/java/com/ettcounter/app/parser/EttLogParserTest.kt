@@ -39,7 +39,6 @@ class EttLogParserTest {
 
         val parser = EttLogParser(
             fileName = "ALL-11.24.2026.7.20.40.PM.log",
-            sessionId = "ALL-11.24.2026.7.20.40.PM.log",
             fileStartTimeMs = 1_795_515_640_000L,
             zoneId = ZoneOffset.UTC
         )
@@ -75,7 +74,6 @@ class EttLogParserTest {
 
         val parser = EttLogParser(
             fileName = "ALL-11.24.2026.7.20.40.PM.log",
-            sessionId = "ALL-11.24.2026.7.20.40.PM.log",
             fileStartTimeMs = 1_795_515_640_000L,
             zoneId = ZoneOffset.UTC
         )
@@ -103,7 +101,6 @@ class EttLogParserTest {
 
         val parser = EttLogParser(
             fileName = "ALL-11.28.2026.11.40.55.AM.log",
-            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
             fileStartTimeMs = 1_795_833_655_000L,
             zoneId = ZoneOffset.UTC
         )
@@ -126,7 +123,6 @@ class EttLogParserTest {
 
         val parser = EttLogParser(
             fileName = "ALL-11.28.2026.11.40.55.AM.log",
-            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
             fileStartTimeMs = 1_795_833_655_000L,
             zoneId = ZoneOffset.UTC
         )
@@ -151,7 +147,6 @@ class EttLogParserTest {
 
         val parser = EttLogParser(
             fileName = "ALL-11.28.2026.11.40.55.AM.log",
-            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
             fileStartTimeMs = 1_795_833_655_000L,
             zoneId = ZoneOffset.UTC
         )
@@ -164,12 +159,16 @@ class EttLogParserTest {
         assertEquals(2, out.updatedMatches.size)
 
         val m1 = out.updatedMatches.first { it.matchId == "78963129" }
+        assertEquals("2026-11-28", m1.localDate)
+        assertEquals("2026-W48", m1.localWeek)
+        assertEquals("2026-11", m1.localMonth)
         assertEquals("hihoney", m1.opponentName)
         assertEquals("2319", m1.opponentElo)
         assertEquals(true, m1.isWinner)
         assertTrue(m1.endedAtMs > m1.startedAtMs)
 
         val m2 = out.updatedMatches.first { it.matchId == "78963256" }
+        assertEquals("2026-11-28", m2.localDate)
         assertEquals("RoddNessa_guest", m2.opponentName)
         assertEquals("2286", m2.opponentElo)
         assertEquals(false, m2.isWinner)
@@ -182,7 +181,6 @@ class EttLogParserTest {
         val tsMs = EttLogParser.parseLogTimestamp("11/21/2026 22:37:22", ZoneOffset.UTC)!!
         val parser = EttLogParser(
             fileName = "ALL-11.21.2026.10.37.13.PM.log",
-            sessionId = "ALL-11.21.2026.10.37.13.PM.log",
             fileStartTimeMs = tsMs,
             watermarkWallTimeMs = tsMs,
             watermarkElapsedMs = 1019682L,
@@ -236,7 +234,6 @@ class EttLogParserTest {
 
         val parser = EttLogParser(
             fileName = "ALL-11.28.2026.11.40.55.AM.log",
-            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
             fileStartTimeMs = 1_795_833_655_000L,
             zoneId = ZoneOffset.UTC
         )
@@ -260,5 +257,37 @@ class EttLogParserTest {
         assertEquals(false, out.newShots[4].pointWon)
         // Point 4: local clean winner -> local shot won
         assertEquals(true, out.newShots[5].pointWon)
+    }
+
+    // Verifies mid-match parser resume preserves activeMatchId until MatchFinished and leaves subsequent free-hit shots untagged.
+    @Test
+    fun `mid-match resume tags shots with activeMatchId and clears match context on MatchFinished`() {
+        val logLines = listOf(
+            """[11/28/2026 11:43:10][120000,14000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(8000,0,0)""",
+            """[11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963129","Ranked":"False","Winner":"1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            """[11/28/2026 11:45:00][245000,28000][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(-8000,0,0)"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            initialTableSide = TableSide.SIDE_A,
+            initialLocalPlayerId = "304879",
+            initialLocalPlayerName = "kinn",
+            initialActiveMatchId = "78963129",
+            initialOpponent = "hihoney",
+            initialOpponentElo = "2319",
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(2, out.newShots.size)
+        assertEquals("78963129", out.newShots[0].matchId)
+        assertNull(out.newShots[1].matchId)
+        assertNull(out.activeMatchId)
+        assertNull(out.currentOpponent)
+        assertEquals(1, out.updatedMatches.size)
+        assertEquals(true, out.updatedMatches.first().isWinner)
     }
 }

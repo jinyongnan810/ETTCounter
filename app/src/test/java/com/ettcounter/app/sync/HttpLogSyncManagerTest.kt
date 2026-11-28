@@ -1,13 +1,12 @@
 package com.ettcounter.app.sync
 
 import com.ettcounter.app.data.db.EttCounterDao
+import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.IngestedFileEntity
 import com.ettcounter.app.data.db.MatchEntity
 import com.ettcounter.app.data.db.MatchShotWinRateRow
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.db.PlaySessionEntity
-import com.ettcounter.app.data.db.SessionSummaryRow
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.model.ServerConnectionState
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +18,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -356,14 +356,114 @@ class HttpLogSyncManagerTest {
         assertTrue(fakeDao.shots.values.all { it.pointWon == true })
     }
 
+    // Verifies all matches and free-hit practice of a day remain intact across match completion, trailing logs, restarts, and multiple log files.
+    @Test
+    fun `preserves all matches and free-hit practice of the day across match completion, trailing logs, restarts, and multiple log files`() = runTest {
+        val file1 = "ALL-11.28.2026.11.40.55.AM.log"
+        val file2 = "ALL-11.28.2026.2.15.00.PM.log"
+
+        var content1 = """
+            [11/28/2026 11:40:55]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.444.2
+            [11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}
+            [11/28/2026 11:41:00][4000,150][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/28/2026 11:41:10][14000,1000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(8000,0,0)
+            [11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"m1","Ranked":"True","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"1","userId":"1649434","userName":"alice","CurrentELO":"2319","Team":"0"},{"Id":"2","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}
+            [11/28/2026 11:42:00][65000,6000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(9000,0,0)
+            [11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"m1","Ranked":"True","Winner":"1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"1","userId":"1649434","userName":"alice","CurrentELO":"2319","Team":"0"},{"Id":"2","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}
+        """.trimIndent() + "\n"
+
+        var content2: String? = null
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> {
+                        val entries = mutableListOf(
+                            """{"name":"$file1","path":"logs/$file1","type":"file","size":"${content1.toByteArray().size}"}"""
+                        )
+                        content2?.let { c2 ->
+                            entries.add("""{"name":"$file2","path":"logs/$file2","type":"file","size":"${c2.toByteArray().size}"}""")
+                        }
+                        MockResponse().setResponseCode(200).setBody("""{"output":[${entries.joinToString(",")}]}""")
+                    }
+                    path.startsWith("/downloadFile?path=") -> when {
+                        path.contains(file1) -> MockResponse().setResponseCode(200).setBody(content1)
+                        path.contains(file2) && content2 != null -> MockResponse().setResponseCode(200).setBody(content2!!)
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        // Sync #1: warmup shot + Match 1 finished.
+        val manager1 = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+        manager1.syncOnce(nowMs = 2_000_000_000_000L)
+        assertEquals(1, fakeDao.matches.size)
+        assertEquals(true, fakeDao.matches["m1"]!!.isWinner)
+        assertEquals(2, fakeDao.shots.size)
+        assertNull(fakeDao.shots.values.elementAt(0).matchId)
+        assertEquals("m1", fakeDao.shots.values.elementAt(1).matchId)
+
+        // Sync #2: inter-match free-hit shot + Match 2 created + Game 1 shot.
+        content1 += """
+            [11/28/2026 11:45:00][245000,28000][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(-8000,0,0)
+            [11/28/2026 11:46:00][305000,35000][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"m2","Ranked":"False","Winner":"-1","HomeUserId":"304879","AwayUserId":"999","Players":[{"Id":"3","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"4","userId":"999","userName":"bob","CurrentELO":"2100","Team":"1"}],"Rounds":[]}]}
+            [11/28/2026 11:46:10][315000,36000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.6,8.0)  r:(8500,0,0)
+        """.trimIndent() + "\n"
+        manager1.syncOnce(nowMs = 2_000_000_010_000L)
+        assertEquals(2, fakeDao.matches.size)
+        assertEquals(true, fakeDao.matches["m1"]!!.isWinner)
+        assertNull(fakeDao.matches["m2"]!!.isWinner)
+        assertEquals(4, fakeDao.shots.size)
+
+        // Sync #3 (new HttpLogSyncManager simulating app restart): Match 2 Game 2 shot + MatchFinished on same frame/timestamp!
+        content1 += """
+            [11/28/2026 11:46:10][315000,36000][MPMatch]Sending ball hit to opponent: p:(-0.40,0.95,-1.50)  v:(0.0,1.7,9.0)  r:(-9000,0,0)
+            [11/28/2026 11:48:00][425000,49000][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"m2","Ranked":"False","Winner":"1","HomeUserId":"304879","AwayUserId":"999","Players":[{"Id":"3","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"4","userId":"999","userName":"bob","CurrentELO":"2100","Team":"1"}],"Rounds":[]}]}
+        """.trimIndent() + "\n"
+        val manager2 = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+        manager2.syncOnce(nowMs = 2_000_000_020_000L)
+        assertEquals(2, fakeDao.matches.size)
+        assertEquals(true, fakeDao.matches["m1"]!!.isWinner)
+        assertEquals(false, fakeDao.matches["m2"]!!.isWinner)
+        assertEquals("2026-11-28", fakeDao.matches["m2"]!!.localDate)
+        assertEquals(5, fakeDao.shots.size)
+        assertEquals("m2", fakeDao.shots.values.last().matchId)
+
+        // Sync #4: trailing post-match chatter + Closed file marker (no shots, no match events).
+        content1 += """
+            [11/28/2026 11:49:00][485000,56000][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/28/2026 11:50:00][Info]Closed file at 11/28/2026 11:50:00
+        """.trimIndent() + "\n"
+        manager2.syncOnce(nowMs = 2_000_000_030_000L)
+        assertEquals(2, fakeDao.matches.size)
+        assertEquals(5, fakeDao.shots.size)
+
+        // Sync #5: second log file on the same day with more free-hit practice and Match 3.
+        content2 = """
+            [11/28/2026 14:15:00]Beginning of log "ALL" Full filename: $file2 -- application version -- 0.444.2
+            [11/28/2026 14:15:05][5000,100][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/28/2026 14:15:10][10000,200][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(8000,0,0)
+            [11/28/2026 14:16:00][60000,1200][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"m3","Ranked":"True","Winner":"-1","HomeUserId":"304879","AwayUserId":"888","Players":[{"Id":"5","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"6","userId":"888","userName":"carol","CurrentELO":"2350","Team":"1"}],"Rounds":[]}]}
+            [11/28/2026 14:17:00][120000,2400][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"m3","Ranked":"True","Winner":"0","HomeUserId":"304879","AwayUserId":"888","Players":[{"Id":"5","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"6","userId":"888","userName":"carol","CurrentELO":"2350","Team":"1"}],"Rounds":[]}]}
+        """.trimIndent() + "\n"
+        manager2.syncOnce(nowMs = 2_000_000_040_000L)
+
+        assertEquals(3, fakeDao.matches.size)
+        assertTrue(fakeDao.matches.values.all { it.localDate == "2026-11-28" })
+        assertEquals(true, fakeDao.matches["m3"]!!.isWinner)
+        val freeHitShots = fakeDao.shots.values.filter { it.matchId == null && it.localDate == "2026-11-28" }
+        assertEquals(3, freeHitShots.size)
+    }
+
     // In-memory EttCounterDao fake used to verify sync persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
         var watermarkReadSingleCalls = 0
         var watermarkReadAllCalls = 0
         // Stored file watermarks keyed by filename.
         val watermarks = mutableMapOf<String, IngestedFileEntity>()
-        // Stored play sessions keyed by sessionId.
-        val sessions = mutableMapOf<String, PlaySessionEntity>()
         // Stored matches keyed by matchId.
         val matches = mutableMapOf<String, MatchEntity>()
         // Stored shot events keyed by hitId in insertion order.
@@ -379,23 +479,13 @@ class HttpLogSyncManagerTest {
             watermarkReadAllCalls++
             return watermarks.values.toList()
         }
-        // Inserts or replaces a file watermark record.
+        // Inserts or updates a file watermark record.
         override suspend fun upsertIngestedFile(entity: IngestedFileEntity) {
             watermarks[entity.fileName] = entity
         }
-        // Inserts or replaces a play session record.
-        override suspend fun upsertSession(session: PlaySessionEntity) {
-            sessions[session.sessionId] = session
-        }
-        // Returns the play session matching sessionId, or null if absent.
-        override suspend fun getSession(sessionId: String) = sessions[sessionId]
-        // Returns the most recent session with a known local player identity.
-        override suspend fun getLatestSessionWithLocalPlayer(): PlaySessionEntity? =
-            sessions.values.filter { it.localPlayerId != null || it.localPlayerName != null }
-                .maxByOrNull { it.startedAtMs }
         // Returns the match matching matchId, or null if absent.
         override suspend fun getMatch(matchId: String): MatchEntity? = matches[matchId]
-        // Inserts or replaces each match in the provided list.
+        // Inserts or updates each match in the provided list.
         override suspend fun upsertMatches(matches: List<MatchEntity>) {
             matches.forEach { this.matches[it.matchId] = it }
         }
@@ -408,7 +498,7 @@ class HttpLogSyncManagerTest {
                 }
             }
         }
-        // Inserts or replaces shots when re-ingesting logs from byte 0.
+        // Inserts or updates shots when re-ingesting logs from byte 0.
         override suspend fun upsertShots(shots: List<ShotEventEntity>): List<Long> {
             return shots.mapIndexed { idx, s ->
                 this.shots[s.hitId] = s
@@ -432,6 +522,9 @@ class HttpLogSyncManagerTest {
         // Returns an empty flow for match shot winrates in tests.
         override fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>> =
             flowOf(emptyList())
+        // Returns an empty flow for single-match shot winrates in tests.
+        override fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>> =
+            flowOf(emptyList())
         // Returns an empty flow for daily stats in tests.
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns an empty flow for weekly stats in tests.
@@ -440,28 +533,28 @@ class HttpLogSyncManagerTest {
         override fun observeMonthlyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns a zeroed all-time stats flow for tests.
         override fun observeAllTimeStats(): Flow<PeriodCountStats> = flowOf(
-            PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
+            PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
         )
         // Returns a zeroed stats flow for the requested localDate in tests.
         override fun observeStatsForDate(localDate: String): Flow<PeriodCountStats> = flowOf(
-            PeriodCountStats(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
+            PeriodCountStats(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
         )
         // Returns an empty flow for weekly daily breakdowns in tests.
         override fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns an empty flow for monthly daily breakdowns in tests.
         override fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
-        // Returns an empty flow for session summaries in tests.
-        override fun observeAllSessionSummaries(): Flow<List<SessionSummaryRow>> = flowOf(emptyList())
-        // Returns an empty flow for match summaries in tests.
-        override fun observeMatchSummariesForSession(sessionId: String): Flow<List<MatchSummaryRow>> = flowOf(emptyList())
+        // Returns a zeroed free-hit practice summary flow for the requested localDate in tests.
+        override fun observeFreePracticeSummaryForDate(localDate: String): Flow<FreePracticeSummaryRow> = flowOf(
+            FreePracticeSummaryRow(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
+        )
+        // Returns an empty flow for daily match summaries in tests.
+        override fun observeMatchSummariesForDate(localDate: String): Flow<List<MatchSummaryRow>> = flowOf(emptyList())
         // Returns an empty flow for recent shots in tests.
         override fun observeRecentShots(limit: Int): Flow<List<ShotEventEntity>> = flowOf(emptyList())
         // Clears all stored shots.
         override suspend fun deleteAllShots() = shots.clear()
         // Clears all stored matches.
         override suspend fun deleteAllMatches() = matches.clear()
-        // Clears all stored sessions.
-        override suspend fun deleteAllSessions() = sessions.clear()
         // Clears all stored file watermarks.
         override suspend fun deleteAllWatermarks() = watermarks.clear()
     }

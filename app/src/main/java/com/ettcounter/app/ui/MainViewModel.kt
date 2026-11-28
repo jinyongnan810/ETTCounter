@@ -6,10 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ettcounter.app.EttCounterApplication
 import com.ettcounter.app.R
+import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.db.SessionSummaryRow
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.HandPreference
@@ -38,8 +38,16 @@ enum class MainTab(
 ) {
     // Today's cumulative shot summary and recent shots view.
     TODAY(R.string.tab_today),
-    // Historical period breakdown, charts, sessions, and match drill-down view.
+    // Historical period breakdown, charts, daily practice, and match drill-down view.
     HISTORY(R.string.tab_history)
+}
+
+// Drill-down target inside a selected day (either grouped free-hit practice or a single match).
+sealed interface DayActivitySelection {
+    // Grouped free-hit practice shots for the specified calendar date.
+    data class FreePractice(val localDate: String) : DayActivitySelection
+    // Individual multiplayer match identified by matchId.
+    data class Match(val matchId: String) : DayActivitySelection
 }
 
 // Combined UI state backing the History & Stats tab.
@@ -54,12 +62,18 @@ data class HistoryUiState(
     val selectedPeriodStats: PeriodCountStats? = null,
     // Sub-period or historical stats rendered in the stacked bar chart.
     val chartBreakdown: List<PeriodCountStats> = emptyList(),
-    // Play sessions falling inside the currently selected period.
-    val filteredSessions: List<SessionSummaryRow> = emptyList(),
-    // Currently opened session for match drill-down, or null when viewing the list.
-    val selectedSession: SessionSummaryRow? = null,
-    // Multiplayer matches belonging to selectedSession.
-    val matchesInSelectedSession: List<MatchSummaryRow> = emptyList(),
+    // Grouped free-hit practice stats for the selected day (when granularity == DAY).
+    val freePracticeForSelectedDay: FreePracticeSummaryRow? = null,
+    // Multiplayer matches belonging to the selected day (when granularity == DAY).
+    val matchesForSelectedDay: List<MatchSummaryRow> = emptyList(),
+    // Active days belonging to the selected Week, Month, or All-Time period.
+    val daysInSelectedPeriod: List<PeriodCountStats> = emptyList(),
+    // Currently opened day activity (free practice or match), or null when viewing the list.
+    val selectedActivity: DayActivitySelection? = null,
+    // Summary row for the currently opened match, if any.
+    val selectedMatchSummary: MatchSummaryRow? = null,
+    // Shot winrates for the currently opened match.
+    val selectedMatchWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY,
     // Match shot winrates (excluding free practice) for the currently selected period.
     val matchShotWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY
 )
@@ -70,7 +84,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Typed reference to EttCounterApplication for accessing shared singletons.
     private val app = application as EttCounterApplication
-    // Room DAO for observing persisted stats, sessions, and recent shots.
+    // Room DAO for observing persisted stats, matches, and recent shots.
     private val dao = app.database.dao()
     // Repository for updating persisted user preferences.
     private val prefsRepo = app.preferencesRepository
@@ -80,12 +94,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Current user preferences state flow.
     val preferences: StateFlow<UserPreferences> = app.preferencesState
 
-    // Today's local date key (yyyy-MM-dd) used to query today's cumulative stats.
-    private val todayDateKey: String = TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate
+    // Today's local date key (yyyy-MM-dd), refreshed on sync to handle midnight rollovers.
+    private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
 
-    // Live stream of today's persisted rally and serve totals.
-    val todayStats: StateFlow<PeriodCountStats?> = dao.observeStatsForDate(todayDateKey)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    // Live stream of today's persisted rally, serve, and match totals.
+    val todayStats: StateFlow<PeriodCountStats?> = _todayDateKey.flatMapLatest { dateKey ->
+        dao.observeStatsForDate(dateKey)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Live stream of the 10 most recently recorded shots.
     val recentShots: StateFlow<List<ShotEventEntity>> = dao.observeRecentShots(10)
@@ -100,8 +115,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _granularity = MutableStateFlow(PeriodGranularity.DAY)
     // Mutable state backing the selected period index in the history list.
     private val _selectedPeriodIndex = MutableStateFlow(0)
-    // Mutable state backing the currently drilled-down session ID, if any.
-    private val _selectedSessionId = MutableStateFlow<String?>(null)
+    // Mutable state backing the currently drilled-down day activity (free practice or match).
+    private val _selectedActivity = MutableStateFlow<DayActivitySelection?>(null)
     // Mutable state tracking whether a log sync operation is currently running.
     private val _isSyncing = MutableStateFlow(false)
     // Indicates whether a foreground or manual log sync is in progress.
@@ -115,8 +130,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val monthlyStatsFlow = dao.observeMonthlyStats()
     // Stream of all-time aggregate stats from Room.
     private val allTimeStatsFlow = dao.observeAllTimeStats()
-    // Stream of all play session summary rows from Room.
-    private val allSessionsFlow = dao.observeAllSessionSummaries()
 
     // Maps the selected granularity to the corresponding Room stats list flow.
     private val periodStatsListFlow: Flow<List<PeriodCountStats>> = _granularity.flatMapLatest { g ->
@@ -124,15 +137,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PeriodGranularity.DAY -> dailyStatsFlow
             PeriodGranularity.WEEK -> weeklyStatsFlow
             PeriodGranularity.MONTH -> monthlyStatsFlow
-            PeriodGranularity.ALL_TIME -> allTimeStatsFlow.let { flow ->
-                combine(flow, dailyStatsFlow) { all, _ ->
-                    if (all.totalRallyShots > 0 || all.serveCount > 0) listOf(all) else emptyList()
+            PeriodGranularity.ALL_TIME -> allTimeStatsFlow.map { all ->
+                if (all.totalRallyShots > 0 || all.serveCount > 0 || all.matchCount > 0) {
+                    listOf(all)
+                } else {
+                    emptyList()
                 }
             }
         }
     }
 
-    // Derives the active granularity and periodKey pair for querying chart breakdowns.
+    // Derives the active granularity and periodKey pair for querying breakdowns and activity lists.
     private val selectedPeriodKeyFlow: Flow<Pair<PeriodGranularity, String?>> = combine(
         _granularity,
         periodStatsListFlow,
@@ -145,16 +160,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Streams the daily or monthly breakdown bars displayed in the history chart.
     private val chartBreakdownFlow: Flow<List<PeriodCountStats>> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
         when (gran) {
-            PeriodGranularity.DAY -> dailyStatsFlow
+            PeriodGranularity.DAY -> dailyStatsFlow.map { it.reversed() }
             PeriodGranularity.WEEK -> if (key != null) dao.observeDailyBreakdownInWeek(key) else flowOf(emptyList())
             PeriodGranularity.MONTH -> if (key != null) dao.observeDailyBreakdownInMonth(key) else flowOf(emptyList())
-            PeriodGranularity.ALL_TIME -> monthlyStatsFlow
+            PeriodGranularity.ALL_TIME -> monthlyStatsFlow.map { it.reversed() }
         }
     }
 
-    // Streams matches for the currently selected session, or an empty list if none is selected.
-    private val matchesInSessionFlow: Flow<List<MatchSummaryRow>> = _selectedSessionId.flatMapLatest { sid ->
-        if (sid != null) dao.observeMatchSummariesForSession(sid) else flowOf(emptyList())
+    // Streams grouped free-hit practice stats for the selected day when in DAY granularity.
+    private val freePracticeFlow: Flow<FreePracticeSummaryRow?> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
+        if (gran == PeriodGranularity.DAY && key != null) {
+            dao.observeFreePracticeSummaryForDate(key)
+        } else {
+            flowOf(null)
+        }
+    }
+
+    // Streams matches for the selected day when in DAY granularity.
+    private val matchesForDayFlow: Flow<List<MatchSummaryRow>> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
+        if (gran == PeriodGranularity.DAY && key != null) {
+            dao.observeMatchSummariesForDate(key)
+        } else {
+            flowOf(emptyList())
+        }
+    }
+
+    // Streams active days within the selected Week, Month, or All-Time period (newest first).
+    private val daysInPeriodFlow: Flow<List<PeriodCountStats>> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
+        when (gran) {
+            PeriodGranularity.DAY -> flowOf(emptyList())
+            PeriodGranularity.WEEK -> if (key != null) dao.observeDailyBreakdownInWeek(key).map { it.reversed() } else flowOf(emptyList())
+            PeriodGranularity.MONTH -> if (key != null) dao.observeDailyBreakdownInMonth(key).map { it.reversed() } else flowOf(emptyList())
+            PeriodGranularity.ALL_TIME -> dailyStatsFlow
+        }
+    }
+
+    // Streams shot winrates for the currently drilled-down match, if a match is selected.
+    private val selectedMatchWinRatesFlow: Flow<MatchShotWinRateSummary> = _selectedActivity.flatMapLatest { activity ->
+        if (activity is DayActivitySelection.Match) {
+            dao.observeMatchShotWinRatesForMatch(activity.matchId).map { MatchShotWinRateSummary.fromRows(it) }
+        } else {
+            flowOf(MatchShotWinRateSummary.EMPTY)
+        }
     }
 
     // Streams match-only shot winrate metrics (free practice excluded) for the selected period.
@@ -166,50 +213,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Combined StateFlow supplying all data needed by the History & Stats tab.
-    val historyState: StateFlow<HistoryUiState> = combine(
+    // Internal typed bundle for period-level selection and chart state.
+    private data class PeriodHeaderState(
+        val granularity: PeriodGranularity,
+        val periodStatsList: List<PeriodCountStats>,
+        val selectedPeriodIndex: Int,
+        val chartBreakdown: List<PeriodCountStats>,
+        val matchShotWinRates: MatchShotWinRateSummary
+    )
+
+    // Internal typed bundle for day activity lists and drill-down state.
+    private data class DayActivityState(
+        val freePractice: FreePracticeSummaryRow?,
+        val matches: List<MatchSummaryRow>,
+        val daysInPeriod: List<PeriodCountStats>,
+        val selectedActivity: DayActivitySelection?,
+        val selectedMatchWinRates: MatchShotWinRateSummary
+    )
+
+    private val periodHeaderStateFlow: Flow<PeriodHeaderState> = combine(
         _granularity,
         periodStatsListFlow,
         _selectedPeriodIndex,
         chartBreakdownFlow,
-        allSessionsFlow,
-        _selectedSessionId,
-        matchesInSessionFlow,
         matchShotWinRatesFlow
-    ) { values ->
-        val gran = values[0] as PeriodGranularity
-        @Suppress("UNCHECKED_CAST")
-        val list = values[1] as List<PeriodCountStats>
-        val rawIdx = values[2] as Int
-        @Suppress("UNCHECKED_CAST")
-        val chartData = values[3] as List<PeriodCountStats>
-        @Suppress("UNCHECKED_CAST")
-        val allSessions = values[4] as List<SessionSummaryRow>
-        val selectedSessionId = values[5] as String?
-        @Suppress("UNCHECKED_CAST")
-        val matches = values[6] as List<MatchSummaryRow>
-        val matchWinRates = values[7] as MatchShotWinRateSummary
+    ) { gran, list, rawIdx, chartData, matchWinRates ->
+        PeriodHeaderState(gran, list, rawIdx, chartData, matchWinRates)
+    }
 
-        val safeIdx = rawIdx.coerceIn(0, (list.size - 1).coerceAtLeast(0))
-        val selectedStats = list.getOrNull(safeIdx)
-        val filteredSessions = when (gran) {
-            PeriodGranularity.DAY -> allSessions.filter { it.localDate == selectedStats?.periodKey }
-            PeriodGranularity.WEEK -> allSessions.filter { it.localWeek == selectedStats?.periodKey }
-            PeriodGranularity.MONTH -> allSessions.filter { it.localMonth == selectedStats?.periodKey }
-            PeriodGranularity.ALL_TIME -> allSessions
+    private val dayActivityStateFlow: Flow<DayActivityState> = combine(
+        freePracticeFlow,
+        matchesForDayFlow,
+        daysInPeriodFlow,
+        _selectedActivity,
+        selectedMatchWinRatesFlow
+    ) { fp, matches, days, activity, matchWinRates ->
+        DayActivityState(fp, matches, days, activity, matchWinRates)
+    }
+
+    // Combined StateFlow supplying all data needed by the History & Stats tab.
+    val historyState: StateFlow<HistoryUiState> = combine(
+        periodHeaderStateFlow,
+        dayActivityStateFlow
+    ) { header, dayState ->
+        val safeIdx = header.selectedPeriodIndex.coerceIn(0, (header.periodStatsList.size - 1).coerceAtLeast(0))
+        val selectedStats = header.periodStatsList.getOrNull(safeIdx)
+        val selectedMatch = (dayState.selectedActivity as? DayActivitySelection.Match)?.let { sel ->
+            dayState.matches.firstOrNull { it.matchId == sel.matchId }
         }
-        val selectedSession = selectedSessionId?.let { id -> allSessions.firstOrNull { it.sessionId == id } }
-
         HistoryUiState(
-            granularity = gran,
-            periodStatsList = list,
+            granularity = header.granularity,
+            periodStatsList = header.periodStatsList,
             selectedPeriodIndex = safeIdx,
             selectedPeriodStats = selectedStats,
-            chartBreakdown = chartData,
-            filteredSessions = filteredSessions,
-            selectedSession = selectedSession,
-            matchesInSelectedSession = matches,
-            matchShotWinRates = matchWinRates
+            chartBreakdown = header.chartBreakdown,
+            freePracticeForSelectedDay = dayState.freePractice,
+            matchesForSelectedDay = dayState.matches,
+            daysInSelectedPeriod = dayState.daysInPeriod,
+            selectedActivity = dayState.selectedActivity,
+            selectedMatchSummary = selectedMatch,
+            selectedMatchWinRates = dayState.selectedMatchWinRates,
+            matchShotWinRates = header.matchShotWinRates
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HistoryUiState())
 
@@ -218,11 +282,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedTab.value = tab
     }
 
-    // Changes the history granularity and resets period and session selections.
+    // Changes the history granularity and resets period and activity selections.
     fun selectGranularity(granularity: PeriodGranularity) {
         _granularity.value = granularity
         _selectedPeriodIndex.value = 0
-        _selectedSessionId.value = null
+        _selectedActivity.value = null
     }
 
     // Steps backward to an older period in the history list.
@@ -230,7 +294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val listSize = historyState.value.periodStatsList.size
         if (_selectedPeriodIndex.value + 1 < listSize) {
             _selectedPeriodIndex.value += 1
-            _selectedSessionId.value = null
+            _selectedActivity.value = null
         }
     }
 
@@ -238,36 +302,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectNextPeriod() {
         if (_selectedPeriodIndex.value > 0) {
             _selectedPeriodIndex.value -= 1
-            _selectedSessionId.value = null
+            _selectedActivity.value = null
         }
     }
 
-    // Selects a period by key or drills into Day view when tapping a day bar inside Week/Month.
+    // Selects a period by key or drills into Day/Month view when tapping a breakdown bar or day row.
     fun selectPeriodByKey(periodKey: String) {
         val idx = historyState.value.periodStatsList.indexOfFirst { it.periodKey == periodKey }
         if (idx >= 0) {
             _selectedPeriodIndex.value = idx
-            _selectedSessionId.value = null
-        } else if (_granularity.value == PeriodGranularity.WEEK || _granularity.value == PeriodGranularity.MONTH) {
-            // Tapping a day bar inside Week/Month jumps into Day view for that date
+            _selectedActivity.value = null
+        } else if (periodKey.length == 10) {
+            // Tapping a day bar or day row inside Week/Month/All-Time jumps into Day view for that date.
             _granularity.value = PeriodGranularity.DAY
             _selectedPeriodIndex.value = 0
-            _selectedSessionId.value = null
+            _selectedActivity.value = null
             viewModelScope.launch {
                 val daily = dailyStatsFlow.first()
                 val dayIdx = daily.indexOfFirst { it.periodKey == periodKey }
                 if (dayIdx >= 0) _selectedPeriodIndex.value = dayIdx
             }
+        } else if (periodKey.length == 7 && _granularity.value == PeriodGranularity.ALL_TIME) {
+            // Tapping a month bar inside All-Time jumps into Month view for that month.
+            _granularity.value = PeriodGranularity.MONTH
+            _selectedPeriodIndex.value = 0
+            _selectedActivity.value = null
+            viewModelScope.launch {
+                val monthly = monthlyStatsFlow.first()
+                val monthIdx = monthly.indexOfFirst { it.periodKey == periodKey }
+                if (monthIdx >= 0) _selectedPeriodIndex.value = monthIdx
+            }
         }
     }
 
-    // Opens a session drill-down view by ID, or clears it when null is passed.
-    fun selectSession(sessionId: String?) {
-        _selectedSessionId.value = sessionId
+    // Opens a day activity drill-down (free practice or match), or clears it when null is passed.
+    fun selectActivity(activity: DayActivitySelection?) {
+        _selectedActivity.value = activity
     }
 
     // Runs an on-demand or foreground-triggered HTTP log sync and updates the connection state.
     fun syncNow() {
+        _todayDateKey.value = TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate
         if (_isSyncing.value) return
         viewModelScope.launch(Dispatchers.IO) {
             _isSyncing.value = true
@@ -282,6 +357,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Clears all persisted database records, sync parser caches, and connection state.
     fun clearAllHistory() {
+        _selectedActivity.value = null
         viewModelScope.launch(Dispatchers.IO) {
             app.database.dao().clearAllData()
             app.syncManager.resetRuntimeState()

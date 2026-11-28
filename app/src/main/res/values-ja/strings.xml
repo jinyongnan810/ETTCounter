@@ -49,7 +49,7 @@
     <string name="card_backhand_title">バックハンド (BH側)</string>
     <string name="card_total_rally_title">合計ラリー打球数</string>
     <string name="subtitle_pct_of_today">今日の %1$.0f%%</string>
-    <string name="subtitle_serves_sessions">サーブ: %1$d · %2$d セッション</string>
+    <string name="subtitle_serves_matches">サーブ: %1$d · 試合: %2$d</string>
     <string name="section_today_breakdown">今日の内訳</string>
     <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから「同期」を押してください。</string>
     <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転: %3$.1f 回転/秒</string>
@@ -69,7 +69,7 @@
     <string name="section_period_summary">%1$sサマリー</string>
     <string name="empty_recorded_data">記録されたデータはまだありません。</string>
     <string name="period_summary_counts">ラリー %1$d球 · サーブ %2$d球</string>
-    <string name="period_summary_details">日数: %1$d · セッション: %2$d · 試合: %3$d · 最高 %4$.1f m/s</string>
+    <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
     <string name="chart_title_day">日別 フォア / バック 打球数（タップで選択）</string>
     <string name="chart_title_week">選択週の日別内訳（フォア / バック）</string>
     <string name="chart_title_month">選択月の日別内訳（フォア / バック）</string>
@@ -79,12 +79,18 @@
     <string name="period_list_title_week">すべての週 (%1$d)</string>
     <string name="period_list_title_month">すべての月 (%1$d)</string>
     <string name="period_list_title_all_time">全期間 (%1$d)</string>
-    <string name="period_row_subtitle">%1$d セッション · %2$d 試合 · サーブ %3$d</string>
+    <string name="period_row_subtitle">%1$d 試合 · サーブ %2$d</string>
     <string name="period_row_counts">%1$d  (フォア %2$d / バック %3$d)</string>
-    <string name="section_sessions_in_period">期間内のセッション (%1$d)</string>
-    <string name="session_date_format">M月d日 HH:mm</string>
-    <string name="session_row_subtitle">試合: %1$d · 最高連続: %2$d · ドライブ %3$d / カット %4$d</string>
-    <string name="session_row_counts">%1$d (%2$d/%3$d)</string>
+    <string name="section_day_activity">フリー練習＆試合</string>
+    <string name="section_days_in_period">プレイした日 (%1$d)</string>
+    <string name="empty_day_activity">この日の練習・試合データはありません。</string>
+    <string name="free_practice_title">フリー練習</string>
+    <string name="free_practice_badge">練習</string>
+    <string name="free_practice_row_subtitle">サーブ: %1$d · ドライブ %2$d / カット %3$d / フラット %4$d · 最高 %5$.1f m/s</string>
+    <string name="free_practice_row_counts">%1$d (フォア %2$d / バック %3$d)</string>
+    <string name="free_practice_detail_header">フリー練習 · %1$s</string>
+    <string name="activity_breakdown_title">ショット内訳（ラリー %1$d · サーブ %2$d）</string>
+    <string name="activity_breakdown_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 平均/最大回転: %3$.1f / %4$.1f 回転/秒</string>
 
     <!-- Match Shot Winrates -->
     <string name="section_match_winrates">試合ショット別勝率（フリー練習除外）</string>
@@ -100,12 +106,11 @@
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
 
-    <!-- Session Drill-Down -->
-    <string name="session_header">セッション: %1$s</string>
-    <string name="session_breakdown_title">セッション内訳（ラリー %1$d · サーブ %2$d）</string>
-    <string name="session_breakdown_details">利き手: %1$s · 平均/最高速度: %2$.1f / %3$.1f m/s · 最大回転: %4$.1f 回転/秒</string>
-    <string name="section_matches_in_session">セッション内の試合 (%1$d)</string>
-    <string name="empty_session_matches">フリー打球・練習セッション（公式試合なし）。</string>
+    <!-- Match Cards & Details -->
+    <string name="match_time_format">HH:mm</string>
+    <string name="match_detail_date_format">yyyy-MM-dd HH:mm</string>
+    <string name="match_ranked_badge">ランク戦</string>
+    <string name="match_casual_badge">カジュアル</string>
     <string name="match_result_win">勝利</string>
     <string name="match_result_loss">敗北</string>
     <string name="match_result_incomplete">未完了</string>

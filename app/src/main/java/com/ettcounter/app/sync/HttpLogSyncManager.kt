@@ -2,14 +2,12 @@ package com.ettcounter.app.sync
 
 import com.ettcounter.app.data.db.EttCounterDao
 import com.ettcounter.app.data.db.IngestedFileEntity
-import com.ettcounter.app.data.db.PlaySessionEntity
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.parser.EttLogParser
-import com.ettcounter.app.util.TimeBucketFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -155,12 +153,8 @@ class HttpLogSyncManager(
         if (!watermarksLoaded) {
             dao.getAllIngestedFiles().forEach { wm ->
                 cachedWatermarks[wm.fileName] = wm
-            }
-            if (carriedLocalPlayerId == null && carriedLocalPlayerName == null) {
-                dao.getLatestSessionWithLocalPlayer()?.let { latest ->
-                    carriedLocalPlayerId = latest.localPlayerId
-                    carriedLocalPlayerName = latest.localPlayerName
-                }
+                wm.lastLocalPlayerId?.let { carriedLocalPlayerId = it }
+                wm.lastLocalPlayerName?.let { carriedLocalPlayerName = it }
             }
             watermarksLoaded = true
         }
@@ -190,7 +184,7 @@ class HttpLogSyncManager(
                 remoteFile.sizeBytes != null &&
                 remoteFile.sizeBytes == existingWatermark.lastByteOffset
 
-            // Step 4b: Skip non-latest files already finalized in Room, carry hand/side once, and cache as finalized.
+            // Step 4b: Skip non-latest files already finalized in Room, carry hand/side/player once, and cache as finalized.
             if (existingWatermark?.isFinalized == true && !isLatestFile) {
                 carriedHand = existingWatermark.lastPaddleHand?.let {
                     runCatching { DominantHand.valueOf(it) }.getOrNull()
@@ -198,6 +192,8 @@ class HttpLogSyncManager(
                 carriedSide = existingWatermark.lastTableSide?.let {
                     runCatching { TableSide.valueOf(it) }.getOrNull()
                 } ?: carriedSide
+                carriedLocalPlayerId = existingWatermark.lastLocalPlayerId ?: carriedLocalPlayerId
+                carriedLocalPlayerName = existingWatermark.lastLocalPlayerName ?: carriedLocalPlayerName
                 finalizedNonLatestFiles.add(remoteFile.fileName)
                 continue
             }
@@ -218,6 +214,8 @@ class HttpLogSyncManager(
                 carriedSide = wm.lastTableSide?.let {
                     runCatching { TableSide.valueOf(it) }.getOrNull()
                 } ?: carriedSide
+                carriedLocalPlayerId = wm.lastLocalPlayerId ?: carriedLocalPlayerId
+                carriedLocalPlayerName = wm.lastLocalPlayerName ?: carriedLocalPlayerName
                 if (!isLatestFile) {
                     finalizedNonLatestFiles.add(remoteFile.fileName)
                 } else {
@@ -333,12 +331,16 @@ class HttpLogSyncManager(
 
         // Step 3: Get the cached stateful parser or initialize one seeded with the effective watermark.
         val effectiveWatermark = existingWatermark?.copy(lastByteOffset = offset)
-        val existingSession = dao.getSession(remoteFile.fileName)
+        val resumeFromOffset = offset > 0L
         val parser = getOrCreateParser(
             remoteFile = remoteFile,
             watermark = effectiveWatermark,
-            initialLocalPlayerId = existingSession?.localPlayerId ?: carriedLocalPlayerId,
-            initialLocalPlayerName = existingSession?.localPlayerName ?: carriedLocalPlayerName
+            useTimestampWatermark = !resumeFromOffset && existingWatermark != null,
+            initialLocalPlayerId = effectiveWatermark?.lastLocalPlayerId ?: carriedLocalPlayerId,
+            initialLocalPlayerName = effectiveWatermark?.lastLocalPlayerName ?: carriedLocalPlayerName,
+            initialActiveMatchId = if (resumeFromOffset) effectiveWatermark?.activeMatchId else null,
+            initialOpponent = if (resumeFromOffset) effectiveWatermark?.activeOpponent else null,
+            initialOpponentElo = if (resumeFromOffset) effectiveWatermark?.activeOpponentElo else null
         )
 
         // Step 4: Execute the download and feed only newly appended complete lines into the parser.
@@ -388,30 +390,14 @@ class HttpLogSyncManager(
         carriedLocalPlayerId = output.localPlayerId ?: carriedLocalPlayerId
         carriedLocalPlayerName = output.localPlayerName ?: carriedLocalPlayerName
 
-        // Step 6: Build the updated PlaySessionEntity and IngestedFileEntity watermark for persistence.
-        val sessionStartMs = remoteFile.fileStartTimeMs.takeIf { it > 0L }
+        // Step 6: Build the updated IngestedFileEntity watermark for persistence.
+        val fileStartMs = remoteFile.fileStartTimeMs.takeIf { it > 0L }
             ?: existingWatermark?.fileStartTimeMs?.takeIf { it > 0L }
             ?: nowMs
-        val buckets = TimeBucketFormatter.fromEpochMillis(sessionStartMs, zoneId)
-
-        val sessionEntity = PlaySessionEntity(
-            sessionId = remoteFile.fileName,
-            fileName = remoteFile.fileName,
-            appVersion = output.appVersion ?: existingSession?.appVersion,
-            startedAtMs = existingSession?.startedAtMs ?: sessionStartMs,
-            endedAtMs = maxOf(existingSession?.endedAtMs ?: sessionStartMs, output.lastWallTimeMs),
-            localDate = existingSession?.localDate ?: buckets.localDate,
-            localWeek = existingSession?.localWeek ?: buckets.localWeek,
-            localMonth = existingSession?.localMonth ?: buckets.localMonth,
-            localPlayerName = output.localPlayerName ?: existingSession?.localPlayerName,
-            localPlayerId = output.localPlayerId ?: existingSession?.localPlayerId,
-            dominantHand = (output.detectedHand ?: carriedHand ?: DominantHand.RIGHT).name,
-            bestRallyStreak = maxOf(existingSession?.bestRallyStreak ?: 0, output.bestRallyStreak)
-        )
 
         val newWatermark = IngestedFileEntity(
             fileName = remoteFile.fileName,
-            fileStartTimeMs = sessionStartMs,
+            fileStartTimeMs = fileStartMs,
             lastByteOffset = newOffset,
             lastWallTimeMs = output.lastWallTimeMs,
             lastElapsedMs = output.lastElapsedMs,
@@ -419,10 +405,15 @@ class HttpLogSyncManager(
             lastPaddleHand = (output.detectedHand ?: carriedHand)?.name,
             lastTableSide = output.tableSide.name,
             isFinalized = !isLatestFile || output.closedFileSeen,
-            updatedAtMs = nowMs
+            updatedAtMs = nowMs,
+            lastLocalPlayerId = output.localPlayerId ?: existingWatermark?.lastLocalPlayerId ?: carriedLocalPlayerId,
+            lastLocalPlayerName = output.localPlayerName ?: existingWatermark?.lastLocalPlayerName ?: carriedLocalPlayerName,
+            activeMatchId = output.activeMatchId,
+            activeOpponent = output.currentOpponent,
+            activeOpponentElo = output.currentOpponentElo
         )
 
-        // Step 7: Atomically commit new shots, match updates, session metadata, and watermark if anything changed.
+        // Step 7: Atomically commit new shots, match updates, and watermark if anything changed.
         if (output.newShots.isNotEmpty() ||
             output.updatedMatches.isNotEmpty() ||
             output.pointWonUpdates.isNotEmpty() ||
@@ -432,13 +423,12 @@ class HttpLogSyncManager(
             newWatermark.isFinalized != existingWatermark.isFinalized
         ) {
             dao.commitParsedBatch(
-                session = sessionEntity,
                 matches = output.updatedMatches,
                 shots = output.newShots,
                 watermark = newWatermark,
                 lastShotOutcomeUpdate = output.lastShotOutcomeUpdate,
                 pointWonUpdates = output.pointWonUpdates,
-                replaceExistingShots = existingWatermark == null || offset == 0L
+                replaceExistingShots = existingWatermark == null
             )
             cachedWatermarks[remoteFile.fileName] = newWatermark
         }
@@ -472,8 +462,12 @@ class HttpLogSyncManager(
     private fun getOrCreateParser(
         remoteFile: RemoteLogFile,
         watermark: IngestedFileEntity?,
+        useTimestampWatermark: Boolean,
         initialLocalPlayerId: String? = carriedLocalPlayerId,
-        initialLocalPlayerName: String? = carriedLocalPlayerName
+        initialLocalPlayerName: String? = carriedLocalPlayerName,
+        initialActiveMatchId: String? = null,
+        initialOpponent: String? = null,
+        initialOpponentElo: String? = null
     ): EttLogParser {
         return parsers.getOrPut(remoteFile.fileName) {
             // Seed hand and table side from the file's watermark, falling back to state carried from earlier files.
@@ -483,20 +477,22 @@ class HttpLogSyncManager(
             val initSide = watermark?.lastTableSide?.let {
                 runCatching { TableSide.valueOf(it) }.getOrNull()
             } ?: carriedSide
-            // Construct the parser with persisted timestamp/elapsed/frame watermarks for idempotent replay.
+            // Construct the parser with persisted watermarks; skip timestamp filtering when resuming by byte offset.
             EttLogParser(
                 fileName = remoteFile.fileName,
-                sessionId = remoteFile.fileName,
                 fileStartTimeMs = remoteFile.fileStartTimeMs,
                 initialHand = initHand,
                 initialTableSide = initSide,
                 initialLocalPlayerId = initialLocalPlayerId,
                 initialLocalPlayerName = initialLocalPlayerName,
+                initialActiveMatchId = initialActiveMatchId,
+                initialOpponent = initialOpponent,
+                initialOpponentElo = initialOpponentElo,
                 handPreference = handPreference,
                 deadzoneMeters = deadzoneMeters,
-                watermarkWallTimeMs = watermark?.lastWallTimeMs ?: 0L,
-                watermarkElapsedMs = watermark?.lastElapsedMs ?: -1L,
-                watermarkFrame = watermark?.lastFrame ?: -1L,
+                watermarkWallTimeMs = if (useTimestampWatermark) watermark?.lastWallTimeMs ?: 0L else 0L,
+                watermarkElapsedMs = if (useTimestampWatermark) watermark?.lastElapsedMs ?: -1L else -1L,
+                watermarkFrame = if (useTimestampWatermark) watermark?.lastFrame ?: -1L else -1L,
                 zoneId = zoneId
             )
         }

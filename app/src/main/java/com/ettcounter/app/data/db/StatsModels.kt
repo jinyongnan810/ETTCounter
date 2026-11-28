@@ -24,11 +24,9 @@ data class PeriodCountStats(
     val chopCount: Int,
     // Count of flat rally shots in this period.
     val flatCount: Int,
-    // Number of distinct play sessions in this period.
-    val sessionCount: Int,
     // Number of distinct multiplayer matches in this period.
     val matchCount: Int,
-    // Number of distinct calendar days with shots in this period.
+    // Number of distinct calendar days with shots or matches in this period.
     val activeDaysCount: Int,
     // Mean rally shot speed in meters per second.
     val avgSpeedMps: Float,
@@ -52,60 +50,46 @@ data class PeriodCountStats(
         get() = if (totalRallyShots > 0) middleCount * 100f / totalRallyShots else 0f
 }
 
-// Query projection summarizing a play session along with its aggregated shot metrics.
-data class SessionSummaryRow(
-    // Unique session identifier.
-    val sessionId: String,
-    // Source log file name for the session.
-    val fileName: String,
-    // Session start time in epoch milliseconds.
-    val startedAtMs: Long,
-    // Session end time in epoch milliseconds.
-    val endedAtMs: Long,
-    // Local calendar date key for the session.
+// Query projection aggregating all free-hit practice shots (matchId IS NULL) for a single day.
+data class FreePracticeSummaryRow(
+    // Local calendar date key (yyyy-MM-dd).
     val localDate: String,
-    // Local ISO week key for the session.
-    val localWeek: String,
-    // Local calendar month key for the session.
-    val localMonth: String,
-    // Local player username recorded in the session, if available.
-    val localPlayerName: String?,
-    // Dominant hand name associated with the session.
-    val dominantHand: String,
-    // Longest rally streak achieved in the session.
-    val bestRallyStreak: Int,
-    // Total non-serve rally shots in the session.
+    // Total non-serve rally shots during free-hit practice on this day.
     val totalRallyShots: Int,
-    // Number of forehand rally shots in the session.
+    // Number of forehand rally shots during free-hit practice.
     val forehandCount: Int,
-    // Number of backhand rally shots in the session.
+    // Number of backhand rally shots during free-hit practice.
     val backhandCount: Int,
-    // Number of middle-zone rally shots in the session.
+    // Number of middle-zone rally shots during free-hit practice.
     val middleCount: Int,
-    // Number of serves in the session.
+    // Number of serves during free-hit practice.
     val serveCount: Int,
-    // Number of topspin rally shots in the session.
+    // Number of topspin rally shots during free-hit practice.
     val topspinCount: Int,
-    // Number of chop rally shots in the session.
+    // Number of chop rally shots during free-hit practice.
     val chopCount: Int,
-    // Number of flat rally shots in the session.
+    // Number of flat rally shots during free-hit practice.
     val flatCount: Int,
-    // Number of matches played during the session.
-    val matchCount: Int,
     // Mean rally shot speed in meters per second.
     val avgSpeedMps: Float,
     // Peak rally shot speed in meters per second.
     val maxSpeedMps: Float,
+    // Mean rally shot spin rate in revolutions per second.
+    val avgTotalRevPerSec: Float,
     // Peak rally shot spin rate in revolutions per second.
     val maxTotalRevPerSec: Float
-)
+) {
+    // True when at least one rally shot or serve was recorded in free-hit practice on this day.
+    val hasShots: Boolean
+        get() = totalRallyShots > 0 || serveCount > 0
+}
 
 // Query projection summarizing a multiplayer match along with its shot statistics.
 data class MatchSummaryRow(
     // Unique match identifier.
     val matchId: String,
-    // Parent session identifier.
-    val sessionId: String,
+    // Local calendar date bucket (yyyy-MM-dd) when the match started.
+    val localDate: String,
     // Opponent username for the match.
     val opponentName: String,
     // Opponent ELO rating string, if available.
@@ -140,6 +124,8 @@ data class MatchSummaryRow(
     val avgSpeedMps: Float,
     // Peak rally shot speed in meters per second.
     val maxSpeedMps: Float,
+    // Mean rally shot spin rate in revolutions per second.
+    val avgTotalRevPerSec: Float,
     // Peak rally shot spin rate in revolutions per second.
     val maxTotalRevPerSec: Float
 )

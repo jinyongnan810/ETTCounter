@@ -49,7 +49,7 @@
     <string name="card_backhand_title">BACKHAND (BH-SIDE)</string>
     <string name="card_total_rally_title">TOTAL RALLY SHOTS</string>
     <string name="subtitle_pct_of_today">%1$.0f%% of today</string>
-    <string name="subtitle_serves_sessions">Serves: %1$d · Sessions: %2$d</string>
+    <string name="subtitle_serves_matches">Serves: %1$d · Matches: %2$d</string>
     <string name="section_today_breakdown">Today\'s Breakdown</string>
     <string name="empty_today_shots">No shots recorded today yet. Play ETT and tap Sync.</string>
     <string name="stats_speed_spin">Avg/Peak Speed: %1$.1f / %2$.1f m/s · Max Spin: %3$.1f rev/s</string>
@@ -69,7 +69,7 @@
     <string name="section_period_summary">%1$s Summary</string>
     <string name="empty_recorded_data">No recorded data yet.</string>
     <string name="period_summary_counts">%1$d Rally Shots · %2$d Serves</string>
-    <string name="period_summary_details">Days: %1$d · Sessions: %2$d · Matches: %3$d · Peak %4$.1f m/s</string>
+    <string name="period_summary_details">Days: %1$d · Matches: %2$d · Peak %3$.1f m/s</string>
     <string name="chart_title_day">Daily FH / BH Volume (Tap to Select)</string>
     <string name="chart_title_week">Days in Selected Week (FH / BH)</string>
     <string name="chart_title_month">Days in Selected Month (FH / BH)</string>
@@ -79,12 +79,18 @@
     <string name="period_list_title_week">All Weeks (%1$d)</string>
     <string name="period_list_title_month">All Months (%1$d)</string>
     <string name="period_list_title_all_time">All Time (%1$d)</string>
-    <string name="period_row_subtitle">%1$d sess · %2$d matches · %3$d srv</string>
+    <string name="period_row_subtitle">%1$d matches · %2$d srv</string>
     <string name="period_row_counts">%1$d  (FH %2$d / BH %3$d)</string>
-    <string name="section_sessions_in_period">Sessions in Period (%1$d)</string>
-    <string name="session_date_format">MMM d HH:mm</string>
-    <string name="session_row_subtitle">Matches: %1$d · Best Streak: %2$d · Top %3$d / Chop %4$d</string>
-    <string name="session_row_counts">%1$d (%2$d/%3$d)</string>
+    <string name="section_day_activity">Practice &amp; Matches</string>
+    <string name="section_days_in_period">Active Days (%1$d)</string>
+    <string name="empty_day_activity">No practice or matches recorded for this day.</string>
+    <string name="free_practice_title">Free Hit Practice</string>
+    <string name="free_practice_badge">PRACTICE</string>
+    <string name="free_practice_row_subtitle">Serves: %1$d · Top %2$d / Chop %3$d / Flat %4$d · Peak %5$.1f m/s</string>
+    <string name="free_practice_row_counts">%1$d (FH %2$d / BH %3$d)</string>
+    <string name="free_practice_detail_header">Free Hit Practice · %1$s</string>
+    <string name="activity_breakdown_title">Shot Breakdown (%1$d Rally · %2$d Serves)</string>
+    <string name="activity_breakdown_speed_spin">Avg/Peak Speed: %1$.1f / %2$.1f m/s · Avg/Max Spin: %3$.1f / %4$.1f rev/s</string>
 
     <!-- Match Shot Winrates -->
     <string name="section_match_winrates">Match Shot Win Rate (Practice Excluded)</string>
@@ -100,12 +106,11 @@
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
 
-    <!-- Session Drill-Down -->
-    <string name="session_header">Session: %1$s</string>
-    <string name="session_breakdown_title">Session Breakdown (%1$d Rally · %2$d Serves)</string>
-    <string name="session_breakdown_details">Hand: %1$s · Avg/Peak Speed: %2$.1f / %3$.1f m/s · Max Spin: %4$.1f rev/s</string>
-    <string name="section_matches_in_session">Matches in Session (%1$d)</string>
-    <string name="empty_session_matches">Free-hit / practice session (no formal matches).</string>
+    <!-- Match Cards & Details -->
+    <string name="match_time_format">HH:mm</string>
+    <string name="match_detail_date_format">yyyy-MM-dd HH:mm</string>
+    <string name="match_ranked_badge">Ranked</string>
+    <string name="match_casual_badge">Casual</string>
     <string name="match_result_win">WIN</string>
     <string name="match_result_loss">LOSS</string>
     <string name="match_result_incomplete">INCOMPLETE</string>

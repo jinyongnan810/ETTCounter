@@ -5,9 +5,10 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-// Room DAO providing queries and transactional mutations for logs, sessions, matches, and shots.
+// Room DAO providing queries and transactional mutations for logs, matches, and shots.
 @Dao
 interface EttCounterDao {
 
@@ -20,37 +21,25 @@ interface EttCounterDao {
     @Query("SELECT * FROM ingested_files ORDER BY fileStartTimeMs ASC")
     suspend fun getAllIngestedFiles(): List<IngestedFileEntity>
 
-    // Inserts or updates the ingestion watermark for a log file.
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Inserts or updates the ingestion watermark for a log file without cascading deletes.
+    @Upsert
     suspend fun upsertIngestedFile(entity: IngestedFileEntity)
 
-    // --- Sessions / Matches / Shots ---
-    // Inserts or replaces a play session summary record.
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSession(session: PlaySessionEntity)
-
-    // Fetches a single play session by its session ID, or null if absent.
-    @Query("SELECT * FROM play_sessions WHERE sessionId = :sessionId LIMIT 1")
-    suspend fun getSession(sessionId: String): PlaySessionEntity?
-
-    // Fetches the most recent session with a known local player identity, if any.
-    @Query("SELECT * FROM play_sessions WHERE localPlayerId IS NOT NULL OR localPlayerName IS NOT NULL ORDER BY startedAtMs DESC LIMIT 1")
-    suspend fun getLatestSessionWithLocalPlayer(): PlaySessionEntity?
-
+    // --- Matches / Shots ---
     // Fetches a single match by ID so incremental updates can preserve its original start timestamp.
     @Query("SELECT * FROM matches WHERE matchId = :matchId LIMIT 1")
     suspend fun getMatch(matchId: String): MatchEntity?
 
-    // Inserts or updates a batch of multiplayer match records.
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Inserts or updates a batch of multiplayer match records without deleting existing rows.
+    @Upsert
     suspend fun upsertMatches(matches: List<MatchEntity>)
 
     // Inserts shot events while ignoring duplicate hitIds already stored.
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertShotsIgnoreDuplicates(shots: List<ShotEventEntity>): List<Long>
 
-    // Inserts or replaces shot events so re-ingesting logs updates corrected classification fields.
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Inserts or updates shot events without deleting existing rows.
+    @Upsert
     suspend fun upsertShots(shots: List<ShotEventEntity>): List<Long>
 
     // Sets the point outcome on a previously inserted shot if not yet recorded.
@@ -73,10 +62,9 @@ interface EttCounterDao {
     )
     suspend fun updateShotsPointWon(hitIds: List<String>, pointWon: Boolean)
 
-    // Atomically persists a parsed batch of session, matches, shots, outcome, and watermark.
+    // Atomically persists a parsed batch of matches, shots, outcome, and watermark.
     @Transaction
     suspend fun commitParsedBatch(
-        session: PlaySessionEntity,
         matches: List<MatchEntity>,
         shots: List<ShotEventEntity>,
         watermark: IngestedFileEntity,
@@ -84,12 +72,27 @@ interface EttCounterDao {
         pointWonUpdates: List<Pair<String, Boolean>> = emptyList(),
         replaceExistingShots: Boolean = false
     ): Int {
-        upsertSession(session)
         if (matches.isNotEmpty()) {
             val resolvedMatches = matches.map { match ->
                 val existing = getMatch(match.matchId)
                 if (existing != null) {
-                    match.copy(startedAtMs = minOf(existing.startedAtMs, match.startedAtMs))
+                    val useExistingStart = existing.startedAtMs <= match.startedAtMs
+                    val resolvedOpponent = if (match.opponentName == "Opponent" && existing.opponentName.isNotBlank()) {
+                        existing.opponentName
+                    } else {
+                        match.opponentName
+                    }
+                    match.copy(
+                        localDate = if (useExistingStart) existing.localDate else match.localDate,
+                        localWeek = if (useExistingStart) existing.localWeek else match.localWeek,
+                        localMonth = if (useExistingStart) existing.localMonth else match.localMonth,
+                        opponentName = resolvedOpponent,
+                        opponentElo = match.opponentElo ?: existing.opponentElo,
+                        isWinner = match.isWinner ?: existing.isWinner,
+                        roundScoresJson = match.roundScoresJson ?: existing.roundScoresJson,
+                        startedAtMs = if (useExistingStart) existing.startedAtMs else match.startedAtMs,
+                        endedAtMs = maxOf(existing.endedAtMs, match.endedAtMs)
+                    )
                 } else {
                     match
                 }
@@ -120,88 +123,171 @@ interface EttCounterDao {
 
     // --- Period Aggregations (Day / Week / Month / All-Time) ---
 
-    // Streams daily aggregated shot statistics ordered from newest to oldest day.
+    // Streams daily aggregated shot and match statistics ordered from newest to oldest day.
     @Query(
         """
         SELECT
-            localDate AS periodKey,
-            SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
-            SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
-            SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
-        FROM shot_events
-        GROUP BY localDate
-        ORDER BY localDate DESC
+            days.periodKey AS periodKey,
+            COALESCE(s.totalRallyShots, 0) AS totalRallyShots,
+            COALESCE(s.forehandCount, 0) AS forehandCount,
+            COALESCE(s.backhandCount, 0) AS backhandCount,
+            COALESCE(s.middleCount, 0) AS middleCount,
+            COALESCE(s.serveCount, 0) AS serveCount,
+            COALESCE(s.topspinCount, 0) AS topspinCount,
+            COALESCE(s.chopCount, 0) AS chopCount,
+            COALESCE(s.flatCount, 0) AS flatCount,
+            COALESCE(m.matchCount, 0) AS matchCount,
+            1 AS activeDaysCount,
+            COALESCE(s.avgSpeedMps, 0) AS avgSpeedMps,
+            COALESCE(s.maxSpeedMps, 0) AS maxSpeedMps,
+            COALESCE(s.avgTotalRevPerSec, 0) AS avgTotalRevPerSec,
+            COALESCE(s.maxTotalRevPerSec, 0) AS maxTotalRevPerSec
+        FROM (
+            SELECT localDate AS periodKey FROM shot_events
+            UNION
+            SELECT localDate AS periodKey FROM matches
+        ) days
+        LEFT JOIN (
+            SELECT
+                localDate,
+                SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
+                SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
+                SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
+            FROM shot_events
+            GROUP BY localDate
+        ) s ON days.periodKey = s.localDate
+        LEFT JOIN (
+            SELECT localDate, COUNT(*) AS matchCount
+            FROM matches
+            GROUP BY localDate
+        ) m ON days.periodKey = m.localDate
+        ORDER BY days.periodKey DESC
         """
     )
     fun observeDailyStats(): Flow<List<PeriodCountStats>>
 
-    // Streams ISO-weekly aggregated shot statistics ordered from newest to oldest week.
+    // Streams ISO-weekly aggregated shot and match statistics ordered from newest to oldest week.
     @Query(
         """
         SELECT
-            localWeek AS periodKey,
-            SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
-            SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
-            SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
-        FROM shot_events
-        GROUP BY localWeek
-        ORDER BY localWeek DESC
+            weeks.periodKey AS periodKey,
+            COALESCE(s.totalRallyShots, 0) AS totalRallyShots,
+            COALESCE(s.forehandCount, 0) AS forehandCount,
+            COALESCE(s.backhandCount, 0) AS backhandCount,
+            COALESCE(s.middleCount, 0) AS middleCount,
+            COALESCE(s.serveCount, 0) AS serveCount,
+            COALESCE(s.topspinCount, 0) AS topspinCount,
+            COALESCE(s.chopCount, 0) AS chopCount,
+            COALESCE(s.flatCount, 0) AS flatCount,
+            COALESCE(m.matchCount, 0) AS matchCount,
+            weeks.activeDaysCount AS activeDaysCount,
+            COALESCE(s.avgSpeedMps, 0) AS avgSpeedMps,
+            COALESCE(s.maxSpeedMps, 0) AS maxSpeedMps,
+            COALESCE(s.avgTotalRevPerSec, 0) AS avgTotalRevPerSec,
+            COALESCE(s.maxTotalRevPerSec, 0) AS maxTotalRevPerSec
+        FROM (
+            SELECT localWeek AS periodKey, COUNT(*) AS activeDaysCount
+            FROM (
+                SELECT localWeek, localDate FROM shot_events
+                UNION
+                SELECT localWeek, localDate FROM matches
+            )
+            GROUP BY localWeek
+        ) weeks
+        LEFT JOIN (
+            SELECT
+                localWeek,
+                SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
+                SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
+                SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
+            FROM shot_events
+            GROUP BY localWeek
+        ) s ON weeks.periodKey = s.localWeek
+        LEFT JOIN (
+            SELECT localWeek, COUNT(*) AS matchCount
+            FROM matches
+            GROUP BY localWeek
+        ) m ON weeks.periodKey = m.localWeek
+        ORDER BY weeks.periodKey DESC
         """
     )
     fun observeWeeklyStats(): Flow<List<PeriodCountStats>>
 
-    // Streams monthly aggregated shot statistics ordered from newest to oldest month.
+    // Streams monthly aggregated shot and match statistics ordered from newest to oldest month.
     @Query(
         """
         SELECT
-            localMonth AS periodKey,
-            SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
-            SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
-            SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
-        FROM shot_events
-        GROUP BY localMonth
-        ORDER BY localMonth DESC
+            months.periodKey AS periodKey,
+            COALESCE(s.totalRallyShots, 0) AS totalRallyShots,
+            COALESCE(s.forehandCount, 0) AS forehandCount,
+            COALESCE(s.backhandCount, 0) AS backhandCount,
+            COALESCE(s.middleCount, 0) AS middleCount,
+            COALESCE(s.serveCount, 0) AS serveCount,
+            COALESCE(s.topspinCount, 0) AS topspinCount,
+            COALESCE(s.chopCount, 0) AS chopCount,
+            COALESCE(s.flatCount, 0) AS flatCount,
+            COALESCE(m.matchCount, 0) AS matchCount,
+            months.activeDaysCount AS activeDaysCount,
+            COALESCE(s.avgSpeedMps, 0) AS avgSpeedMps,
+            COALESCE(s.maxSpeedMps, 0) AS maxSpeedMps,
+            COALESCE(s.avgTotalRevPerSec, 0) AS avgTotalRevPerSec,
+            COALESCE(s.maxTotalRevPerSec, 0) AS maxTotalRevPerSec
+        FROM (
+            SELECT localMonth AS periodKey, COUNT(*) AS activeDaysCount
+            FROM (
+                SELECT localMonth, localDate FROM shot_events
+                UNION
+                SELECT localMonth, localDate FROM matches
+            )
+            GROUP BY localMonth
+        ) months
+        LEFT JOIN (
+            SELECT
+                localMonth,
+                SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
+                SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
+                SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
+            FROM shot_events
+            GROUP BY localMonth
+        ) s ON months.periodKey = s.localMonth
+        LEFT JOIN (
+            SELECT localMonth, COUNT(*) AS matchCount
+            FROM matches
+            GROUP BY localMonth
+        ) m ON months.periodKey = m.localMonth
+        ORDER BY months.periodKey DESC
         """
     )
     fun observeMonthlyStats(): Flow<List<PeriodCountStats>>
 
-    // Streams all-time aggregated shot statistics across all recorded sessions.
+    // Streams all-time aggregated shot and match statistics across all recorded days.
     @Query(
         """
         SELECT
@@ -214,9 +300,8 @@ interface EttCounterDao {
             COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END), 0) AS topspinCount,
             COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END), 0) AS chopCount,
             COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END), 0) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
+            (SELECT COUNT(*) FROM matches) AS matchCount,
+            (SELECT COUNT(*) FROM (SELECT localDate FROM shot_events UNION SELECT localDate FROM matches)) AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
@@ -226,7 +311,7 @@ interface EttCounterDao {
     )
     fun observeAllTimeStats(): Flow<PeriodCountStats>
 
-    // Streams aggregated shot statistics for a single local calendar date.
+    // Streams aggregated shot and match statistics for a single local calendar date.
     @Query(
         """
         SELECT
@@ -239,9 +324,8 @@ interface EttCounterDao {
             COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END), 0) AS topspinCount,
             COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END), 0) AS chopCount,
             COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END), 0) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
+            (SELECT COUNT(*) FROM matches WHERE localDate = :localDate) AS matchCount,
+            CASE WHEN COUNT(*) > 0 OR (SELECT COUNT(*) FROM matches WHERE localDate = :localDate) > 0 THEN 1 ELSE 0 END AS activeDaysCount,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
             COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
@@ -256,26 +340,52 @@ interface EttCounterDao {
     @Query(
         """
         SELECT
-            localDate AS periodKey,
-            SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
-            SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
-            SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
-        FROM shot_events
-        WHERE localWeek = :localWeek
-        GROUP BY localDate
-        ORDER BY localDate ASC
+            days.periodKey AS periodKey,
+            COALESCE(s.totalRallyShots, 0) AS totalRallyShots,
+            COALESCE(s.forehandCount, 0) AS forehandCount,
+            COALESCE(s.backhandCount, 0) AS backhandCount,
+            COALESCE(s.middleCount, 0) AS middleCount,
+            COALESCE(s.serveCount, 0) AS serveCount,
+            COALESCE(s.topspinCount, 0) AS topspinCount,
+            COALESCE(s.chopCount, 0) AS chopCount,
+            COALESCE(s.flatCount, 0) AS flatCount,
+            COALESCE(m.matchCount, 0) AS matchCount,
+            1 AS activeDaysCount,
+            COALESCE(s.avgSpeedMps, 0) AS avgSpeedMps,
+            COALESCE(s.maxSpeedMps, 0) AS maxSpeedMps,
+            COALESCE(s.avgTotalRevPerSec, 0) AS avgTotalRevPerSec,
+            COALESCE(s.maxTotalRevPerSec, 0) AS maxTotalRevPerSec
+        FROM (
+            SELECT localDate AS periodKey FROM shot_events WHERE localWeek = :localWeek
+            UNION
+            SELECT localDate AS periodKey FROM matches WHERE localWeek = :localWeek
+        ) days
+        LEFT JOIN (
+            SELECT
+                localDate,
+                SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
+                SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
+                SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
+            FROM shot_events
+            WHERE localWeek = :localWeek
+            GROUP BY localDate
+        ) s ON days.periodKey = s.localDate
+        LEFT JOIN (
+            SELECT localDate, COUNT(*) AS matchCount
+            FROM matches
+            WHERE localWeek = :localWeek
+            GROUP BY localDate
+        ) m ON days.periodKey = m.localDate
+        ORDER BY days.periodKey ASC
         """
     )
     fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>>
@@ -284,31 +394,82 @@ interface EttCounterDao {
     @Query(
         """
         SELECT
-            localDate AS periodKey,
-            SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
-            SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
-            SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
-            SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
-            SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
-            COUNT(DISTINCT sessionId) AS sessionCount,
-            COUNT(DISTINCT matchId) AS matchCount,
-            COUNT(DISTINCT localDate) AS activeDaysCount,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
-            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
-            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
-        FROM shot_events
-        WHERE localMonth = :localMonth
-        GROUP BY localDate
-        ORDER BY localDate ASC
+            days.periodKey AS periodKey,
+            COALESCE(s.totalRallyShots, 0) AS totalRallyShots,
+            COALESCE(s.forehandCount, 0) AS forehandCount,
+            COALESCE(s.backhandCount, 0) AS backhandCount,
+            COALESCE(s.middleCount, 0) AS middleCount,
+            COALESCE(s.serveCount, 0) AS serveCount,
+            COALESCE(s.topspinCount, 0) AS topspinCount,
+            COALESCE(s.chopCount, 0) AS chopCount,
+            COALESCE(s.flatCount, 0) AS flatCount,
+            COALESCE(m.matchCount, 0) AS matchCount,
+            1 AS activeDaysCount,
+            COALESCE(s.avgSpeedMps, 0) AS avgSpeedMps,
+            COALESCE(s.maxSpeedMps, 0) AS maxSpeedMps,
+            COALESCE(s.avgTotalRevPerSec, 0) AS avgTotalRevPerSec,
+            COALESCE(s.maxTotalRevPerSec, 0) AS maxTotalRevPerSec
+        FROM (
+            SELECT localDate AS periodKey FROM shot_events WHERE localMonth = :localMonth
+            UNION
+            SELECT localDate AS periodKey FROM matches WHERE localMonth = :localMonth
+        ) days
+        LEFT JOIN (
+            SELECT
+                localDate,
+                SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END) AS totalRallyShots,
+                SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END) AS forehandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END) AS backhandCount,
+                SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END) AS middleCount,
+                SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END) AS serveCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END) AS topspinCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END) AS chopCount,
+                SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END) AS flatCount,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
+                COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+                COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
+            FROM shot_events
+            WHERE localMonth = :localMonth
+            GROUP BY localDate
+        ) s ON days.periodKey = s.localDate
+        LEFT JOIN (
+            SELECT localDate, COUNT(*) AS matchCount
+            FROM matches
+            WHERE localMonth = :localMonth
+            GROUP BY localDate
+        ) m ON days.periodKey = m.localDate
+        ORDER BY days.periodKey ASC
         """
     )
     fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>>
 
     // Streams match-only shot winrate groupings (free practice excluded) for the requested period.
+    @Query(
+        """
+        SELECT
+            se.isServe,
+            se.wing,
+            se.spinType,
+            se.strokeTier,
+            COUNT(*) AS totalShots,
+            SUM(CASE WHEN se.pointWon IS NOT NULL THEN 1 ELSE 0 END) AS decidedShots,
+            SUM(CASE WHEN se.pointWon = 1 THEN 1 ELSE 0 END) AS wonShots
+        FROM shot_events se
+        LEFT JOIN matches m ON se.matchId = m.matchId
+        WHERE se.matchId IS NOT NULL
+          AND (
+            :granularity = 'ALL_TIME'
+            OR (:granularity = 'DAY' AND COALESCE(m.localDate, se.localDate) = :periodKey)
+            OR (:granularity = 'WEEK' AND COALESCE(m.localWeek, se.localWeek) = :periodKey)
+            OR (:granularity = 'MONTH' AND COALESCE(m.localMonth, se.localMonth) = :periodKey)
+          )
+        GROUP BY se.isServe, se.wing, se.spinType, se.strokeTier
+        """
+    )
+    fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>>
+
+    // Streams shot winrate groupings for a single multiplayer match.
     @Query(
         """
         SELECT
@@ -320,59 +481,42 @@ interface EttCounterDao {
             SUM(CASE WHEN pointWon IS NOT NULL THEN 1 ELSE 0 END) AS decidedShots,
             SUM(CASE WHEN pointWon = 1 THEN 1 ELSE 0 END) AS wonShots
         FROM shot_events
-        WHERE matchId IS NOT NULL
-          AND (
-            :granularity = 'ALL_TIME'
-            OR (:granularity = 'DAY' AND localDate = :periodKey)
-            OR (:granularity = 'WEEK' AND localWeek = :periodKey)
-            OR (:granularity = 'MONTH' AND localMonth = :periodKey)
-          )
+        WHERE matchId = :matchId
         GROUP BY isServe, wing, spinType, strokeTier
         """
     )
-    fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>>
+    fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>>
 
-    // --- Sessions & Matches ---
-    // Streams all play sessions with their aggregated shot counts and speed/spin peaks.
+    // --- Day Activity (Free Practice + Matches) ---
+    // Streams aggregated free-hit practice shot statistics (matchId IS NULL) for a given day.
     @Query(
         """
         SELECT
-            ps.sessionId,
-            ps.fileName,
-            ps.startedAtMs,
-            ps.endedAtMs,
-            ps.localDate,
-            ps.localWeek,
-            ps.localMonth,
-            ps.localPlayerName,
-            ps.dominantHand,
-            ps.bestRallyStreak,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 THEN 1 ELSE 0 END), 0) AS totalRallyShots,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.wing = 'FOREHAND' THEN 1 ELSE 0 END), 0) AS forehandCount,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.wing = 'BACKHAND' THEN 1 ELSE 0 END), 0) AS backhandCount,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.wing = 'MIDDLE' THEN 1 ELSE 0 END), 0) AS middleCount,
-            COALESCE(SUM(CASE WHEN se.isServe = 1 THEN 1 ELSE 0 END), 0) AS serveCount,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.spinType = 'TOPSPIN' THEN 1 ELSE 0 END), 0) AS topspinCount,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.spinType = 'CHOP' THEN 1 ELSE 0 END), 0) AS chopCount,
-            COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.spinType = 'FLAT' THEN 1 ELSE 0 END), 0) AS flatCount,
-            COUNT(DISTINCT se.matchId) AS matchCount,
-            COALESCE(AVG(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS avgSpeedMps,
-            COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS maxSpeedMps,
-            COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.totalRevPerSec END), 0) AS maxTotalRevPerSec
-        FROM play_sessions ps
-        LEFT JOIN shot_events se ON ps.sessionId = se.sessionId
-        GROUP BY ps.sessionId
-        ORDER BY ps.startedAtMs DESC
+            :localDate AS localDate,
+            COALESCE(SUM(CASE WHEN isServe = 0 THEN 1 ELSE 0 END), 0) AS totalRallyShots,
+            COALESCE(SUM(CASE WHEN isServe = 0 AND wing = 'FOREHAND' THEN 1 ELSE 0 END), 0) AS forehandCount,
+            COALESCE(SUM(CASE WHEN isServe = 0 AND wing = 'BACKHAND' THEN 1 ELSE 0 END), 0) AS backhandCount,
+            COALESCE(SUM(CASE WHEN isServe = 0 AND wing = 'MIDDLE' THEN 1 ELSE 0 END), 0) AS middleCount,
+            COALESCE(SUM(CASE WHEN isServe = 1 THEN 1 ELSE 0 END), 0) AS serveCount,
+            COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'TOPSPIN' THEN 1 ELSE 0 END), 0) AS topspinCount,
+            COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'CHOP' THEN 1 ELSE 0 END), 0) AS chopCount,
+            COALESCE(SUM(CASE WHEN isServe = 0 AND spinType = 'FLAT' THEN 1 ELSE 0 END), 0) AS flatCount,
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN speedMps END), 0) AS avgSpeedMps,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN speedMps END), 0) AS maxSpeedMps,
+            COALESCE(AVG(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS avgTotalRevPerSec,
+            COALESCE(MAX(CASE WHEN isServe = 0 THEN totalRevPerSec END), 0) AS maxTotalRevPerSec
+        FROM shot_events
+        WHERE localDate = :localDate AND matchId IS NULL
         """
     )
-    fun observeAllSessionSummaries(): Flow<List<SessionSummaryRow>>
+    fun observeFreePracticeSummaryForDate(localDate: String): Flow<FreePracticeSummaryRow>
 
-    // Streams match summaries and shot metrics belonging to a specific play session.
+    // Streams match summaries and shot metrics belonging to a specific local calendar date.
     @Query(
         """
         SELECT
             m.matchId,
-            m.sessionId,
+            m.localDate,
             m.opponentName,
             m.opponentElo,
             m.isRanked,
@@ -390,15 +534,16 @@ interface EttCounterDao {
             COALESCE(SUM(CASE WHEN se.isServe = 0 AND se.spinType = 'FLAT' THEN 1 ELSE 0 END), 0) AS flatCount,
             COALESCE(AVG(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS avgSpeedMps,
             COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.speedMps END), 0) AS maxSpeedMps,
+            COALESCE(AVG(CASE WHEN se.isServe = 0 THEN se.totalRevPerSec END), 0) AS avgTotalRevPerSec,
             COALESCE(MAX(CASE WHEN se.isServe = 0 THEN se.totalRevPerSec END), 0) AS maxTotalRevPerSec
         FROM matches m
         LEFT JOIN shot_events se ON m.matchId = se.matchId
-        WHERE m.sessionId = :sessionId
+        WHERE m.localDate = :localDate
         GROUP BY m.matchId
         ORDER BY m.startedAtMs DESC
         """
     )
-    fun observeMatchSummariesForSession(sessionId: String): Flow<List<MatchSummaryRow>>
+    fun observeMatchSummariesForDate(localDate: String): Flow<List<MatchSummaryRow>>
 
     // Streams the most recent shot events up to the specified row limit.
     @Query("SELECT * FROM shot_events ORDER BY timestampMs DESC, elapsedMs DESC LIMIT :limit")
@@ -412,20 +557,15 @@ interface EttCounterDao {
     @Query("DELETE FROM matches")
     suspend fun deleteAllMatches()
 
-    // Deletes all stored play session rows.
-    @Query("DELETE FROM play_sessions")
-    suspend fun deleteAllSessions()
-
     // Deletes all ingested file watermark rows.
     @Query("DELETE FROM ingested_files")
     suspend fun deleteAllWatermarks()
 
-    // Atomically wipes all shots, matches, sessions, and file watermarks from the database.
+    // Atomically wipes all shots, matches, and file watermarks from the database.
     @Transaction
     suspend fun clearAllData() {
         deleteAllShots()
         deleteAllMatches()
-        deleteAllSessions()
         deleteAllWatermarks()
     }
 }

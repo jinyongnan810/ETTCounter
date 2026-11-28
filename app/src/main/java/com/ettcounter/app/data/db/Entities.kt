@@ -1,7 +1,6 @@
 package com.ettcounter.app.data.db
 
 import androidx.room.Entity
-import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -10,7 +9,7 @@ import androidx.room.PrimaryKey
 data class IngestedFileEntity(
     // Log file name serving as the unique primary key.
     @PrimaryKey val fileName: String,
-    // Session start timestamp parsed from the file name in epoch milliseconds.
+    // File start timestamp parsed from the file name in epoch milliseconds.
     val fileStartTimeMs: Long,
     // Total byte offset consumed so far from the log file.
     val lastByteOffset: Long,
@@ -27,59 +26,26 @@ data class IngestedFileEntity(
     // True once the file is no longer active or its closing log line was seen.
     val isFinalized: Boolean,
     // Epoch millisecond timestamp when this watermark record was last saved.
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    // Last local player account ID observed while reading this or earlier files.
+    val lastLocalPlayerId: String? = null,
+    // Last local player username observed while reading this or earlier files.
+    val lastLocalPlayerName: String? = null,
+    // Active multiplayer match ID at the end of this log file batch, if any.
+    val activeMatchId: String? = null,
+    // Active multiplayer opponent display name at the end of this batch, if any.
+    val activeOpponent: String? = null,
+    // Active multiplayer opponent ELO string at the end of this batch, if known.
+    val activeOpponentElo: String? = null
 )
 
-// Room entity representing a single play session corresponding to one log file.
-@Entity(
-    tableName = "play_sessions",
-    indices = [
-        Index("startedAtMs"),
-        Index("localDate"),
-        Index("localWeek"),
-        Index("localMonth")
-    ]
-)
-data class PlaySessionEntity(
-    // Unique session identifier matching the source log file name.
-    @PrimaryKey val sessionId: String,
-    // Name of the ETT log file for this session.
-    val fileName: String,
-    // Eleven Table Tennis application version string parsed from the log header.
-    val appVersion: String?,
-    // Session start timestamp in epoch milliseconds.
-    val startedAtMs: Long,
-    // Timestamp in epoch milliseconds of the last observed event in the session.
-    val endedAtMs: Long,
-    // Local calendar date bucket (yyyy-MM-dd) for the session start.
-    val localDate: String,
-    // Local ISO week bucket (yyyy-Www) for the session start.
-    val localWeek: String,
-    // Local calendar month bucket (yyyy-MM) for the session start.
-    val localMonth: String,
-    // Local player's username parsed from server authentication JSON.
-    val localPlayerName: String?,
-    // Local player's account ID parsed from server authentication JSON.
-    val localPlayerId: String?,
-    // Dominant hand name used for shot classification in this session.
-    val dominantHand: String,
-    // Longest consecutive rally streak reached during this session.
-    val bestRallyStreak: Int = 0
-)
-
-// Room entity representing a multiplayer match within a play session.
+// Room entity representing a multiplayer match grouped directly by calendar day/week/month.
 @Entity(
     tableName = "matches",
-    foreignKeys = [
-        ForeignKey(
-            entity = PlaySessionEntity::class,
-            parentColumns = ["sessionId"],
-            childColumns = ["sessionId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
     indices = [
-        Index("sessionId"),
+        Index("localDate"),
+        Index("localWeek"),
+        Index("localMonth"),
         Index("startedAtMs"),
         Index("opponentName")
     ]
@@ -87,8 +53,12 @@ data class PlaySessionEntity(
 data class MatchEntity(
     // Unique match ID supplied by the ETT server payload.
     @PrimaryKey val matchId: String,
-    // Foreign key referencing the parent PlaySessionEntity.
-    val sessionId: String,
+    // Local calendar date bucket (yyyy-MM-dd) when the match started.
+    val localDate: String,
+    // Local ISO week bucket (yyyy-Www) when the match started.
+    val localWeek: String,
+    // Local calendar month bucket (yyyy-MM) when the match started.
+    val localMonth: String,
     // Opponent's display name for this match.
     val opponentName: String,
     // Opponent's ELO rating string at match time, if provided.
@@ -108,16 +78,7 @@ data class MatchEntity(
 // Room entity storing an individual classified local player shot event.
 @Entity(
     tableName = "shot_events",
-    foreignKeys = [
-        ForeignKey(
-            entity = PlaySessionEntity::class,
-            parentColumns = ["sessionId"],
-            childColumns = ["sessionId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
     indices = [
-        Index("sessionId"),
         Index("matchId"),
         Index("timestampMs"),
         Index("localDate"),
@@ -128,9 +89,7 @@ data class MatchEntity(
 data class ShotEventEntity(
     // Deterministic SHA-1 hash identifying this shot event for deduplication.
     @PrimaryKey val hitId: String,
-    // Foreign key referencing the parent PlaySessionEntity.
-    val sessionId: String,
-    // ID of the active multiplayer match when the shot occurred, or null in solo play.
+    // ID of the active multiplayer match when the shot occurred, or null during free-hit practice.
     val matchId: String?,
     // Wall-clock timestamp of the shot in epoch milliseconds.
     val timestampMs: Long,
