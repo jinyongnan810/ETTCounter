@@ -4,15 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.ettcounter.app.R
-import com.ettcounter.app.model.Wing
 import java.util.Locale
 import java.util.UUID
 
-// Audio feedback engine managing Text-to-Speech milestone callouts and shot chime tones.
+// Audio feedback engine managing Text-to-Speech milestone callouts.
 class FeedbackEngine(context: Context) {
     // Application context retained to load string resources and obtain system services.
     private val appContext = context.applicationContext
@@ -22,8 +20,6 @@ class FeedbackEngine(context: Context) {
     private var tts: TextToSpeech? = null
     // Tracks whether the TextToSpeech engine has completed initialization.
     private var ttsReady = false
-    // Tone generator used to emit brief chime beeps for live shots.
-    private var toneGenerator: ToneGenerator? = null
     // Currently held transient ducking audio focus request, if any.
     private var activeFocusRequest: AudioFocusRequest? = null
 
@@ -52,9 +48,6 @@ class FeedbackEngine(context: Context) {
                 ttsReady = true
             }
         }
-        toneGenerator = runCatching {
-            ToneGenerator(AudioManager.STREAM_MUSIC, 45)
-        }.getOrNull()
     }
 
     // Configures the TTS engine to use the device locale if available, falling back to US English.
@@ -85,16 +78,6 @@ class FeedbackEngine(context: Context) {
         speak(appContext.getString(R.string.tts_test_announcement))
     }
 
-    // Plays a short wing-distinctive chime tone when a live shot is detected.
-    fun playShotChime(wing: Wing) {
-        val tone = when (wing) {
-            Wing.FOREHAND -> ToneGenerator.TONE_PROP_ACK
-            Wing.BACKHAND -> ToneGenerator.TONE_PROP_BEEP
-            Wing.MIDDLE -> ToneGenerator.TONE_PROP_BEEP2
-        }
-        toneGenerator?.startTone(tone, 65)
-    }
-
     // Requests transient ducking audio focus and speaks the given text via TTS.
     private fun speak(text: String) {
         if (!ttsReady) return
@@ -122,13 +105,11 @@ class FeedbackEngine(context: Context) {
         }
     }
 
-    // Stops playback and frees TextToSpeech, ToneGenerator, and audio focus resources.
+    // Stops playback and frees TextToSpeech and audio focus resources.
     fun release() {
         releaseFocus()
         tts?.stop()
         tts?.shutdown()
         tts = null
-        toneGenerator?.release()
-        toneGenerator = null
     }
 }

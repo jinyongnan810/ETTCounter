@@ -174,7 +174,6 @@ fun MainScreen(viewModel: MainViewModel) {
             onSetDeadzone = viewModel::setDeadzoneMeters,
             onSetCountServesSeparately = viewModel::setCountServesSeparately,
             onSetTtsInterval = viewModel::setTtsMilestoneInterval,
-            onSetShotChimes = viewModel::setPlayShotChimes,
             onTestAudio = { viewModel.testAudioFeedback(context) },
             onClearAll = {
                 viewModel.clearAllHistory()
@@ -980,7 +979,6 @@ private fun SettingsDialog(
     onSetDeadzone: (Float) -> Unit,
     onSetCountServesSeparately: (Boolean) -> Unit,
     onSetTtsInterval: (Int) -> Unit,
-    onSetShotChimes: (Boolean) -> Unit,
     onTestAudio: () -> Unit,
     onClearAll: () -> Unit
 ) {
@@ -1070,21 +1068,6 @@ private fun SettingsDialog(
                             }
                         )
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(R.string.settings_shot_chimes),
-                        color = EttColors.TextPrimary
-                    )
-                    Switch(
-                        checked = prefs.playShotChimes,
-                        onCheckedChange = onSetShotChimes
-                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

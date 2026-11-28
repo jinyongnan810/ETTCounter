@@ -96,7 +96,7 @@ class EttCounterMonitoringService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Active coroutine job running the periodic sync polling loop, if monitoring.
     private var pollJob: Job? = null
-    // Audio engine used to play chimes and TTS milestone announcements.
+    // Audio engine used to speak TTS milestone announcements.
     private lateinit var feedbackEngine: FeedbackEngine
 
     // Initializes the audio feedback engine and registers the notification channel.
@@ -170,7 +170,6 @@ class EttCounterMonitoringService : Service() {
         val result = app.syncManager.syncOnce()
 
         var milestoneHit: Triple<Int, Int, Int>? = null
-        var chimeWing: Wing? = null
 
         MonitoringController.updateSnapshot { prev ->
             var fh = prev.forehandCount
@@ -205,7 +204,6 @@ class EttCounterMonitoringService : Service() {
                     lastWing = wing
                     lastSpeed = shot.speedMps
                     lastSpin = shot.totalRevPerSec
-                    chimeWing = wing
 
                     val newTotal = fh + bh + mid
                     if (prefs.ttsMilestoneInterval > 0 && newTotal > 0 && newTotal % prefs.ttsMilestoneInterval == 0 && !shot.isServe) {
@@ -234,9 +232,6 @@ class EttCounterMonitoringService : Service() {
             )
         }
 
-        if (prefs.playShotChimes && chimeWing != null) {
-            feedbackEngine.playShotChime(chimeWing!!)
-        }
         milestoneHit?.let { (total, fh, bh) ->
             feedbackEngine.announceMilestone(total, fh, bh)
         }
@@ -247,7 +242,7 @@ class EttCounterMonitoringService : Service() {
         }
 
         return when (result.connectionState) {
-            is ServerConnectionState.Tailing -> 500L
+            is ServerConnectionState.Tailing -> 10_000L
             is ServerConnectionState.Backfilling -> 100L
             else -> 1500L
         }

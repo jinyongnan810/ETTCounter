@@ -22,9 +22,7 @@ data class UserPreferences(
     // Whether serves are counted separately instead of adding to rally wing totals.
     val countServesSeparately: Boolean = true,
     // Number of rally shots between spoken TTS milestone announcements (0 disables).
-    val ttsMilestoneInterval: Int = 25,
-    // Whether to play a short tone chime on each detected live shot.
-    val playShotChimes: Boolean = false
+    val ttsMilestoneInterval: Int = 25
 )
 
 // Repository wrapping Jetpack DataStore reads and writes for UserPreferences.
@@ -40,8 +38,6 @@ class UserPreferencesRepository(private val context: Context) {
         val COUNT_SERVES_SEPARATELY = booleanPreferencesKey("count_serves_separately")
         // Key storing the shot interval for TTS milestone announcements.
         val TTS_MILESTONE_INTERVAL = intPreferencesKey("tts_milestone_interval")
-        // Key storing whether per-shot audio chimes are enabled.
-        val PLAY_SHOT_CHIMES = booleanPreferencesKey("play_shot_chimes")
     }
 
     // Stream emitting updated UserPreferences whenever stored values change.
@@ -52,8 +48,7 @@ class UserPreferencesRepository(private val context: Context) {
             },
             deadzoneMeters = prefs[Keys.DEADZONE_METERS] ?: 0.05f,
             countServesSeparately = prefs[Keys.COUNT_SERVES_SEPARATELY] ?: true,
-            ttsMilestoneInterval = prefs[Keys.TTS_MILESTONE_INTERVAL] ?: 25,
-            playShotChimes = prefs[Keys.PLAY_SHOT_CHIMES] ?: false
+            ttsMilestoneInterval = prefs[Keys.TTS_MILESTONE_INTERVAL] ?: 25
         )
     }
 
@@ -75,10 +70,5 @@ class UserPreferencesRepository(private val context: Context) {
     // Persists the shot count interval for spoken TTS milestone announcements.
     suspend fun setTtsMilestoneInterval(interval: Int) {
         context.dataStore.edit { it[Keys.TTS_MILESTONE_INTERVAL] = interval }
-    }
-
-    // Persists whether live shot chime tones are enabled.
-    suspend fun setPlayShotChimes(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.PLAY_SHOT_CHIMES] = enabled }
     }
 }

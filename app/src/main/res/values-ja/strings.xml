@@ -113,7 +113,6 @@
     <string name="settings_count_serves_separately">サーブを別にカウント</string>
     <string name="settings_tts_milestone">音声読み上げ間隔（打球数）</string>
     <string name="settings_tts_off">オフ</string>
-    <string name="settings_shot_chimes">打球ごとの効果音</string>
     <string name="action_test_audio">音声テスト</string>
     <string name="action_clear_history">履歴を削除</string>
     <string name="confirm_clear_history">保存された打球データをすべて削除しますか？</string>

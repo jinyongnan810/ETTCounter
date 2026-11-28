@@ -319,11 +319,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setTtsMilestoneInterval(interval) }
     }
 
-    // Updates whether per-shot chime tones are enabled.
-    fun setPlayShotChimes(enabled: Boolean) {
-        viewModelScope.launch { prefsRepo.setPlayShotChimes(enabled) }
-    }
-
     // Plays a sample TTS announcement to verify audio feedback settings.
     fun testAudioFeedback(context: Context) {
         if (feedbackEngine == null) {

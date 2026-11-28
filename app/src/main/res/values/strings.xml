@@ -113,7 +113,6 @@
     <string name="settings_count_serves_separately">Count Serves Separately</string>
     <string name="settings_tts_milestone">TTS Milestone Announcement</string>
     <string name="settings_tts_off">Off</string>
-    <string name="settings_shot_chimes">Per-Shot Audio Chimes</string>
     <string name="action_test_audio">Test Audio</string>
     <string name="action_clear_history">Clear History</string>
     <string name="confirm_clear_history">Delete all stored shots?</string>
