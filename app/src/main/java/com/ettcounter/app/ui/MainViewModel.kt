@@ -219,12 +219,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         gran to list.getOrNull(safeIdx)?.periodKey
     }
 
-    // Streams the daily or monthly breakdown bars displayed in the history chart.
-    private val chartBreakdownFlow: Flow<List<PeriodCountStats>> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
+    // Streams the daily, weekly, or monthly comparison bars displayed in the history chart.
+    private val chartBreakdownFlow: Flow<List<PeriodCountStats>> = selectedPeriodKeyFlow.flatMapLatest { (gran, _) ->
         when (gran) {
             PeriodGranularity.DAY -> dailyStatsFlow.map { it.reversed() }
-            PeriodGranularity.WEEK -> if (key != null) dao.observeDailyBreakdownInWeek(key) else flowOf(emptyList())
-            PeriodGranularity.MONTH -> if (key != null) dao.observeDailyBreakdownInMonth(key) else flowOf(emptyList())
+            PeriodGranularity.WEEK -> weeklyStatsFlow.map { it.reversed() }
+            PeriodGranularity.MONTH -> monthlyStatsFlow.map { it.reversed() }
             PeriodGranularity.ALL_TIME -> monthlyStatsFlow.map { it.reversed() }
         }
     }

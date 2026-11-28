@@ -1,9 +1,15 @@
 package com.ettcounter.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+
+// Optional font family override used by Compose previews/screenshot tests (e.g. CJK system fonts).
+val LocalPreviewFontFamily = staticCompositionLocalOf<FontFamily?> { null }
 
 // Color palette tokens used across the dark-mode ETT Counter interface.
 object EttColors {
@@ -13,6 +19,10 @@ object EttColors {
     val Surface = Color(0xFF131D33)
     // Secondary card, pill, and row background color.
     val SurfaceVariant = Color(0xFF1C2942)
+    // Elevated spatial modal container surface color.
+    val ModalSurface = Color(0xFF162238)
+    // Subtle translucent rim border for spatial modals and tooltips.
+    val GlassBorder = Color(0x24FFFFFF)
     // Subtle border stroke color for cards and pills.
     val Border = Color(0xFF2B3B5E)
     // Accent color representing forehand shots and positive status.
@@ -56,8 +66,33 @@ private val DarkScheme = darkColorScheme(
 // Root MaterialTheme wrapper applying the app's dark color palette.
 @Composable
 fun EttCounterTheme(content: @Composable () -> Unit) {
+    val previewFont = LocalPreviewFontFamily.current
+    val baseTypography = MaterialTheme.typography
+    val effectiveTypography = if (previewFont != null) {
+        Typography(
+            displayLarge = baseTypography.displayLarge.copy(fontFamily = previewFont),
+            displayMedium = baseTypography.displayMedium.copy(fontFamily = previewFont),
+            displaySmall = baseTypography.displaySmall.copy(fontFamily = previewFont),
+            headlineLarge = baseTypography.headlineLarge.copy(fontFamily = previewFont),
+            headlineMedium = baseTypography.headlineMedium.copy(fontFamily = previewFont),
+            headlineSmall = baseTypography.headlineSmall.copy(fontFamily = previewFont),
+            titleLarge = baseTypography.titleLarge.copy(fontFamily = previewFont),
+            titleMedium = baseTypography.titleMedium.copy(fontFamily = previewFont),
+            titleSmall = baseTypography.titleSmall.copy(fontFamily = previewFont),
+            bodyLarge = baseTypography.bodyLarge.copy(fontFamily = previewFont),
+            bodyMedium = baseTypography.bodyMedium.copy(fontFamily = previewFont),
+            bodySmall = baseTypography.bodySmall.copy(fontFamily = previewFont),
+            labelLarge = baseTypography.labelLarge.copy(fontFamily = previewFont),
+            labelMedium = baseTypography.labelMedium.copy(fontFamily = previewFont),
+            labelSmall = baseTypography.labelSmall.copy(fontFamily = previewFont)
+        )
+    } else {
+        baseTypography
+    }
+
     MaterialTheme(
         colorScheme = DarkScheme,
+        typography = effectiveTypography,
         content = content
     )
 }

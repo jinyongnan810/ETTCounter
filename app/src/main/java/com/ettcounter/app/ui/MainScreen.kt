@@ -1,5 +1,8 @@
 package com.ettcounter.app.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,20 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,21 +32,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,8 +71,14 @@ import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.Wing
+import com.ettcounter.app.ui.components.MiniZoneBar
 import com.ettcounter.app.ui.components.MonthCalendarChart
 import com.ettcounter.app.ui.components.PeriodStackedBarChart
+import com.ettcounter.app.ui.components.QuestButtonVariant
+import com.ettcounter.app.ui.components.QuestIconButton
+import com.ettcounter.app.ui.components.QuestModalDialog
+import com.ettcounter.app.ui.components.QuestPillButton
+import com.ettcounter.app.ui.components.QuestSegmentedControl
 import com.ettcounter.app.ui.components.RatioSegment
 import com.ettcounter.app.ui.components.SetupDiagnosticsCard
 import com.ettcounter.app.ui.components.StackedRatioBar
@@ -84,8 +87,37 @@ import com.ettcounter.app.ui.theme.EttColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
-// Root Compose screen coordinating the top bar, diagnostics banners, tabs, and settings dialog.
+private const val COLLAPSED_LIST_LIMIT = 8
+
+// Category tabs shown inside the expanded win-rate breakdown panel.
+internal enum class WinRateDetailTab(@StringRes val labelRes: Int) {
+    ZONE_SPIN(R.string.winrate_tab_zone_spin),
+    SERVE_TYPES(R.string.winrate_tab_serve),
+    STROKE_TIERS(R.string.winrate_tab_tier),
+    RALLY_LENGTH(R.string.winrate_tab_length)
+}
+
+@Composable
+private fun rememberPreviewableScrollState(scrollFraction: Float): ScrollState {
+    val initialOffset = when {
+        scrollFraction <= 0f -> 0
+        scrollFraction >= 1f -> 10_000
+        else -> (scrollFraction * 900f).roundToInt()
+    }
+    val state = rememberScrollState(initialOffset)
+    LaunchedEffect(scrollFraction, state.maxValue) {
+        if (scrollFraction <= 0f) {
+            if (state.value != 0) state.scrollTo(0)
+        } else if (state.maxValue in 1 until Int.MAX_VALUE) {
+            state.scrollTo((state.maxValue * scrollFraction.coerceIn(0f, 1f)).roundToInt())
+        }
+    }
+    return state
+}
+
+// Root Compose screen coordinating the Quest top bar, diagnostics banners, tabs, and spatial modals.
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
@@ -95,63 +127,130 @@ fun MainScreen(viewModel: MainViewModel) {
     val history by viewModel.historyState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
 
-    var showSettings by remember { mutableStateOf(false) }
+    MainScreenContent(
+        connectionState = connectionState,
+        prefs = prefs,
+        todayState = todayState,
+        selectedTab = selectedTab,
+        history = history,
+        isSyncing = isSyncing,
+        onSelectTab = viewModel::selectTab,
+        onSyncNow = viewModel::syncNow,
+        onSelectTodayActivity = viewModel::selectTodayActivity,
+        onSelectGranularity = viewModel::selectGranularity,
+        onPrevPeriod = viewModel::selectPreviousPeriod,
+        onNextPeriod = viewModel::selectNextPeriod,
+        onSelectPeriodKey = viewModel::selectPeriodByKey,
+        onSelectHistoryActivity = viewModel::selectActivity,
+        onSetHand = viewModel::setHandPreference,
+        onSetDeadzone = viewModel::setDeadzoneMeters,
+        onClearAllHistory = viewModel::clearAllHistory
+    )
+}
 
-    Scaffold(
-        containerColor = EttColors.Background,
-        topBar = {
-            TopHeaderBar(
-                connectionState = connectionState,
-                selectedTab = selectedTab,
-                isSyncing = isSyncing,
-                onSelectTab = viewModel::selectTab,
-                onSyncNow = viewModel::syncNow,
-                onOpenSettings = { showSettings = true }
-            )
-        }
-    ) { innerPadding ->
-        val statusBanner: @Composable () -> Unit = {
-            ConnectionStatusBanner(
-                connectionState = connectionState,
-                onRetry = viewModel::syncNow
-            )
-        }
+// Stateless root UI shell shared between live ViewModel execution and @Preview / screenshot rendering.
+@Composable
+internal fun MainScreenContent(
+    connectionState: ServerConnectionState,
+    prefs: UserPreferences,
+    todayState: TodayUiState,
+    selectedTab: MainTab,
+    history: HistoryUiState,
+    isSyncing: Boolean,
+    initialShowSettings: Boolean = false,
+    initialConfirmClear: Boolean = false,
+    initialShowWinRateHelp: Boolean = false,
+    initialHistoryWinRatesExpanded: Boolean = false,
+    initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
+    scrollFraction: Float = 0f,
+    modalScrollFraction: Float = 0f,
+    onSelectTab: (MainTab) -> Unit = {},
+    onSyncNow: () -> Unit = {},
+    onSelectTodayActivity: (DayActivitySelection?) -> Unit = {},
+    onSelectGranularity: (PeriodGranularity) -> Unit = {},
+    onPrevPeriod: () -> Unit = {},
+    onNextPeriod: () -> Unit = {},
+    onSelectPeriodKey: (String) -> Unit = {},
+    onSelectHistoryActivity: (DayActivitySelection?) -> Unit = {},
+    onSetHand: (HandPreference) -> Unit = {},
+    onSetDeadzone: (Float) -> Unit = {},
+    onClearAllHistory: () -> Unit = {}
+) {
+    var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
+    var showWinRateHelp by remember(initialShowWinRateHelp) { mutableStateOf(initialShowWinRateHelp) }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (selectedTab) {
-                MainTab.TODAY -> TodayContent(
-                    today = todayState,
-                    statusBanner = statusBanner,
-                    onSelectActivity = viewModel::selectTodayActivity
-                )
-                MainTab.HISTORY -> HistoryAndStatsContent(
-                    history = history,
-                    statusBanner = statusBanner,
-                    onSelectGranularity = viewModel::selectGranularity,
-                    onPrevPeriod = viewModel::selectPreviousPeriod,
-                    onNextPeriod = viewModel::selectNextPeriod,
-                    onSelectPeriodKey = viewModel::selectPeriodByKey,
-                    onSelectActivity = viewModel::selectActivity
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = EttColors.Background,
+            topBar = {
+                TopHeaderBar(
+                    connectionState = connectionState,
+                    selectedTab = selectedTab,
+                    isSyncing = isSyncing,
+                    onSelectTab = onSelectTab,
+                    onSyncNow = onSyncNow,
+                    onOpenSettings = { showSettings = true }
                 )
             }
-        }
-    }
-
-    if (showSettings) {
-        SettingsDialog(
-            prefs = prefs,
-            onDismiss = { showSettings = false },
-            onSetHand = viewModel::setHandPreference,
-            onSetDeadzone = viewModel::setDeadzoneMeters,
-            onClearAll = {
-                viewModel.clearAllHistory()
-                showSettings = false
+        ) { innerPadding ->
+            val statusBanner: @Composable () -> Unit = {
+                ConnectionStatusBanner(
+                    connectionState = connectionState,
+                    onRetry = onSyncNow
+                )
             }
-        )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (selectedTab) {
+                    MainTab.TODAY -> TodayContent(
+                        today = todayState,
+                        statusBanner = statusBanner,
+                        initialWinRateTab = initialWinRateTab,
+                        scrollFraction = scrollFraction,
+                        onSelectActivity = onSelectTodayActivity,
+                        onShowWinRateHelp = { showWinRateHelp = true }
+                    )
+                    MainTab.HISTORY -> HistoryAndStatsContent(
+                        history = history,
+                        statusBanner = statusBanner,
+                        initialWinRatesExpanded = initialHistoryWinRatesExpanded,
+                        initialWinRateTab = initialWinRateTab,
+                        scrollFraction = scrollFraction,
+                        onSelectGranularity = onSelectGranularity,
+                        onPrevPeriod = onPrevPeriod,
+                        onNextPeriod = onNextPeriod,
+                        onSelectPeriodKey = onSelectPeriodKey,
+                        onSelectActivity = onSelectHistoryActivity,
+                        onShowWinRateHelp = { showWinRateHelp = true }
+                    )
+                }
+            }
+        }
+
+        if (showSettings) {
+            SettingsDialog(
+                prefs = prefs,
+                initialConfirmClear = initialConfirmClear,
+                onDismiss = { showSettings = false },
+                onSetHand = onSetHand,
+                onSetDeadzone = onSetDeadzone,
+                onClearAll = {
+                    onClearAllHistory()
+                    showSettings = false
+                }
+            )
+        }
+
+        if (showWinRateHelp) {
+            WinRateHelpDialog(
+                scrollFraction = modalScrollFraction,
+                onDismiss = { showWinRateHelp = false }
+            )
+        }
     }
 }
 
@@ -173,9 +272,9 @@ private fun ConnectionStatusBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(EttColors.Middle.copy(alpha = 0.14f))
-                    .border(1.dp, EttColors.Middle.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .border(1.dp, EttColors.Middle.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -197,7 +296,7 @@ private fun ConnectionStatusBanner(
     }
 }
 
-// Renders the header bar with app title, connection status pill, tab chips, and sync/settings buttons.
+// Renders a 3-zone Quest header bar with branding/status, segmented tab switcher, and sync/settings controls.
 @Composable
 private fun TopHeaderBar(
     connectionState: ServerConnectionState,
@@ -207,67 +306,61 @@ private fun TopHeaderBar(
     onSyncNow: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    BoxWithConstraints(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(EttColors.Surface)
     ) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .widthIn(min = maxWidth)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = EttColors.TextPrimary
-                )
-                ConnectionStatusPill(connectionState)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MainTab.entries.forEach { tab ->
-                        FilterChip(
-                            selected = selectedTab == tab,
-                            onClick = { onSelectTab(tab) },
-                            label = { Text(stringResource(tab.labelRes), fontWeight = FontWeight.SemiBold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EttColors.Middle.copy(alpha = 0.2f),
-                                selectedLabelColor = EttColors.Middle
-                            )
-                        )
-                    }
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onSyncNow,
-                    enabled = !isSyncing,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EttColors.Forehand,
-                        contentColor = Color(0xFF052E16)
-                    )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .widthIn(min = maxWidth)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
-                        fontWeight = FontWeight.Bold
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = EttColors.TextPrimary
                     )
+                    ConnectionStatusPill(connectionState)
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        Icons.Default.Settings,
+
+                QuestSegmentedControl(
+                    options = MainTab.entries,
+                    selected = selectedTab,
+                    onSelect = onSelectTab,
+                    label = { stringResource(it.labelRes) }
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuestPillButton(
+                        text = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
+                        icon = Icons.Default.Sync,
+                        onClick = onSyncNow,
+                        enabled = !isSyncing,
+                        variant = QuestButtonVariant.Primary
+                    )
+                    QuestIconButton(
+                        icon = Icons.Default.Settings,
                         contentDescription = stringResource(R.string.cd_settings),
-                        tint = EttColors.TextPrimary
+                        onClick = onOpenSettings,
+                        size = 40.dp
                     )
                 }
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
     }
 }
 
@@ -288,8 +381,9 @@ private fun ConnectionStatusPill(state: ServerConnectionState) {
     }
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(CircleShape)
             .background(EttColors.SurfaceVariant)
+            .border(1.dp, EttColors.Border, CircleShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -300,16 +394,25 @@ private fun ConnectionStatusPill(state: ServerConnectionState) {
                 .background(dotColor)
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = EttColors.TextPrimary)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = EttColors.TextPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
-// Displays Today's dashboard with hero counters, wing/spin breakdown bars, and practice/matches.
+// Displays Today's 2-pane VR dashboard with 4 hero zone cards, shot profile tiles, and practice/matches.
 @Composable
 private fun TodayContent(
     today: TodayUiState,
     statusBanner: @Composable () -> Unit,
-    onSelectActivity: (DayActivitySelection?) -> Unit
+    initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
+    scrollFraction: Float = 0f,
+    onSelectActivity: (DayActivitySelection?) -> Unit,
+    onShowWinRateHelp: () -> Unit
 ) {
     when (val selected = today.selectedActivity) {
         is DayActivitySelection.FreePractice -> {
@@ -317,6 +420,7 @@ private fun TodayContent(
                 localDate = selected.localDate,
                 freePractice = today.freePractice,
                 statusBanner = statusBanner,
+                scrollFraction = scrollFraction,
                 onBack = { onSelectActivity(null) }
             )
             return
@@ -326,7 +430,10 @@ private fun TodayContent(
                 match = today.selectedMatchSummary,
                 winRates = today.selectedMatchWinRates,
                 statusBanner = statusBanner,
-                onBack = { onSelectActivity(null) }
+                initialWinRateTab = initialWinRateTab,
+                scrollFraction = scrollFraction,
+                onBack = { onSelectActivity(null) },
+                onShowWinRateHelp = onShowWinRateHelp
             )
             return
         }
@@ -336,129 +443,95 @@ private fun TodayContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         statusBanner()
 
         val ts = today.stats
         val forehand = ts?.forehandCount ?: 0
-        val backhand = ts?.backhandCount ?: 0
         val middle = ts?.middleCount ?: 0
+        val backhand = ts?.backhandCount ?: 0
         val totalRally = ts?.totalRallyShots ?: 0
         val serves = ts?.serveCount ?: 0
         val matchesCount = ts?.matchCount ?: 0
-        val denom = totalRally.coerceAtLeast(1)
+        val wins = today.matches.count { it.isWinner == true }
+        val losses = today.matches.count { it.isWinner == false }
 
-        // Hero Today Counters Row
+        val totalSubtitle = if (wins + losses > 0) {
+            stringResource(R.string.subtitle_serves_matches_record, serves, matchesCount, wins, losses)
+        } else {
+            stringResource(R.string.subtitle_serves_matches, serves, matchesCount)
+        }
+
+        // 4 Hero Zone Cards (Total Rally, FH Side, Middle, BH Side)
+        HeroZoneSummaryRow(
+            totalRally = totalRally,
+            forehand = forehand,
+            middle = middle,
+            backhand = backhand,
+            totalSubtitle = totalSubtitle
+        )
+
+        // Lower 2-Pane Split: Left = Shot Profile (Zone/Spin/Speed/Spin), Right = Practice & Matches
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HeroCounterCard(
-                title = stringResource(R.string.card_forehand_title),
-                count = forehand,
-                subtitle = stringResource(
-                    R.string.subtitle_pct_of_today,
-                    if (totalRally > 0) forehand * 100f / denom else 0f
-                ),
-                accent = EttColors.Forehand,
-                tooltip = stringResource(Wing.FOREHAND.tooltipRes),
+            SectionCard(
+                title = stringResource(R.string.section_today_breakdown),
                 modifier = Modifier.weight(1f)
-            )
-            HeroCounterCard(
-                title = stringResource(R.string.card_backhand_title),
-                count = backhand,
-                subtitle = stringResource(
-                    R.string.subtitle_pct_of_today,
-                    if (totalRally > 0) backhand * 100f / denom else 0f
-                ),
-                accent = EttColors.Backhand,
-                tooltip = stringResource(Wing.BACKHAND.tooltipRes),
-                modifier = Modifier.weight(1f)
-            )
-            HeroCounterCard(
-                title = stringResource(R.string.card_total_rally_title),
-                count = totalRally,
-                subtitle = stringResource(
-                    R.string.subtitle_serves_matches,
-                    serves,
-                    matchesCount
-                ),
-                accent = EttColors.Middle,
-                tooltip = stringResource(R.string.tooltip_rally),
-                modifier = Modifier.weight(1.1f)
-            )
-        }
-
-        // Today's Wing & Spin Breakdown
-        SectionCard(
-            title = stringResource(R.string.section_today_breakdown),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (ts == null || (totalRally == 0 && serves == 0)) {
-                Text(
-                    text = stringResource(R.string.empty_today_shots),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextSecondary
-                )
-            } else {
-                StackedRatioBar(
-                    segments = listOf(
-                        RatioSegment(stringResource(R.string.wing_fh_short), forehand, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
-                        RatioSegment(stringResource(R.string.wing_middle), middle, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
-                        RatioSegment(stringResource(R.string.wing_bh_short), backhand, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
+            ) {
+                if (ts == null || (totalRally == 0 && serves == 0)) {
+                    Text(
+                        text = stringResource(R.string.empty_today_shots),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextSecondary
                     )
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                StackedRatioBar(
-                    segments = listOf(
-                        RatioSegment(stringResource(R.string.spin_topspin), ts.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
-                        RatioSegment(stringResource(R.string.spin_chop_push), ts.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
-                        RatioSegment(stringResource(R.string.spin_flat), ts.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
+                } else {
+                    ShotProfileContent(
+                        forehandCount = forehand,
+                        middleCount = middle,
+                        backhandCount = backhand,
+                        topspinCount = ts.topspinCount,
+                        chopCount = ts.chopCount,
+                        flatCount = ts.flatCount,
+                        avgSpeedMps = ts.avgSpeedMps,
+                        maxSpeedMps = ts.maxSpeedMps,
+                        maxTopRevPerSec = ts.maxTopRevPerSec,
+                        maxBackRevPerSec = ts.maxBackRevPerSec,
+                        maxSideRevPerSec = ts.maxSideRevPerSec
                     )
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                MetricsWithTooltipText(
-                    text = stringResource(
-                        R.string.stats_speed_spin,
-                        ts.avgSpeedMps,
-                        ts.maxSpeedMps,
-                        ts.maxTopRevPerSec,
-                        ts.maxBackRevPerSec,
-                        ts.maxSideRevPerSec
-                    )
-                )
+                }
             }
-        }
 
-        // Today's Practice & Matches
-        SectionCard(
-            title = stringResource(R.string.section_day_activity),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            val fp = today.freePractice
-            val todayMatches = today.matches
-            if ((fp == null || !fp.hasShots) && todayMatches.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.empty_today_activity),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextSecondary
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (fp != null && fp.hasShots) {
-                        FreePracticeCardRow(
-                            practice = fp,
-                            onClick = { onSelectActivity(DayActivitySelection.FreePractice(fp.localDate)) }
-                        )
-                    }
-                    todayMatches.forEach { match ->
-                        MatchCardRow(
-                            match = match,
-                            onClick = { onSelectActivity(DayActivitySelection.Match(match.matchId)) }
-                        )
+            SectionCard(
+                title = stringResource(R.string.section_day_activity),
+                modifier = Modifier.weight(1.15f)
+            ) {
+                val fp = today.freePractice
+                val todayMatches = today.matches
+                if ((fp == null || !fp.hasShots) && todayMatches.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.empty_today_activity),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextSecondary
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (fp != null && fp.hasShots) {
+                            FreePracticeCardRow(
+                                practice = fp,
+                                onClick = { onSelectActivity(DayActivitySelection.FreePractice(fp.localDate)) }
+                            )
+                        }
+                        todayMatches.forEach { match ->
+                            MatchCardRow(
+                                match = match,
+                                onClick = { onSelectActivity(DayActivitySelection.Match(match.matchId)) }
+                            )
+                        }
                     }
                 }
             }
@@ -466,17 +539,134 @@ private fun TodayContent(
     }
 }
 
-// Displays historical period selectors, summary ratios, bar chart, period list, and daily practice/matches.
-@OptIn(ExperimentalLayoutApi::class)
+// Displays 4 glanceable hero cards: Total Rally, FH Side, Middle, and BH Side.
+@Composable
+private fun HeroZoneSummaryRow(
+    totalRally: Int,
+    forehand: Int,
+    middle: Int,
+    backhand: Int,
+    totalSubtitle: String
+) {
+    val denom = totalRally.coerceAtLeast(1)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        HeroCounterCard(
+            title = stringResource(R.string.card_total_rally_title),
+            count = totalRally,
+            subtitle = totalSubtitle,
+            accent = EttColors.TextPrimary,
+            tooltip = stringResource(R.string.tooltip_rally),
+            progress = null,
+            modifier = Modifier.weight(1.2f)
+        )
+        HeroCounterCard(
+            title = stringResource(R.string.card_forehand_title),
+            count = forehand,
+            pct = if (totalRally > 0) forehand * 100f / denom else 0f,
+            accent = EttColors.Forehand,
+            tooltip = stringResource(Wing.FOREHAND.tooltipRes),
+            progress = if (totalRally > 0) forehand.toFloat() / denom else 0f,
+            modifier = Modifier.weight(1f)
+        )
+        HeroCounterCard(
+            title = stringResource(R.string.card_middle_title),
+            count = middle,
+            pct = if (totalRally > 0) middle * 100f / denom else 0f,
+            accent = EttColors.Middle,
+            tooltip = stringResource(Wing.MIDDLE.tooltipRes),
+            progress = if (totalRally > 0) middle.toFloat() / denom else 0f,
+            modifier = Modifier.weight(1f)
+        )
+        HeroCounterCard(
+            title = stringResource(R.string.card_backhand_title),
+            count = backhand,
+            pct = if (totalRally > 0) backhand * 100f / denom else 0f,
+            accent = EttColors.Backhand,
+            tooltip = stringResource(Wing.BACKHAND.tooltipRes),
+            progress = if (totalRally > 0) backhand.toFloat() / denom else 0f,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+// Renders Contact Zone bar, Spin bar, and compact Speed & Peak Spin tiles.
+@Composable
+private fun ShotProfileContent(
+    forehandCount: Int,
+    middleCount: Int,
+    backhandCount: Int,
+    topspinCount: Int,
+    chopCount: Int,
+    flatCount: Int,
+    avgSpeedMps: Float,
+    maxSpeedMps: Float,
+    maxTopRevPerSec: Float,
+    maxBackRevPerSec: Float,
+    maxSideRevPerSec: Float,
+    showContactZoneBar: Boolean = true
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showContactZoneBar) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.section_contact_zone),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextSecondary
+                )
+                StackedRatioBar(
+                    segments = listOf(
+                        RatioSegment(stringResource(R.string.wing_fh_short), forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
+                        RatioSegment(stringResource(R.string.wing_mid_short), middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
+                        RatioSegment(stringResource(R.string.wing_bh_short), backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
+                    )
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.section_spin_profile),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextSecondary
+            )
+            StackedRatioBar(
+                segments = listOf(
+                    RatioSegment(stringResource(R.string.spin_topspin), topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
+                    RatioSegment(stringResource(R.string.spin_chop_push), chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
+                    RatioSegment(stringResource(R.string.spin_flat), flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
+                )
+            )
+        }
+
+        SpeedSpinMetricsRow(
+            avgSpeedMps = avgSpeedMps,
+            maxSpeedMps = maxSpeedMps,
+            maxTopRevPerSec = maxTopRevPerSec,
+            maxBackRevPerSec = maxBackRevPerSec,
+            maxSideRevPerSec = maxSideRevPerSec
+        )
+    }
+}
+
+// Displays historical period selectors, compact heatmap/bar charts, glanceable win rates, and session lists.
 @Composable
 private fun HistoryAndStatsContent(
     history: HistoryUiState,
     statusBanner: @Composable () -> Unit,
+    initialWinRatesExpanded: Boolean = false,
+    initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
+    scrollFraction: Float = 0f,
     onSelectGranularity: (PeriodGranularity) -> Unit,
     onPrevPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
     onSelectPeriodKey: (String) -> Unit,
-    onSelectActivity: (DayActivitySelection?) -> Unit
+    onSelectActivity: (DayActivitySelection?) -> Unit,
+    onShowWinRateHelp: () -> Unit
 ) {
     when (val selected = history.selectedActivity) {
         is DayActivitySelection.FreePractice -> {
@@ -484,6 +674,7 @@ private fun HistoryAndStatsContent(
                 localDate = selected.localDate,
                 freePractice = history.freePracticeForSelectedDay,
                 statusBanner = statusBanner,
+                scrollFraction = scrollFraction,
                 onBack = { onSelectActivity(null) }
             )
             return
@@ -493,159 +684,217 @@ private fun HistoryAndStatsContent(
                 match = history.selectedMatchSummary,
                 winRates = history.selectedMatchWinRates,
                 statusBanner = statusBanner,
-                onBack = { onSelectActivity(null) }
+                initialWinRateTab = initialWinRateTab,
+                scrollFraction = scrollFraction,
+                onBack = { onSelectActivity(null) },
+                onShowWinRateHelp = onShowWinRateHelp
             )
             return
         }
         null -> Unit
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val listCardHeight = (maxHeight - 280.dp).coerceAtLeast(260.dp)
+    var showAllPeriods by remember(history.granularity) { mutableStateOf(false) }
+    var showAllActiveDays by remember(history.granularity, history.selectedPeriodStats?.periodKey) {
+        mutableStateOf(false)
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        statusBanner()
+
+        // Granularity Segmented Control & Period Stepper
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            statusBanner()
+            QuestSegmentedControl(
+                options = PeriodGranularity.entries,
+                selected = history.granularity,
+                onSelect = onSelectGranularity,
+                label = { stringResource(it.labelRes) }
+            )
 
-            // Granularity & Period Stepper
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PeriodGranularity.entries.forEach { gran ->
-                        FilterChip(
-                            selected = history.granularity == gran,
-                            onClick = { onSelectGranularity(gran) },
-                            label = { Text(stringResource(gran.labelRes), fontWeight = FontWeight.SemiBold) }
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onPrevPeriod,
-                        enabled = history.selectedPeriodIndex + 1 < history.periodStatsList.size
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = stringResource(R.string.cd_previous_period)
-                        )
-                    }
-                    Text(
-                        text = history.selectedPeriodStats?.periodKey ?: stringResource(R.string.label_no_data),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = EttColors.TextPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    IconButton(
-                        onClick = onNextPeriod,
-                        enabled = history.selectedPeriodIndex > 0
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.cd_next_period)
-                        )
-                    }
-                }
-            }
-
-            // Selected Period Summary + Interactive Chart
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SectionCard(
-                    title = stringResource(R.string.section_period_summary, stringResource(history.granularity.labelRes)),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val stats = history.selectedPeriodStats
-                    if (stats == null) {
-                        Text(
-                            stringResource(R.string.empty_recorded_data),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = EttColors.TextSecondary
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(
-                                R.string.period_summary_counts,
-                                stats.totalRallyShots,
-                                stats.serveCount
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = EttColors.TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        StackedRatioBar(
-                            segments = listOf(
-                                RatioSegment(stringResource(R.string.wing_fh_short), stats.forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
-                                RatioSegment(stringResource(R.string.wing_mid_short), stats.middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
-                                RatioSegment(stringResource(R.string.wing_bh_short), stats.backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        StackedRatioBar(
-                            segments = listOf(
-                                RatioSegment(stringResource(R.string.spin_top_short), stats.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
-                                RatioSegment(stringResource(R.string.spin_chop), stats.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
-                                RatioSegment(stringResource(R.string.spin_flat), stats.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        MetricsWithTooltipText(
-                            text = stringResource(
-                                R.string.period_summary_details,
-                                stats.activeDaysCount,
-                                stats.matchCount,
-                                stats.maxSpeedMps
-                            )
-                        )
-                    }
-                }
+                QuestIconButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.cd_previous_period),
+                    onClick = onPrevPeriod,
+                    enabled = history.selectedPeriodIndex + 1 < history.periodStatsList.size,
+                    size = 34.dp
+                )
+                Text(
+                    text = history.selectedPeriodStats?.periodKey ?: stringResource(R.string.label_no_data),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                QuestIconButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.cd_next_period),
+                    onClick = onNextPeriod,
+                    enabled = history.selectedPeriodIndex > 0,
+                    size = 34.dp
+                )
+            }
+        }
 
-                SectionCard(
-                    title = stringResource(
-                        when (history.granularity) {
-                            PeriodGranularity.DAY -> R.string.chart_title_day
-                            PeriodGranularity.WEEK -> R.string.chart_title_week
-                            PeriodGranularity.MONTH -> R.string.chart_title_month
-                            PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
+        // Top Split: Selected Period Summary + Compact Heatmap / Bar Chart
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionCard(
+                title = stringResource(R.string.section_period_summary, stringResource(history.granularity.labelRes)),
+                trailing = if (history.selectedPeriodStats != null && history.granularity != PeriodGranularity.DAY) {
+                    {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(EttColors.SurfaceVariant)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.period_summary_days_badge,
+                                    history.selectedPeriodStats.activeDaysCount
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EttColors.TextSecondary
+                            )
                         }
-                    ),
-                    trailing = if (history.granularity == PeriodGranularity.DAY) {
-                        { CalendarLegend() }
-                    } else null,
-                    modifier = Modifier.weight(1.25f)
-                ) {
-                    if (history.granularity == PeriodGranularity.DAY) {
-                        MonthCalendarChart(
-                            items = history.chartBreakdown,
-                            selectedKey = history.selectedPeriodStats?.periodKey,
-                            onSelectPeriod = onSelectPeriodKey
-                        )
-                    } else {
-                        PeriodStackedBarChart(
-                            items = history.chartBreakdown,
-                            selectedKey = history.selectedPeriodStats?.periodKey,
-                            onSelectPeriod = onSelectPeriodKey
+                    }
+                } else null,
+                modifier = Modifier.weight(1f)
+            ) {
+                val stats = history.selectedPeriodStats
+                if (stats == null) {
+                    Text(
+                        stringResource(R.string.empty_recorded_data),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextSecondary
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Text(
+                                text = stringResource(R.string.period_summary_rally_headline, stats.totalRallyShots),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = EttColors.TextPrimary
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.period_summary_badges,
+                                    stats.serveCount,
+                                    stats.matchCount,
+                                    stats.maxSpeedMps
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EttColors.TextSecondary
+                            )
+                        }
+                        ShotProfileContent(
+                            forehandCount = stats.forehandCount,
+                            middleCount = stats.middleCount,
+                            backhandCount = stats.backhandCount,
+                            topspinCount = stats.topspinCount,
+                            chopCount = stats.chopCount,
+                            flatCount = stats.flatCount,
+                            avgSpeedMps = stats.avgSpeedMps,
+                            maxSpeedMps = stats.maxSpeedMps,
+                            maxTopRevPerSec = stats.maxTopRevPerSec,
+                            maxBackRevPerSec = stats.maxBackRevPerSec,
+                            maxSideRevPerSec = stats.maxSideRevPerSec
                         )
                     }
                 }
             }
 
-            // Match Shot Win Rates (Free Practice Excluded)
-            MatchShotWinRatesCard(winRates = history.matchShotWinRates)
+            SectionCard(
+                title = stringResource(
+                    when (history.granularity) {
+                        PeriodGranularity.DAY -> R.string.chart_title_day
+                        PeriodGranularity.WEEK -> R.string.chart_title_week
+                        PeriodGranularity.MONTH -> R.string.chart_title_month
+                        PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
+                    }
+                ),
+                trailing = if (history.granularity == PeriodGranularity.DAY) {
+                    { CalendarLegend() }
+                } else null,
+                modifier = Modifier.weight(1.1f)
+            ) {
+                if (history.granularity == PeriodGranularity.DAY) {
+                    MonthCalendarChart(
+                        items = history.chartBreakdown,
+                        selectedKey = history.selectedPeriodStats?.periodKey,
+                        onSelectPeriod = onSelectPeriodKey
+                    )
+                } else {
+                    PeriodStackedBarChart(
+                        items = history.chartBreakdown,
+                        selectedKey = history.selectedPeriodStats?.periodKey,
+                        onSelectPeriod = onSelectPeriodKey
+                    )
+                }
+            }
+        }
 
-            // Bottom Split: Period List + Practice & Matches (for Day) or Active Days (for Week/Month/All-Time)
+        // Glance-First Match Shot Win Rates (Progressive Disclosure)
+        MatchShotWinRatesCard(
+            winRates = history.matchShotWinRates,
+            initiallyExpanded = initialWinRatesExpanded,
+            initialTab = initialWinRateTab,
+            onShowHelp = onShowWinRateHelp
+        )
+
+        // Bottom Content: Full-width Practice & Matches in DAY mode; Period + Active Days split otherwise
+        if (history.granularity == PeriodGranularity.DAY) {
+            SectionCard(
+                title = stringResource(R.string.section_day_activity),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val fp = history.freePracticeForSelectedDay
+                val matches = history.matchesForSelectedDay
+                if ((fp == null || !fp.hasShots) && matches.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.empty_day_activity),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextSecondary
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (fp != null && fp.hasShots) {
+                            FreePracticeCardRow(
+                                practice = fp,
+                                onClick = { onSelectActivity(DayActivitySelection.FreePractice(fp.localDate)) }
+                            )
+                        }
+                        matches.forEach { match ->
+                            MatchCardRow(
+                                match = match,
+                                onClick = { onSelectActivity(DayActivitySelection.Match(match.matchId)) }
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -660,115 +909,64 @@ private fun HistoryAndStatsContent(
                         },
                         history.periodStatsList.size
                     ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(listCardHeight)
+                    modifier = Modifier.weight(1f)
                 ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(history.periodStatsList, key = { it.periodKey }) { p ->
+                    val visiblePeriods = if (showAllPeriods) {
+                        history.periodStatsList
+                    } else {
+                        history.periodStatsList.take(COLLAPSED_LIST_LIMIT)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        visiblePeriods.forEach { p ->
                             val isSel = p.periodKey == history.selectedPeriodStats?.periodKey
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (isSel) EttColors.Middle.copy(alpha = 0.16f) else EttColors.SurfaceVariant
-                                    )
-                                    .clickable { onSelectPeriodKey(p.periodKey) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = p.periodKey,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = EttColors.TextPrimary
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            R.string.period_row_subtitle,
-                                            p.matchCount,
-                                            p.serveCount
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = EttColors.TextSecondary
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(
-                                        R.string.period_row_counts,
-                                        p.totalRallyShots,
-                                        p.forehandCount,
-                                        p.backhandCount
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = EttColors.TextPrimary
-                                )
-                            }
+                            PeriodSummaryRow(
+                                period = p,
+                                isSelected = isSel,
+                                onClick = { onSelectPeriodKey(p.periodKey) }
+                            )
+                        }
+                        if (history.periodStatsList.size > COLLAPSED_LIST_LIMIT) {
+                            QuestPillButton(
+                                text = if (showAllPeriods) {
+                                    stringResource(R.string.action_show_less)
+                                } else {
+                                    stringResource(R.string.action_show_all_items, history.periodStatsList.size)
+                                },
+                                onClick = { showAllPeriods = !showAllPeriods },
+                                variant = QuestButtonVariant.Secondary,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
 
-                if (history.granularity == PeriodGranularity.DAY) {
-                    SectionCard(
-                        title = stringResource(R.string.section_day_activity),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(listCardHeight)
-                    ) {
-                        val fp = history.freePracticeForSelectedDay
-                        val matches = history.matchesForSelectedDay
-                        if ((fp == null || !fp.hasShots) && matches.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.empty_day_activity),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = EttColors.TextSecondary
-                            )
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (fp != null && fp.hasShots) {
-                                    item(key = "free_practice_${fp.localDate}") {
-                                        FreePracticeCardRow(
-                                            practice = fp,
-                                            onClick = { onSelectActivity(DayActivitySelection.FreePractice(fp.localDate)) }
-                                        )
-                                    }
-                                }
-                                items(matches, key = { it.matchId }) { match ->
-                                    MatchCardRow(
-                                        match = match,
-                                        onClick = { onSelectActivity(DayActivitySelection.Match(match.matchId)) }
-                                    )
-                                }
-                            }
-                        }
+                SectionCard(
+                    title = stringResource(R.string.section_days_in_period, history.daysInSelectedPeriod.size),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val visibleDays = if (showAllActiveDays) {
+                        history.daysInSelectedPeriod
+                    } else {
+                        history.daysInSelectedPeriod.take(COLLAPSED_LIST_LIMIT)
                     }
-                } else {
-                    SectionCard(
-                        title = stringResource(R.string.section_days_in_period, history.daysInSelectedPeriod.size),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(listCardHeight)
-                    ) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(history.daysInSelectedPeriod, key = { it.periodKey }) { day ->
-                                DayInPeriodCardRow(
-                                    day = day,
-                                    onClick = { onSelectPeriodKey(day.periodKey) }
-                                )
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        visibleDays.forEach { day ->
+                            DayInPeriodCardRow(
+                                day = day,
+                                onClick = { onSelectPeriodKey(day.periodKey) }
+                            )
+                        }
+                        if (history.daysInSelectedPeriod.size > COLLAPSED_LIST_LIMIT) {
+                            QuestPillButton(
+                                text = if (showAllActiveDays) {
+                                    stringResource(R.string.action_show_less)
+                                } else {
+                                    stringResource(R.string.action_show_all_items, history.daysInSelectedPeriod.size)
+                                },
+                                onClick = { showAllActiveDays = !showAllActiveDays },
+                                variant = QuestButtonVariant.Secondary,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -777,52 +975,92 @@ private fun HistoryAndStatsContent(
     }
 }
 
-// Displays match-only shot winrates (free practice excluded) broken down by phase, wing, spin, and stroke tier.
+// Displays glanceable match win-rate KPIs with an expandable categorized detail panel.
 @Composable
-private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
-    var showHelp by remember { mutableStateOf(false) }
+private fun MatchShotWinRatesCard(
+    winRates: MatchShotWinRateSummary,
+    initiallyExpanded: Boolean = false,
+    initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
+    onShowHelp: () -> Unit = {}
+) {
+    var isExpanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+
+    val hasData = winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0
+    val hasDecidedData = winRates.totalDecidedShots > 0 || winRates.receive.decidedShots > 0
 
     SectionCard(
         title = stringResource(R.string.section_match_winrates),
         modifier = Modifier.fillMaxWidth(),
         titleAccessory = {
-            IconButton(
-                onClick = { showHelp = true },
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                    contentDescription = stringResource(R.string.cd_winrate_help),
-                    tint = EttColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            QuestIconButton(
+                icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                contentDescription = stringResource(R.string.cd_winrate_help),
+                onClick = onShowHelp,
+                size = 28.dp,
+                tint = EttColors.TextSecondary
+            )
         },
-        trailing = if (winRates.totalDecidedShots > 0) {
+        trailing = if (hasDecidedData) {
             {
-                Text(
-                    text = stringResource(
-                        R.string.match_winrate_overall_badge,
-                        winRates.overall.winRatePct,
-                        winRates.totalWonShots,
-                        winRates.totalDecidedShots
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = winRateColor(winRates.overall)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val overallColor = winRateColor(winRates.overall)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(overallColor.copy(alpha = 0.14f))
+                            .border(1.dp, overallColor.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.match_winrate_overall_badge, winRates.overall.winRatePct),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = overallColor
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(EttColors.SurfaceVariant)
+                            .border(1.dp, EttColors.Border, CircleShape)
+                            .clickable { isExpanded = !isExpanded }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isExpanded) R.string.action_hide_details else R.string.action_show_details
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EttColors.Middle
+                        )
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = EttColors.Middle,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         } else null
     ) {
         when {
-            winRates.totalMatchShots == 0 && winRates.receive.totalShots == 0 -> {
+            !hasData -> {
                 Text(
                     text = stringResource(R.string.empty_match_winrates),
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
             }
-            winRates.totalDecidedShots == 0 && winRates.receive.decidedShots == 0 -> {
+            !hasDecidedData -> {
                 Text(
                     text = stringResource(R.string.empty_match_winrates_undecided, winRates.totalMatchShots),
                     style = MaterialTheme.typography.bodySmall,
@@ -834,213 +1072,432 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // 4 Glanceable KPI Tiles
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            WinRateGroup(
-                                title = stringResource(R.string.winrate_group_phase),
-                                rows = listOf(
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_serve),
-                                        accent = EttColors.Middle,
-                                        stats = winRates.serve,
-                                        tooltip = stringResource(R.string.tooltip_serve)
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_receive),
-                                        accent = EttColors.Backhand,
-                                        stats = winRates.receive,
-                                        tooltip = stringResource(R.string.tooltip_receive)
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_rally),
-                                        accent = EttColors.TextPrimary,
-                                        stats = winRates.rally,
-                                        tooltip = stringResource(R.string.tooltip_rally)
-                                    )
-                                )
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            WinRateGroup(
-                                title = stringResource(R.string.winrate_group_wing),
-                                rows = Wing.entries.map { wing ->
-                                    WinRateItem(
-                                        label = localizedWingName(wing.name),
-                                        accent = wingAccentColor(wing),
-                                        stats = winRates.byWing.getValue(wing),
-                                        tooltip = stringResource(wing.tooltipRes)
-                                    )
-                                }
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            WinRateGroup(
-                                title = stringResource(R.string.winrate_group_spin),
-                                rows = SpinType.entries.map { spin ->
-                                    WinRateItem(
-                                        label = localizedSpinLabel(spin),
-                                        accent = spinAccentColor(spin),
-                                        stats = winRates.bySpin.getValue(spin),
-                                        tooltip = stringResource(spin.tooltipRes)
-                                    )
-                                }
-                            )
-                        }
+                        WinRateKpiTile(
+                            label = stringResource(R.string.winrate_kpi_serve),
+                            stats = winRates.serve,
+                            subtitle = if (winRates.serveAce.decidedShots > 0) {
+                                stringResource(R.string.winrate_kpi_serve_sub, winRates.serveAce.winRatePct)
+                            } else null,
+                            tooltip = stringResource(R.string.tooltip_serve),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        WinRateKpiTile(
+                            label = stringResource(R.string.winrate_kpi_receive),
+                            stats = winRates.receive,
+                            subtitle = null,
+                            tooltip = stringResource(R.string.tooltip_receive),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        WinRateKpiTile(
+                            label = stringResource(R.string.winrate_kpi_short_rally),
+                            stats = winRates.within3Shots,
+                            subtitle = null,
+                            tooltip = stringResource(R.string.tooltip_within_3),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        ZoneWinRateKpiTile(
+                            fh = winRates.byWing.getValue(Wing.FOREHAND),
+                            mid = winRates.byWing.getValue(Wing.MIDDLE),
+                            bh = winRates.byWing.getValue(Wing.BACKHAND),
+                            modifier = Modifier.weight(1.25f).fillMaxHeight()
+                        )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            WinRateGroup(
-                                title = stringResource(R.string.winrate_group_serve_type),
-                                rows = ServeType.entries.map { serveType ->
-                                    WinRateItem(
-                                        label = stringResource(serveType.labelRes),
-                                        accent = serveTypeAccentColor(serveType),
-                                        stats = winRates.byServeType.getValue(serveType),
-                                        tooltip = stringResource(serveType.tooltipRes)
-                                    )
-                                }
+                    // Expandable Detailed Breakdown with Segmented Category Switcher
+                    AnimatedVisibility(visible = isExpanded) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(EttColors.Background.copy(alpha = 0.55f))
+                                .border(1.dp, EttColors.Border, RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            QuestSegmentedControl(
+                                options = WinRateDetailTab.entries,
+                                selected = selectedTab,
+                                onSelect = { selectedTab = it },
+                                label = { stringResource(it.labelRes) }
                             )
-                        }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            WinRateGroup(
-                                title = stringResource(R.string.winrate_group_tier),
-                                rows = StrokeTier.entries.map { tier ->
-                                    WinRateItem(
-                                        label = stringResource(tier.labelRes),
-                                        accent = strokeTierAccentColor(tier),
-                                        stats = winRates.byStrokeTier.getValue(tier),
-                                        tooltip = stringResource(tier.tooltipRes)
-                                    )
+                            when (selectedTab) {
+                                WinRateDetailTab.ZONE_SPIN -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_wing),
+                                                rows = Wing.entries.map { wing ->
+                                                    WinRateItem(
+                                                        label = localizedWingName(wing.name),
+                                                        accent = wingAccentColor(wing),
+                                                        stats = winRates.byWing.getValue(wing),
+                                                        tooltip = stringResource(wing.tooltipRes)
+                                                    )
+                                                }
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_spin),
+                                                rows = SpinType.entries.map { spin ->
+                                                    WinRateItem(
+                                                        label = localizedSpinLabel(spin),
+                                                        accent = spinAccentColor(spin),
+                                                        stats = winRates.bySpin.getValue(spin),
+                                                        tooltip = stringResource(spin.tooltipRes)
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            WinRateGroup(
-                                title = stringResource(R.string.winrate_group_rally_length),
-                                rows = listOf(
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_serve_ace),
-                                        accent = EttColors.Forehand,
-                                        stats = winRates.serveAce,
-                                        tooltip = stringResource(R.string.tooltip_serve_ace),
-                                        overrideBarColor = EttColors.Forehand
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_receive_ace),
-                                        accent = EttColors.Error,
-                                        stats = winRates.receiveAce,
-                                        tooltip = stringResource(R.string.tooltip_receive_ace),
-                                        overrideBarColor = if (winRates.receiveAce.wonShots > 0) EttColors.Error else EttColors.Forehand
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_within_3),
-                                        accent = EttColors.Middle,
-                                        stats = winRates.within3Shots,
-                                        tooltip = stringResource(R.string.tooltip_within_3)
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_within_5),
-                                        accent = EttColors.Topspin,
-                                        stats = winRates.within5Shots,
-                                        tooltip = stringResource(R.string.tooltip_within_5)
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_5_to_9),
-                                        accent = EttColors.Warning,
-                                        stats = winRates.fiveToNineShots,
-                                        tooltip = stringResource(R.string.tooltip_5_to_9)
-                                    ),
-                                    WinRateItem(
-                                        label = stringResource(R.string.winrate_label_10_plus),
-                                        accent = EttColors.Chop,
-                                        stats = winRates.tenPlusShots,
-                                        tooltip = stringResource(R.string.tooltip_10_plus)
-                                    )
-                                )
-                            )
+                                WinRateDetailTab.SERVE_TYPES -> {
+                                    val allServeItems = ServeType.entries.map { serveType ->
+                                        WinRateItem(
+                                            label = stringResource(serveType.labelRes),
+                                            accent = serveTypeAccentColor(serveType),
+                                            stats = winRates.byServeType.getValue(serveType),
+                                            tooltip = stringResource(serveType.tooltipRes)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_serve_type),
+                                                rows = allServeItems.take(3)
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = "",
+                                                rows = allServeItems.drop(3)
+                                            )
+                                        }
+                                    }
+                                }
+                                WinRateDetailTab.STROKE_TIERS -> {
+                                    val allTierItems = StrokeTier.entries.map { tier ->
+                                        WinRateItem(
+                                            label = stringResource(tier.labelRes),
+                                            accent = strokeTierAccentColor(tier),
+                                            stats = winRates.byStrokeTier.getValue(tier),
+                                            tooltip = stringResource(tier.tooltipRes)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_tier),
+                                                rows = allTierItems.take(3)
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = "",
+                                                rows = allTierItems.drop(3)
+                                            )
+                                        }
+                                    }
+                                }
+                                WinRateDetailTab.RALLY_LENGTH -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_phase),
+                                                rows = listOf(
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_serve),
+                                                        accent = EttColors.Middle,
+                                                        stats = winRates.serve,
+                                                        tooltip = stringResource(R.string.tooltip_serve)
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_receive),
+                                                        accent = EttColors.Backhand,
+                                                        stats = winRates.receive,
+                                                        tooltip = stringResource(R.string.tooltip_receive)
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_rally),
+                                                        accent = EttColors.TextPrimary,
+                                                        stats = winRates.rally,
+                                                        tooltip = stringResource(R.string.tooltip_rally)
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_serve_ace),
+                                                        accent = EttColors.Forehand,
+                                                        stats = winRates.serveAce,
+                                                        tooltip = stringResource(R.string.tooltip_serve_ace),
+                                                        overrideBarColor = EttColors.Forehand
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_receive_ace),
+                                                        accent = EttColors.Error,
+                                                        stats = winRates.receiveAce,
+                                                        tooltip = stringResource(R.string.tooltip_receive_ace),
+                                                        overrideBarColor = if (winRates.receiveAce.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                                    )
+                                                )
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_rally_length),
+                                                rows = listOf(
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_within_3),
+                                                        accent = EttColors.Middle,
+                                                        stats = winRates.within3Shots,
+                                                        tooltip = stringResource(R.string.tooltip_within_3)
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_within_5),
+                                                        accent = EttColors.Topspin,
+                                                        stats = winRates.within5Shots,
+                                                        tooltip = stringResource(R.string.tooltip_within_5)
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_5_to_9),
+                                                        accent = EttColors.Warning,
+                                                        stats = winRates.fiveToNineShots,
+                                                        tooltip = stringResource(R.string.tooltip_5_to_9)
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_10_plus),
+                                                        accent = EttColors.Chop,
+                                                        stats = winRates.tenPlusShots,
+                                                        tooltip = stringResource(R.string.tooltip_10_plus)
+                                                    )
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
-
-    if (showHelp) {
-        WinRateHelpDialog(onDismiss = { showHelp = false })
-    }
 }
 
-// Modal dialog explaining how match shot winrate percentages are calculated for rally shots and serves.
+// Glanceable KPI tile showing win percentage, ratio, and optional secondary highlight.
 @Composable
-private fun WinRateHelpDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = EttColors.Surface,
-        title = {
+private fun WinRateKpiTile(
+    label: String,
+    stats: ShotTypeWinRate,
+    subtitle: String?,
+    tooltip: String,
+    modifier: Modifier = Modifier
+) {
+    val color = winRateColor(stats)
+    StatTooltipBox(
+        title = label,
+        description = tooltip,
+        modifier = modifier
+    ) { onToggle ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(10.dp))
+                .background(EttColors.SurfaceVariant.copy(alpha = 0.7f))
+                .border(1.dp, EttColors.Border, RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = stringResource(R.string.winrate_help_title),
-                color = EttColors.TextPrimary,
-                fontWeight = FontWeight.Bold
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = EttColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                WinRateHelpSection(
-                    title = stringResource(R.string.winrate_help_scope_title),
-                    body = stringResource(R.string.winrate_help_scope_body)
+                Text(
+                    text = if (stats.decidedShots > 0) "${stats.winRatePct.roundToInt()}%" else "—",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (stats.decidedShots > 0) color else EttColors.TextSecondary
                 )
-                WinRateHelpSection(
-                    title = stringResource(R.string.winrate_help_rally_title),
-                    body = stringResource(R.string.winrate_help_rally_body)
-                )
-                WinRateHelpSection(
-                    title = stringResource(R.string.winrate_help_serve_title),
-                    body = stringResource(R.string.winrate_help_serve_body)
-                )
-                WinRateHelpSection(
-                    title = stringResource(R.string.winrate_help_receive_title),
-                    body = stringResource(R.string.winrate_help_receive_body)
-                )
-                WinRateHelpSection(
-                    title = stringResource(R.string.winrate_help_serve_type_title),
-                    body = stringResource(R.string.winrate_help_serve_type_body)
-                )
-                WinRateHelpSection(
-                    title = stringResource(R.string.winrate_help_rally_length_title),
-                    body = stringResource(R.string.winrate_help_rally_length_body)
+                Text(
+                    text = stringResource(R.string.winrate_kpi_ratio, stats.wonShots, stats.decidedShots),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EttColors.TextSecondary,
+                    modifier = Modifier.padding(bottom = 2.dp)
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
+            if (subtitle != null) {
                 Text(
-                    text = stringResource(R.string.action_done),
-                    color = EttColors.Middle,
-                    fontWeight = FontWeight.Bold
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EttColors.Forehand,
+                    maxLines = 1
                 )
             }
         }
-    )
+    }
+}
+
+// Glanceable KPI tile summarizing rally win rates across FH Side, Middle, and BH Side contact zones.
+@Composable
+private fun ZoneWinRateKpiTile(
+    fh: ShotTypeWinRate,
+    mid: ShotTypeWinRate,
+    bh: ShotTypeWinRate,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(EttColors.SurfaceVariant.copy(alpha = 0.7f))
+            .border(1.dp, EttColors.Border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.winrate_kpi_zones),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = EttColors.TextSecondary,
+            maxLines = 1
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ZoneMiniStat(
+                label = stringResource(R.string.wing_fh_short),
+                stats = fh,
+                accent = EttColors.Forehand,
+                modifier = Modifier.weight(1f)
+            )
+            ZoneMiniStat(
+                label = stringResource(R.string.wing_mid_short),
+                stats = mid,
+                accent = EttColors.Middle,
+                modifier = Modifier.weight(1f)
+            )
+            ZoneMiniStat(
+                label = stringResource(R.string.wing_bh_short),
+                stats = bh,
+                accent = EttColors.Backhand,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+// Single contact-zone mini metric inside ZoneWinRateKpiTile.
+@Composable
+private fun ZoneMiniStat(
+    label: String,
+    stats: ShotTypeWinRate,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = accent,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = if (stats.decidedShots > 0) "${stats.winRatePct.roundToInt()}%" else "—",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (stats.decidedShots > 0) winRateColor(stats) else EttColors.TextSecondary
+        )
+    }
+}
+
+// Spatial Quest modal explaining how match shot win-rate percentages are calculated.
+@Composable
+private fun WinRateHelpDialog(
+    scrollFraction: Float = 0f,
+    onDismiss: () -> Unit
+) {
+    QuestModalDialog(
+        title = stringResource(R.string.winrate_help_title),
+        onDismiss = onDismiss,
+        maxWidth = 580.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberPreviewableScrollState(scrollFraction)),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            WinRateHelpSection(
+                title = stringResource(R.string.winrate_help_scope_title),
+                body = stringResource(R.string.winrate_help_scope_body)
+            )
+            WinRateHelpSection(
+                title = stringResource(R.string.winrate_help_rally_title),
+                body = stringResource(R.string.winrate_help_rally_body)
+            )
+            WinRateHelpSection(
+                title = stringResource(R.string.winrate_help_serve_title),
+                body = stringResource(R.string.winrate_help_serve_body)
+            )
+            WinRateHelpSection(
+                title = stringResource(R.string.winrate_help_receive_title),
+                body = stringResource(R.string.winrate_help_receive_body)
+            )
+            WinRateHelpSection(
+                title = stringResource(R.string.winrate_help_serve_type_title),
+                body = stringResource(R.string.winrate_help_serve_type_body)
+            )
+            WinRateHelpSection(
+                title = stringResource(R.string.winrate_help_rally_length_title),
+                body = stringResource(R.string.winrate_help_rally_length_body)
+            )
+        }
+    }
 }
 
 // Renders a single titled explanation block inside WinRateHelpDialog.
 @Composable
 private fun WinRateHelpSection(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(EttColors.Surface)
+            .border(1.dp, EttColors.Border, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
@@ -1070,20 +1527,24 @@ private fun WinRateGroup(
     title: String,
     rows: List<WinRateItem>
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = EttColors.TextSecondary
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title.isNotEmpty()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextSecondary
+            )
+        } else {
+            Spacer(modifier = Modifier.height(16.dp))
+        }
         rows.forEach { item ->
             WinRateRow(item = item)
         }
     }
 }
 
-// Renders a single shot type winrate row with label, fraction/percentage, progress bar, and tooltip.
+// Renders a single shot-type winrate row with tap-to-explain tooltip, bold %, muted ratio, and progress bar.
 @Composable
 private fun WinRateRow(item: WinRateItem) {
     val stats = item.stats
@@ -1091,11 +1552,6 @@ private fun WinRateRow(item: WinRateItem) {
         item.overrideBarColor ?: winRateColor(stats)
     } else {
         EttColors.TextSecondary
-    }
-    val valueText = if (stats.decidedShots > 0) {
-        stringResource(R.string.winrate_value_pct, stats.winRatePct, stats.wonShots, stats.decidedShots)
-    } else {
-        stringResource(R.string.winrate_value_none)
     }
 
     StatTooltipBox(
@@ -1105,10 +1561,10 @@ private fun WinRateRow(item: WinRateItem) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .clickable(onClick = onToggle)
-                .padding(vertical = 1.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1117,7 +1573,7 @@ private fun WinRateRow(item: WinRateItem) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1131,23 +1587,25 @@ private fun WinRateRow(item: WinRateItem) {
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                        contentDescription = null,
-                        tint = EttColors.TextSecondary.copy(alpha = 0.7f),
-                        modifier = Modifier.size(12.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (stats.decidedShots > 0) barColor else EttColors.TextSecondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (stats.decidedShots > 0) "${stats.winRatePct.roundToInt()}%" else "—",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (stats.decidedShots > 0) barColor else EttColors.TextSecondary
+                    )
+                    Text(
+                        text = "(${stats.wonShots}/${stats.decidedShots})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EttColors.TextSecondary
+                    )
+                }
             }
             Box(
                 modifier = Modifier
@@ -1217,66 +1675,137 @@ private fun localizedSpinLabel(spin: SpinType): String = stringResource(
     }
 )
 
+// Renders a scannable period row inside Week/Month/All-Time selector lists.
+@Composable
+private fun PeriodSummaryRow(
+    period: PeriodCountStats,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) EttColors.Middle.copy(alpha = 0.16f) else EttColors.SurfaceVariant)
+            .border(
+                width = 1.dp,
+                color = if (isSelected) EttColors.Middle.copy(alpha = 0.5f) else Color.Transparent,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = period.periodKey,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextPrimary
+            )
+            Text(
+                text = stringResource(R.string.period_row_subtitle, period.matchCount, period.serveCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MiniZoneBar(
+                forehand = period.forehandCount,
+                middle = period.middleCount,
+                backhand = period.backhandCount
+            )
+            Text(
+                text = stringResource(R.string.shots_count_short, period.totalRallyShots),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextPrimary
+            )
+        }
+    }
+}
+
 // Renders a clickable summary card row representing all free-hit practice for the selected day.
 @Composable
 private fun FreePracticeCardRow(practice: FreePracticeSummaryRow, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(EttColors.Middle.copy(alpha = 0.12f))
-            .border(1.dp, EttColors.Middle.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(EttColors.SurfaceVariant)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = stringResource(R.string.free_practice_title),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = EttColors.TextPrimary
                 )
-                Text(
-                    text = stringResource(R.string.free_practice_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = EttColors.Middle
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(EttColors.Middle.copy(alpha = 0.18f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.free_practice_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.Middle
+                    )
+                }
             }
             Text(
                 text = stringResource(
-                    R.string.free_practice_row_subtitle,
+                    R.string.free_practice_row_compact,
                     practice.serveCount,
-                    practice.topspinCount,
-                    practice.chopCount,
-                    practice.flatCount,
                     practice.maxSpeedMps
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
         }
-        Text(
-            text = stringResource(
-                R.string.free_practice_row_counts,
-                practice.totalRallyShots,
-                practice.forehandCount,
-                practice.backhandCount
-            ),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = EttColors.Middle
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MiniZoneBar(
+                forehand = practice.forehandCount,
+                middle = practice.middleCount,
+                backhand = practice.backhandCount
+            )
+            Text(
+                text = stringResource(R.string.shots_count_short, practice.totalRallyShots),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.Middle
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = EttColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
-// Renders a clickable summary card row representing one multiplayer match on the selected day.
+// Renders a scannable clickable summary card row representing one multiplayer match on the selected day.
 @Composable
 private fun MatchCardRow(match: MatchSummaryRow, onClick: () -> Unit) {
     val timePattern = stringResource(R.string.match_time_format)
@@ -1294,22 +1823,21 @@ private fun MatchCardRow(match: MatchSummaryRow, onClick: () -> Unit) {
         false -> EttColors.Error
         null -> EttColors.Warning
     }
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(EttColors.SurfaceVariant)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -1333,34 +1861,50 @@ private fun MatchCardRow(match: MatchSummaryRow, onClick: () -> Unit) {
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = EttColors.TextSecondary
                 )
-                Text(
-                    text = resultTag,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = resultColor
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(resultColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 7.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = resultTag,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = resultColor
+                    )
+                }
             }
         }
-        Text(
-            text = stringResource(
-                R.string.match_row_summary,
-                match.totalRallyShots,
-                match.forehandCount,
-                match.backhandCount,
-                match.serveCount,
-                match.topspinCount,
-                match.chopCount
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = EttColors.TextSecondary
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MiniZoneBar(
+                forehand = match.forehandCount,
+                middle = match.middleCount,
+                backhand = match.backhandCount
+            )
+            Text(
+                text = stringResource(R.string.shots_count_short, match.totalRallyShots),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextPrimary
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = EttColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
@@ -1370,14 +1914,14 @@ private fun DayInPeriodCardRow(day: PeriodCountStats, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(EttColors.SurfaceVariant)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 text = day.periodKey,
                 style = MaterialTheme.typography.labelLarge,
@@ -1385,54 +1929,64 @@ private fun DayInPeriodCardRow(day: PeriodCountStats, onClick: () -> Unit) {
                 color = EttColors.TextPrimary
             )
             Text(
-                text = stringResource(
-                    R.string.period_row_subtitle,
-                    day.matchCount,
-                    day.serveCount
-                ),
+                text = stringResource(R.string.period_row_subtitle, day.matchCount, day.serveCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
         }
-        Text(
-            text = stringResource(
-                R.string.period_row_counts,
-                day.totalRallyShots,
-                day.forehandCount,
-                day.backhandCount
-            ),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = EttColors.Middle
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MiniZoneBar(
+                forehand = day.forehandCount,
+                middle = day.middleCount,
+                backhand = day.backhandCount
+            )
+            Text(
+                text = stringResource(R.string.shots_count_short, day.totalRallyShots),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.Middle
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = EttColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
-// Displays detailed wing, spin, speed, and spin rate breakdowns for a day's grouped free-hit practice.
+// Displays detailed zone cards, spin, speed, and spin rate breakdowns for a day's grouped free-hit practice.
 @Composable
 private fun FreePracticeDetailView(
     localDate: String,
     freePractice: FreePracticeSummaryRow?,
     statusBanner: @Composable () -> Unit,
+    scrollFraction: Float = 0f,
     onBack: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         statusBanner()
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    tint = EttColors.TextPrimary
-                )
-            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuestIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.cd_back),
+                onClick = onBack,
+                size = 36.dp
+            )
             Text(
                 text = stringResource(R.string.free_practice_detail_header, localDate),
                 style = MaterialTheme.typography.titleMedium,
@@ -1455,6 +2009,14 @@ private fun FreePracticeDetailView(
             return
         }
 
+        HeroZoneSummaryRow(
+            totalRally = freePractice.totalRallyShots,
+            forehand = freePractice.forehandCount,
+            middle = freePractice.middleCount,
+            backhand = freePractice.backhandCount,
+            totalSubtitle = stringResource(R.string.free_practice_row_compact, freePractice.serveCount, freePractice.maxSpeedMps)
+        )
+
         SectionCard(
             title = stringResource(
                 R.string.activity_breakdown_title,
@@ -1463,43 +2025,34 @@ private fun FreePracticeDetailView(
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            StackedRatioBar(
-                segments = listOf(
-                    RatioSegment(stringResource(R.string.wing_fh_short), freePractice.forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
-                    RatioSegment(stringResource(R.string.wing_mid_short), freePractice.middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
-                    RatioSegment(stringResource(R.string.wing_bh_short), freePractice.backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
-                )
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            StackedRatioBar(
-                segments = listOf(
-                    RatioSegment(stringResource(R.string.spin_topspin), freePractice.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
-                    RatioSegment(stringResource(R.string.spin_chop), freePractice.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
-                    RatioSegment(stringResource(R.string.spin_flat), freePractice.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
-                )
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            MetricsWithTooltipText(
-                text = stringResource(
-                    R.string.activity_breakdown_speed_spin,
-                    freePractice.avgSpeedMps,
-                    freePractice.maxSpeedMps,
-                    freePractice.maxTopRevPerSec,
-                    freePractice.maxBackRevPerSec,
-                    freePractice.maxSideRevPerSec
-                )
+            ShotProfileContent(
+                forehandCount = freePractice.forehandCount,
+                middleCount = freePractice.middleCount,
+                backhandCount = freePractice.backhandCount,
+                topspinCount = freePractice.topspinCount,
+                chopCount = freePractice.chopCount,
+                flatCount = freePractice.flatCount,
+                avgSpeedMps = freePractice.avgSpeedMps,
+                maxSpeedMps = freePractice.maxSpeedMps,
+                maxTopRevPerSec = freePractice.maxTopRevPerSec,
+                maxBackRevPerSec = freePractice.maxBackRevPerSec,
+                maxSideRevPerSec = freePractice.maxSideRevPerSec,
+                showContactZoneBar = false
             )
         }
     }
 }
 
-// Displays detailed shot breakdown and per-shot winrates for a selected multiplayer match.
+// Displays detailed zone cards, shot breakdown, and expanded per-shot winrates for a selected match.
 @Composable
 private fun MatchDetailView(
     match: MatchSummaryRow?,
     winRates: MatchShotWinRateSummary,
     statusBanner: @Composable () -> Unit,
-    onBack: () -> Unit
+    initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
+    scrollFraction: Float = 0f,
+    onBack: () -> Unit,
+    onShowWinRateHelp: () -> Unit
 ) {
     val datePattern = stringResource(R.string.match_detail_date_format)
     val locale = Locale.getDefault()
@@ -1508,9 +2061,9 @@ private fun MatchDetailView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         statusBanner()
 
@@ -1519,14 +2072,17 @@ private fun MatchDetailView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        tint = EttColors.TextPrimary
-                    )
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                QuestIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back),
+                    onClick = onBack,
+                    size = 36.dp
+                )
                 if (match != null) {
                     Column {
                         Text(
@@ -1562,12 +2118,20 @@ private fun MatchDetailView(
                     false -> EttColors.Error
                     null -> EttColors.Warning
                 }
-                Text(
-                    text = resultTag,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = resultColor
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(resultColor.copy(alpha = 0.16f))
+                        .border(1.dp, resultColor.copy(alpha = 0.5f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = resultTag,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = resultColor
+                    )
+                }
             }
         }
 
@@ -1585,6 +2149,14 @@ private fun MatchDetailView(
             return
         }
 
+        HeroZoneSummaryRow(
+            totalRally = match.totalRallyShots,
+            forehand = match.forehandCount,
+            middle = match.middleCount,
+            backhand = match.backhandCount,
+            totalSubtitle = stringResource(R.string.free_practice_row_compact, match.serveCount, match.maxSpeedMps)
+        )
+
         SectionCard(
             title = stringResource(
                 R.string.activity_breakdown_title,
@@ -1593,79 +2165,132 @@ private fun MatchDetailView(
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            StackedRatioBar(
-                segments = listOf(
-                    RatioSegment(stringResource(R.string.wing_fh_short), match.forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
-                    RatioSegment(stringResource(R.string.wing_mid_short), match.middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
-                    RatioSegment(stringResource(R.string.wing_bh_short), match.backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
-                )
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            StackedRatioBar(
-                segments = listOf(
-                    RatioSegment(stringResource(R.string.spin_topspin), match.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
-                    RatioSegment(stringResource(R.string.spin_chop), match.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
-                    RatioSegment(stringResource(R.string.spin_flat), match.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
-                )
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            MetricsWithTooltipText(
-                text = stringResource(
-                    R.string.activity_breakdown_speed_spin,
-                    match.avgSpeedMps,
-                    match.maxSpeedMps,
-                    match.maxTopRevPerSec,
-                    match.maxBackRevPerSec,
-                    match.maxSideRevPerSec
-                )
+            ShotProfileContent(
+                forehandCount = match.forehandCount,
+                middleCount = match.middleCount,
+                backhandCount = match.backhandCount,
+                topspinCount = match.topspinCount,
+                chopCount = match.chopCount,
+                flatCount = match.flatCount,
+                avgSpeedMps = match.avgSpeedMps,
+                maxSpeedMps = match.maxSpeedMps,
+                maxTopRevPerSec = match.maxTopRevPerSec,
+                maxBackRevPerSec = match.maxBackRevPerSec,
+                maxSideRevPerSec = match.maxSideRevPerSec,
+                showContactZoneBar = false
             )
         }
 
-        MatchShotWinRatesCard(winRates = winRates)
+        MatchShotWinRatesCard(
+            winRates = winRates,
+            initiallyExpanded = true,
+            initialTab = initialWinRateTab,
+            onShowHelp = onShowWinRateHelp
+        )
     }
 }
 
-// Renders a speed/spin summary text line paired with an interactive explanation tooltip.
+// Renders two compact stat tiles (Speed and Peak Spin) paired with an interactive explanation tooltip.
 @Composable
-private fun MetricsWithTooltipText(text: String) {
+private fun SpeedSpinMetricsRow(
+    avgSpeedMps: Float,
+    maxSpeedMps: Float,
+    maxTopRevPerSec: Float,
+    maxBackRevPerSec: Float,
+    maxSideRevPerSec: Float
+) {
     StatTooltipBox(
         title = stringResource(R.string.tooltip_speed_spin_title),
         description = stringResource(R.string.tooltip_speed_spin_desc)
     ) { onToggle ->
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .clickable(onClick = onToggle)
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggle),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = null,
-                tint = EttColors.TextSecondary.copy(alpha = 0.7f),
-                modifier = Modifier.size(12.dp)
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(EttColors.SurfaceVariant.copy(alpha = 0.7f))
+                    .border(1.dp, EttColors.Border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.metric_speed_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EttColors.TextSecondary
+                )
+                Text(
+                    text = stringResource(R.string.metric_speed_value, avgSpeedMps, maxSpeedMps),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1.25f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(EttColors.SurfaceVariant.copy(alpha = 0.7f))
+                    .border(1.dp, EttColors.Border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.metric_spin_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EttColors.TextSecondary
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.metric_spin_top, maxTopRevPerSec),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.Topspin
+                    )
+                    Text(
+                        text = stringResource(R.string.metric_spin_back, maxBackRevPerSec),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.Chop
+                    )
+                    Text(
+                        text = stringResource(R.string.metric_spin_side, maxSideRevPerSec),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.Middle
+                    )
+                }
+            }
         }
     }
 }
 
-// Renders a prominent numeric counter card for forehand, backhand, or total rally shots with an interactive tooltip.
+// Renders a prominent numeric counter card for Total Rally or Contact Zones (FH Side, Middle, BH Side).
 @Composable
 private fun HeroCounterCard(
     title: String,
     count: Int,
-    subtitle: String,
     accent: Color,
     tooltip: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pct: Float? = null,
+    subtitle: String? = null,
+    progress: Float? = null
 ) {
+    val borderColor = if (progress != null) accent.copy(alpha = 0.42f) else EttColors.Border
+    val titleColor = if (progress != null) accent else EttColors.TextSecondary
+
     StatTooltipBox(
         title = title,
         description = tooltip,
@@ -1676,42 +2301,70 @@ private fun HeroCounterCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(EttColors.Surface)
-                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                    modifier = Modifier.weight(1f)
+                    text = count.toString(),
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = EttColors.TextPrimary,
+                    maxLines = 1
                 )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                    contentDescription = null,
-                    tint = EttColors.TextSecondary.copy(alpha = 0.7f),
-                    modifier = Modifier.size(14.dp)
+                if (pct != null) {
+                    Text(
+                        text = "${pct.roundToInt()}%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.padding(bottom = 3.dp)
+                    )
+                }
+            }
+
+            if (progress != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(EttColors.SurfaceVariant)
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(accent)
+                        )
+                    }
+                }
+            } else if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EttColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = count.toString(),
-                fontSize = 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = EttColors.TextPrimary
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary
-            )
         }
     }
 }
@@ -1727,10 +2380,10 @@ private fun SectionCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(EttColors.Surface)
-            .border(1.dp, EttColors.Border, RoundedCornerShape(12.dp))
-            .padding(12.dp)
+            .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
+            .padding(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1752,120 +2405,156 @@ private fun SectionCard(
             }
             trailing?.invoke()
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         content()
     }
 }
 
-// Modal dialog allowing the user to configure classification preferences and reset data.
-@OptIn(ExperimentalLayoutApi::class)
+// Spatial Meta Quest settings modal with segmented pill switchers and pill-button confirmation.
 @Composable
 private fun SettingsDialog(
     prefs: UserPreferences,
+    initialConfirmClear: Boolean = false,
     onDismiss: () -> Unit,
     onSetHand: (HandPreference) -> Unit,
     onSetDeadzone: (Float) -> Unit,
     onClearAll: () -> Unit
 ) {
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = EttColors.Surface,
-        title = {
-            Text(
-                stringResource(R.string.settings_title),
-                color = EttColors.TextPrimary,
-                fontWeight = FontWeight.Bold
+    QuestModalDialog(
+        title = stringResource(R.string.settings_title),
+        onDismiss = onDismiss,
+        maxWidth = 560.dp
+    ) {
+        // Dominant Hand setting row
+        SettingRowCard(
+            title = stringResource(R.string.settings_dominant_hand),
+            description = stringResource(R.string.settings_dominant_hand_desc)
+        ) {
+            QuestSegmentedControl(
+                options = HandPreference.entries,
+                selected = prefs.handPreference,
+                onSelect = onSetHand,
+                label = { localizedHandPreference(it) }
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        }
+
+        // Contact Zone Split setting row
+        val isThreeWay = prefs.deadzoneMeters > 0.001f
+        SettingRowCard(
+            title = stringResource(R.string.settings_center_deadzone),
+            description = stringResource(R.string.settings_center_deadzone_desc)
+        ) {
+            QuestSegmentedControl(
+                options = listOf(false, true),
+                selected = isThreeWay,
+                onSelect = { threeWay -> onSetDeadzone(if (threeWay) 0.05f else 0f) },
+                label = { threeWay ->
+                    stringResource(
+                        if (threeWay) R.string.settings_deadzone_three_way_short else R.string.settings_deadzone_binary_short
+                    )
+                }
+            )
+        }
+
+        // Recorded Data clear row
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(EttColors.Surface)
+                .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    stringResource(R.string.settings_dominant_hand),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = EttColors.TextPrimary
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    HandPreference.entries.forEach { pref ->
-                        FilterChip(
-                            selected = prefs.handPreference == pref,
-                            onClick = { onSetHand(pref) },
-                            label = { Text(localizedHandPreference(pref)) }
-                        )
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.settings_center_deadzone),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = EttColors.TextPrimary
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = prefs.deadzoneMeters <= 0.001f,
-                        onClick = { onSetDeadzone(0f) },
-                        label = { Text(stringResource(R.string.settings_deadzone_binary)) }
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_data_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.TextPrimary
                     )
-                    FilterChip(
-                        selected = prefs.deadzoneMeters > 0.001f,
-                        onClick = { onSetDeadzone(0.05f) },
-                        label = { Text(stringResource(R.string.settings_deadzone_three_way)) }
+                    Text(
+                        text = stringResource(
+                            if (confirmClear) R.string.confirm_clear_history else R.string.settings_data_desc
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (confirmClear) EttColors.Error else EttColors.TextSecondary
                     )
                 }
-
-                OutlinedButton(
-                    onClick = { confirmClear = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EttColors.Error)
-                ) {
-                    Text(stringResource(R.string.action_clear_history))
-                }
-
-                if (confirmClear) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(EttColors.Error.copy(alpha = 0.15f))
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            stringResource(R.string.confirm_clear_history),
-                            color = EttColors.Error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        TextButton(onClick = onClearAll) {
-                            Text(
-                                stringResource(R.string.action_confirm_delete),
-                                color = EttColors.Error,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                if (!confirmClear) {
+                    QuestPillButton(
+                        text = stringResource(R.string.action_clear_history),
+                        onClick = { confirmClear = true },
+                        variant = QuestButtonVariant.DestructiveTonal
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    stringResource(R.string.action_done),
-                    color = EttColors.Middle,
-                    fontWeight = FontWeight.Bold
-                )
+
+            AnimatedVisibility(visible = confirmClear) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QuestPillButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = { confirmClear = false },
+                        variant = QuestButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuestPillButton(
+                        text = stringResource(R.string.action_confirm_delete),
+                        onClick = onClearAll,
+                        variant = QuestButtonVariant.DestructiveSolid,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
-    )
+    }
+}
+
+// Structured setting card row pairing a title + subtitle on the left with a control on the right.
+@Composable
+private fun SettingRowCard(
+    title: String,
+    description: String,
+    control: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(EttColors.Surface)
+            .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextPrimary
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
+        }
+        control()
+    }
 }
 
 // Returns the localized display string for a HandPreference option.
@@ -1878,7 +2567,7 @@ private fun localizedHandPreference(pref: HandPreference): String = stringResour
     }
 )
 
-// Compact legend explaining active vs selected day circles in the Month Calendar header.
+// Compact 4-tier heatmap legend + selected indicator for MonthCalendarChart header.
 @Composable
 private fun CalendarLegend() {
     Row(
@@ -1887,17 +2576,28 @@ private fun CalendarLegend() {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(EttColors.Middle.copy(alpha = 0.25f))
-                    .border(1.dp, EttColors.Middle.copy(alpha = 0.7f), CircleShape)
-            )
             Text(
-                text = stringResource(R.string.calendar_legend_active),
+                text = stringResource(R.string.calendar_legend_less),
+                style = MaterialTheme.typography.labelSmall,
+                color = EttColors.TextSecondary
+            )
+            listOf(
+                EttColors.SurfaceVariant,
+                EttColors.Forehand.copy(alpha = 0.20f),
+                EttColors.Forehand.copy(alpha = 0.42f),
+                EttColors.Forehand.copy(alpha = 0.68f)
+            ).forEach { swatchColor ->
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(swatchColor)
+                )
+            }
+            Text(
+                text = stringResource(R.string.calendar_legend_more),
                 style = MaterialTheme.typography.labelSmall,
                 color = EttColors.TextSecondary
             )
@@ -1908,10 +2608,10 @@ private fun CalendarLegend() {
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
+                    .size(9.dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(EttColors.Middle)
-                    .border(1.dp, EttColors.TextPrimary.copy(alpha = 0.85f), CircleShape)
+                    .border(1.dp, EttColors.TextPrimary.copy(alpha = 0.9f), RoundedCornerShape(2.dp))
             )
             Text(
                 text = stringResource(R.string.calendar_legend_selected),

@@ -34,4 +34,15 @@ class ChartsHelperTest {
         assertEquals("10K", formatCompactShotCount(9950))
         assertEquals("12K", formatCompactShotCount(12400))
     }
+
+    @Test
+    fun `computes heatmap levels across zero, low, medium, and high shot counts`() {
+        assertEquals(0, computeCalendarHeatLevel(0, 500))
+        assertEquals(0, computeCalendarHeatLevel(100, 0))
+        assertEquals(1, computeCalendarHeatLevel(100, 500))
+        assertEquals(1, computeCalendarHeatLevel(165, 500))
+        assertEquals(2, computeCalendarHeatLevel(250, 500))
+        assertEquals(3, computeCalendarHeatLevel(400, 500))
+        assertEquals(3, computeCalendarHeatLevel(500, 500))
+    }
 }

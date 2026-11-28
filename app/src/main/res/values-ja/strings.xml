@@ -9,6 +9,7 @@
     <string name="cd_previous_period">前の期間</string>
     <string name="cd_next_period">次の期間</string>
     <string name="cd_back">戻る</string>
+    <string name="cd_close">閉じる</string>
 
     <!-- Header & Connection Status -->
     <string name="action_syncing">同期中…</string>
@@ -20,16 +21,16 @@
     <string name="status_idle">待機中</string>
     <string name="banner_syncing">ETTログを同期中 (%1$d/%2$d): %3$s</string>
 
-    <!-- Hand / Wing / Spin -->
+    <!-- Hand / Contact Zone / Spin -->
     <string name="hand_auto">自動</string>
     <string name="hand_right">右</string>
     <string name="hand_left">左</string>
-    <string name="wing_forehand">フォアハンド</string>
-    <string name="wing_backhand">バックハンド</string>
+    <string name="wing_forehand">フォア側</string>
+    <string name="wing_backhand">バック側</string>
     <string name="wing_middle">ミドル</string>
-    <string name="wing_fh_short">フォア</string>
+    <string name="wing_fh_short">フォア側</string>
     <string name="wing_mid_short">ミドル</string>
-    <string name="wing_bh_short">バック</string>
+    <string name="wing_bh_short">バック側</string>
     <string name="spin_topspin">トップスピン</string>
     <string name="spin_chop">カット</string>
     <string name="spin_chop_push">カット/ツッツキ</string>
@@ -52,15 +53,26 @@
     <string name="tier_push_light_chop">ツッツキ / 軽カット</string>
     <string name="tier_heavy_chop">強カット</string>
 
-    <!-- Today -->
-    <string name="card_forehand_title">フォアハンド (FH側)</string>
-    <string name="card_backhand_title">バックハンド (BH側)</string>
-    <string name="card_total_rally_title">合計ラリー打球数</string>
+    <!-- Today & Overview Metrics -->
+    <string name="card_forehand_title">フォア側</string>
+    <string name="card_middle_title">ミドル</string>
+    <string name="card_backhand_title">バック側</string>
+    <string name="card_total_rally_title">合計ラリー</string>
     <string name="subtitle_pct_of_today">今日の %1$.0f%%</string>
-    <string name="subtitle_serves_matches">サーブ: %1$d · 試合: %2$d</string>
-    <string name="section_today_breakdown">今日の内訳</string>
+    <string name="subtitle_pct_of_shots">ラリーの %1$.0f%%</string>
+    <string name="subtitle_serves_matches">サーブ %1$d · 試合 %2$d</string>
+    <string name="subtitle_serves_matches_record">サーブ %1$d · 試合 %2$d (%3$d勝%4$d敗)</string>
+    <string name="section_today_breakdown">ショット傾向</string>
+    <string name="section_contact_zone">打球エリア</string>
+    <string name="section_spin_profile">回転タイプ</string>
     <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから「同期」を押してください。</string>
     <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
+    <string name="metric_speed_label">打球速度 (m/s)</string>
+    <string name="metric_speed_value">平均 %1$.1f · 最高 %2$.1f</string>
+    <string name="metric_spin_label">最大回転 (回転/秒)</string>
+    <string name="metric_spin_top">上 %1$.0f</string>
+    <string name="metric_spin_back">下 %1$.0f</string>
+    <string name="metric_spin_side">横 %1$.0f</string>
     <string name="empty_today_activity">今日の練習・試合記録はまだありません。</string>
     <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
 
@@ -73,16 +85,21 @@
     <string name="section_period_summary">%1$sサマリー</string>
     <string name="empty_recorded_data">記録されたデータはまだありません。</string>
     <string name="period_summary_counts">ラリー %1$d球 · サーブ %2$d球</string>
+    <string name="period_summary_rally_headline">ラリー %1$d球</string>
+    <string name="period_summary_badges">サーブ %1$d · 試合 %2$d · 最高 %3$.1f m/s</string>
+    <string name="period_summary_days_badge">プレイ日数 %1$d日</string>
     <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
-    <string name="chart_title_day">日別カレンダー（タップで選択）</string>
-    <string name="chart_title_week">選択週の日別内訳（フォア / バック）</string>
-    <string name="chart_title_month">選択月の日別内訳（フォア / バック）</string>
-    <string name="chart_title_all_time">月別 フォア / バック 推移</string>
+    <string name="chart_title_day">アクティビティ</string>
+    <string name="chart_title_week">週別推移・比較（エリア別）</string>
+    <string name="chart_title_month">月別推移・比較（エリア別）</string>
+    <string name="chart_title_all_time">全期間 月別推移</string>
     <string name="calendar_month_format">yyyy年M月</string>
     <string name="cd_previous_month">前の月</string>
     <string name="cd_next_month">次の月</string>
     <string name="calendar_legend_active">記録あり</string>
     <string name="calendar_legend_selected">選択中</string>
+    <string name="calendar_legend_less">少</string>
+    <string name="calendar_legend_more">多</string>
     <string-array name="calendar_weekdays">
         <item>日</item>
         <item>月</item>
@@ -98,27 +115,44 @@
     <string name="period_list_title_month">すべての月 (%1$d)</string>
     <string name="period_list_title_all_time">全期間 (%1$d)</string>
     <string name="period_row_subtitle">%1$d 試合 · サーブ %2$d</string>
-    <string name="period_row_counts">%1$d  (フォア %2$d / バック %3$d)</string>
+    <string name="period_row_counts">%1$d (フォア %2$d / ミドル %3$d / バック %4$d)</string>
+    <string name="shots_count_short">%1$d球</string>
+    <string name="action_show_all_items">すべて表示 (%1$d)</string>
+    <string name="action_show_less">折りたたむ</string>
     <string name="section_day_activity">フリー練習＆試合</string>
     <string name="section_days_in_period">プレイした日 (%1$d)</string>
     <string name="empty_day_activity">この日の練習・試合データはありません。</string>
     <string name="free_practice_title">フリー練習</string>
     <string name="free_practice_badge">練習</string>
     <string name="free_practice_row_subtitle">サーブ: %1$d · ドライブ %2$d / カット %3$d / フラット %4$d · 最高 %5$.1f m/s</string>
+    <string name="free_practice_row_compact">サーブ %1$d · 最高 %2$.1f m/s</string>
     <string name="free_practice_row_counts">%1$d (フォア %2$d / バック %3$d)</string>
     <string name="free_practice_detail_header">フリー練習 · %1$s</string>
     <string name="activity_breakdown_title">ショット内訳（ラリー %1$d · サーブ %2$d）</string>
     <string name="activity_breakdown_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
 
     <!-- Match Shot Winrates -->
-    <string name="section_match_winrates">試合ショット別勝率（フリー練習除外）</string>
-    <string name="match_winrate_overall_badge">全体 %1$.0f%% (%2$d/%3$d)</string>
+    <string name="section_match_winrates">試合勝率サマリー</string>
+    <string name="match_winrate_overall_badge">全体 %1$.0f%%</string>
     <string name="empty_match_winrates">この期間の試合ショット記録はまだありません（フリー練習は除外されます）。</string>
     <string name="empty_match_winrates_undecided">試合ショット %1$d球を記録済み（ポイント勝敗の判定待ち）。</string>
+    <string name="winrate_kpi_serve">サーブ得点率</string>
+    <string name="winrate_kpi_serve_sub">エース %1$.0f%%</string>
+    <string name="winrate_kpi_receive">レシーブ得点率</string>
+    <string name="winrate_kpi_short_rally">短期戦 (1〜3打)</string>
+    <string name="winrate_kpi_zones">エリア別ラリー勝率</string>
+    <string name="winrate_kpi_zones_sub">フォア %1$s · ミドル %2$s · バック %3$s</string>
+    <string name="winrate_kpi_ratio">%1$d/%2$d 本</string>
+    <string name="action_show_details">詳細内訳を見る</string>
+    <string name="action_hide_details">詳細を閉じる</string>
+    <string name="winrate_tab_zone_spin">エリア・回転</string>
+    <string name="winrate_tab_serve">サーブ</string>
+    <string name="winrate_tab_tier">打法</string>
+    <string name="winrate_tab_length">ラリー</string>
     <string name="winrate_group_phase">サーブ・レシーブ＆ラリー</string>
     <string name="winrate_group_serve_type">サーブ種別</string>
     <string name="winrate_group_rally_length">エース＆打球数別勝率</string>
-    <string name="winrate_group_wing">フォア / バック別（ラリー）</string>
+    <string name="winrate_group_wing">打球エリア別（ラリー）</string>
     <string name="winrate_group_spin">回転別（ラリー）</string>
     <string name="winrate_group_tier">打法別（ラリー）</string>
     <string name="winrate_label_serve">サーブ</string>
@@ -136,10 +170,10 @@
     <string name="winrate_help_title">試合ショット別勝率の見方</string>
     <string name="winrate_help_scope_title">試合中の打球のみ対象</string>
     <string name="winrate_help_scope_body">マルチプレイの試合中の打球のみを集計します。フリー練習やウォームアップは除外されます。</string>
-    <string name="winrate_help_rally_title">ラリー打球（フォア/バック・回転・打法別）</string>
-    <string name="winrate_help_rally_body" formatted="false">決定打だけでなく、その打球を打ったポイントで最終的に得点できた割合です。例：フォア 43% (64/150) は、勝敗が決まったポイントで打ったフォア150球のうち、64球が得点したポイント内の打球だったことを意味します（1ラリーでフォアを2球打って得点すると 2/2 加算されます）。</string>
+    <string name="winrate_help_rally_title">ラリー打球（打球エリア・回転・打法別）</string>
+    <string name="winrate_help_rally_body" formatted="false">決定打だけでなく、その打球エリア（フォア側 / ミドル / バック側）や回転・打法を打ったポイントで最終的に得点できた割合です。例：フォア側 43% (64/150) は、勝敗が決まったポイントで打ったフォア側150球のうち、64球が得点したポイント内の打球だったことを意味します。</string>
     <string name="winrate_help_serve_title">サーブ</string>
-    <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブはフォア/バック・回転・打法別の集計には含まれません。</string>
+    <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブは打球エリア・回転・打法別の集計には含まれません。</string>
     <string name="winrate_help_receive_title">レシーブ</string>
     <string name="winrate_help_receive_body" formatted="false">レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点も含まれます。</string>
     <string name="winrate_help_serve_type_title">サーブ種別</string>
@@ -148,7 +182,7 @@
     <string name="winrate_help_rally_length_body" formatted="false">サービスエース率は自分のサーブ権におけるノータッチエース率、被サービスエース率は相手サーブ権でのノータッチ被エース率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
 
     <!-- Stat Tooltips -->
-    <string name="tooltip_serve">トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーのフォア/バック・回転・打法別集計からは除外されます。</string>
+    <string name="tooltip_serve">トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーの打球エリア・回転・打法別集計からは除外されます。</string>
     <string name="tooltip_receive">相手サーブを受ける側のポイント勝率です。返球後のラリー、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点を含みます。</string>
     <string name="tooltip_serve_ace">自分のサーブ権ポイントのうち、相手が触れなかったサービスエース（合計1打・得点）の割合。</string>
     <string name="tooltip_receive_ace">相手のサーブ権ポイントのうち、自分が触れなかった被サービスエース（合計1打・失点）の割合。</string>
@@ -193,12 +227,19 @@
     <!-- Settings Dialog -->
     <string name="settings_title">ETTCounter 設定</string>
     <string name="settings_dominant_hand">利き手</string>
-    <string name="settings_center_deadzone">中央デッドゾーン（フォア/バック判定）</string>
+    <string name="settings_dominant_hand_desc">フォア側・バック側の左右向きを設定</string>
+    <string name="settings_center_deadzone">打球エリア判定（ミドル幅）</string>
+    <string name="settings_center_deadzone_desc">ラケット面ではなく台上の打球位置で判定</string>
     <string name="settings_deadzone_binary">2分割 (0 cm)</string>
     <string name="settings_deadzone_three_way">3分割 (±5 cm ミドル)</string>
+    <string name="settings_deadzone_binary_short">2分割 (0 cm)</string>
+    <string name="settings_deadzone_three_way_short">3分割 (±5 cm)</string>
+    <string name="settings_data_title">保存データ</string>
+    <string name="settings_data_desc">端末内の打球・試合履歴をリセット</string>
     <string name="action_clear_history">履歴を削除</string>
     <string name="confirm_clear_history">保存された打球データをすべて削除しますか？</string>
-    <string name="action_confirm_delete">削除を実行</string>
+    <string name="action_confirm_delete">削除する</string>
+    <string name="action_cancel">キャンセル</string>
     <string name="action_done">完了</string>
 
     <!-- Setup Diagnostics -->

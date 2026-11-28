@@ -23,14 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
@@ -183,6 +181,7 @@ data class RatioSegment(
 )
 
 // Wraps a stat UI element with an interactive Material 3 tooltip supporting tap, hover, and long-press.
+// Wraps TooltipBox inside a Box so parent layout modifiers (such as RowScope.weight) apply reliably.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatTooltipBox(
@@ -194,40 +193,41 @@ fun StatTooltipBox(
     val tooltipState = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
 
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberRichTooltipPositionProvider(),
-        state = tooltipState,
-        modifier = modifier,
-        tooltip = {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0B1220))
-                    .border(1.dp, EttColors.Middle.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = EttColors.Middle
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextPrimary
-                )
+    Box(modifier = modifier) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberRichTooltipPositionProvider(),
+            state = tooltipState,
+            tooltip = {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(EttColors.ModalSurface)
+                        .border(1.dp, EttColors.GlassBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.Middle
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextPrimary
+                    )
+                }
             }
-        }
-    ) {
-        content {
-            scope.launch {
-                if (tooltipState.isVisible) {
-                    tooltipState.dismiss()
-                } else {
-                    tooltipState.show()
+        ) {
+            content {
+                scope.launch {
+                    if (tooltipState.isVisible) {
+                        tooltipState.dismiss()
+                    } else {
+                        tooltipState.show()
+                    }
                 }
             }
         }
@@ -244,12 +244,12 @@ fun StackedRatioBar(
     val total = segments.sumOf { it.count }.coerceAtLeast(1)
     val hasData = segments.sumOf { it.count } > 0
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.dp)
-                .clip(RoundedCornerShape(7.dp))
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
                 .background(EttColors.SurfaceVariant)
         ) {
             if (hasData) {
@@ -267,7 +267,7 @@ fun StackedRatioBar(
         }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             segments.forEach { segment ->
@@ -289,15 +289,6 @@ fun StackedRatioBar(
                             style = MaterialTheme.typography.labelMedium,
                             color = EttColors.TextSecondary
                         )
-                        if (segment.tooltip != null) {
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                                contentDescription = null,
-                                tint = EttColors.TextSecondary.copy(alpha = 0.7f),
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
                     }
                 }
                 if (segment.tooltip != null) {
@@ -460,6 +451,17 @@ internal fun buildMonthCalendarGridSpec(month: YearMonth): MonthCalendarGridSpec
     )
 }
 
+// Computes a 0..3 relative heatmap intensity tier for a day's rally shot volume within its month.
+internal fun computeCalendarHeatLevel(shots: Int, maxMonthShots: Int): Int {
+    if (shots <= 0 || maxMonthShots <= 0) return 0
+    val ratio = shots.toFloat() / maxMonthShots.toFloat()
+    return when {
+        ratio <= 0.33f -> 1
+        ratio <= 0.66f -> 2
+        else -> 3
+    }
+}
+
 // Formats daily rally shot totals compactly for calendar cell labels without text overflow.
 internal fun formatCompactShotCount(count: Int): String {
     if (count < 1000) return count.toString()
@@ -467,7 +469,7 @@ internal fun formatCompactShotCount(count: Int): String {
     return String.format(Locale.US, "%.1fK", count / 1000f)
 }
 
-// Renders an interactive Sunday-first month calendar highlighting active days and daily shot volume.
+// Renders a compact interactive Sunday-first month heatmap calendar highlighting active volume and selected day.
 @Composable
 fun MonthCalendarChart(
     items: List<PeriodCountStats>,
@@ -503,6 +505,12 @@ fun MonthCalendarChart(
         }
     }
 
+    val maxMonthShots = remember(displayedMonth, statsByDate) {
+        (1..displayedMonth.lengthOfMonth()).maxOfOrNull { day ->
+            statsByDate[displayedMonth.atDay(day)]?.totalRallyShots ?: 0
+        } ?: 0
+    }
+
     val monthFormatPattern = stringResource(R.string.calendar_month_format)
     val locale = Locale.getDefault()
     val monthFormatter = remember(monthFormatPattern, locale) {
@@ -516,8 +524,8 @@ fun MonthCalendarChart(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(EttColors.SurfaceVariant.copy(alpha = 0.55f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         // Month navigation header
         Row(
@@ -526,26 +534,13 @@ fun MonthCalendarChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val canGoPrev = displayedMonth.isAfter(minAllowedMonth)
-            IconButton(
+            QuestIconButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = stringResource(R.string.cd_previous_month),
                 onClick = { displayedMonth = displayedMonth.minusMonths(1) },
                 enabled = canGoPrev,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(EttColors.SurfaceVariant)
-                    .border(
-                        width = 1.dp,
-                        color = if (canGoPrev) EttColors.Border else EttColors.Border.copy(alpha = 0.4f),
-                        shape = CircleShape
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = stringResource(R.string.cd_previous_month),
-                    tint = if (canGoPrev) EttColors.TextPrimary else EttColors.TextSecondary.copy(alpha = 0.4f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+                size = 28.dp
+            )
 
             Text(
                 text = displayedMonth.format(monthFormatter),
@@ -557,38 +552,28 @@ fun MonthCalendarChart(
             )
 
             val canGoNext = displayedMonth.isBefore(maxAllowedMonth)
-            IconButton(
+            QuestIconButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.cd_next_month),
                 onClick = { displayedMonth = displayedMonth.plusMonths(1) },
                 enabled = canGoNext,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(EttColors.SurfaceVariant)
-                    .border(
-                        width = 1.dp,
-                        color = if (canGoNext) EttColors.Border else EttColors.Border.copy(alpha = 0.4f),
-                        shape = CircleShape
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.cd_next_month),
-                    tint = if (canGoNext) EttColors.TextPrimary else EttColors.TextSecondary.copy(alpha = 0.4f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+                size = 28.dp
+            )
         }
 
         // Weekday headers (Sunday -> Saturday)
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             weekdays.forEach { dayName ->
                 Text(
                     text = dayName,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp
+                        fontSize = 10.sp,
+                        letterSpacing = 0.4.sp
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = EttColors.TextSecondary,
@@ -598,29 +583,34 @@ fun MonthCalendarChart(
             }
         }
 
-        // Day rows
+        // Compact heatmap day rows
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             for (week in 0 until gridSpec.weekCount) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (dow in 0 until 7) {
                         val cellIndex = week * 7 + dow
                         val dayNum = cellIndex - gridSpec.leadingEmptyCells + 1
                         if (dayNum < 1 || dayNum > gridSpec.daysInMonth) {
-                            Spacer(modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.weight(1f).height(26.dp))
                         } else {
                             val date = displayedMonth.atDay(dayNum)
                             val dayStats = statsByDate[date]
                             val isSelected = selectedDate == date
                             val isToday = todayDate == date
+                            val heatLevel = computeCalendarHeatLevel(
+                                shots = dayStats?.totalRallyShots ?: 0,
+                                maxMonthShots = maxMonthShots
+                            )
                             CalendarDayCell(
                                 dayNumber = dayNum,
-                                stats = dayStats,
+                                heatLevel = heatLevel,
                                 isSelected = isSelected,
                                 isToday = isToday,
                                 onClick = if (dayStats != null) {
@@ -638,122 +628,68 @@ fun MonthCalendarChart(
     }
 }
 
-// Renders a single day cell inside MonthCalendarChart with active/selected states and compact shot count.
+// Renders a single 26dp heatmap day tile inside MonthCalendarChart.
 @Composable
 private fun CalendarDayCell(
     dayNumber: Int,
-    stats: PeriodCountStats?,
+    heatLevel: Int,
     isSelected: Boolean,
     isToday: Boolean,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val hasActivity = stats != null
-    val cellModifier = modifier
-        .clip(RoundedCornerShape(8.dp))
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .padding(vertical = 2.dp)
+    val bgColor = when {
+        isSelected -> EttColors.Middle
+        heatLevel == 1 -> EttColors.Forehand.copy(alpha = 0.20f)
+        heatLevel == 2 -> EttColors.Forehand.copy(alpha = 0.42f)
+        heatLevel >= 3 -> EttColors.Forehand.copy(alpha = 0.68f)
+        else -> Color.Transparent
+    }
+    val borderColor = when {
+        isSelected -> EttColors.TextPrimary.copy(alpha = 0.9f)
+        heatLevel == 1 -> EttColors.Forehand.copy(alpha = 0.35f)
+        heatLevel == 2 -> EttColors.Forehand.copy(alpha = 0.55f)
+        heatLevel >= 3 -> EttColors.Forehand.copy(alpha = 0.85f)
+        isToday -> EttColors.Border
+        else -> null
+    }
+    val textColor = when {
+        isSelected -> EttColors.Background
+        heatLevel > 0 || isToday -> EttColors.TextPrimary
+        else -> EttColors.TextSecondary.copy(alpha = 0.5f)
+    }
 
-    Column(
-        modifier = cellModifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier.size(34.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                isSelected -> {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .border(1.5.dp, EttColors.TextPrimary.copy(alpha = 0.85f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(EttColors.Middle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = dayNumber.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = EttColors.Background,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-                hasActivity -> {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(EttColors.Middle.copy(alpha = 0.22f))
-                            .border(1.dp, EttColors.Middle.copy(alpha = 0.55f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = dayNumber.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = EttColors.TextPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-                isToday -> {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, EttColors.Border, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = dayNumber.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = EttColors.TextPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-                else -> {
-                    Text(
-                        text = dayNumber.toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = EttColors.TextSecondary.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        softWrap = false
+    Box(
+        modifier = modifier
+            .height(26.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .then(
+                if (borderColor != null) {
+                    Modifier.border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = borderColor,
+                        shape = RoundedCornerShape(6.dp)
                     )
+                } else {
+                    Modifier
                 }
-            }
-        }
-
-        Box(
-            modifier = Modifier.height(13.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (stats != null) {
-                Text(
-                    text = formatCompactShotCount(stats.totalRallyShots),
-                    fontSize = 10.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isSelected) EttColors.TextPrimary else EttColors.Middle,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = dayNumber.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = when {
+                isSelected -> FontWeight.ExtraBold
+                heatLevel > 0 -> FontWeight.Bold
+                else -> FontWeight.Medium
+            },
+            color = textColor,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
