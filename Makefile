@@ -1,4 +1,6 @@
-run:
+.PHONY: install build
+
+install: build
 	/Users/kin/Library/Android/sdk/platform-tools/adb install -r /Users/kin/Documents/GitHub/ETTCounter/app/build/outputs/apk/debug/app-debug.apk
 
 build:

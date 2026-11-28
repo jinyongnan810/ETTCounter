@@ -166,10 +166,12 @@ class EttLogParser(
 
     // Parses a single line from an ETT log file and updates internal parser and batch state.
     fun processLine(rawLine: String) {
+        // Step 1: Strip trailing newline characters and skip blank lines.
         val line = rawLine.trimEnd('\r', '\n')
         if (line.isEmpty()) return
 
         // Continuation lines inside [GameLogic] MyCollision block
+        // Step 2: Accumulate indented fields of an active MyCollision block, or finalize it once indentation ends.
         if (inMyCollision && (line.startsWith("\t") || line.startsWith(" "))) {
             parseMyCollisionField(line.trim())
             return
@@ -178,10 +180,12 @@ class EttLogParser(
         }
 
         // Fast-path skip (>75% of lines are ACK / VOIP / Trackables chatter)
+        // Step 3: Filter out high-volume irrelevant lines before doing prefix or string parsing.
         if (!isRelevantLine(line)) {
             return
         }
 
+        // Step 4: Parse the leading [wallTime][elapsedMs,frame] prefix, advance watermarks, and check replay status.
         val prefix = parsePrefix(line)
         if (prefix != null) {
             lastWallTimeMs = prefix.wallTimeMs
@@ -194,14 +198,18 @@ class EttLogParser(
         val wallTimeMs = prefix?.wallTimeMs ?: lastWallTimeMs
         val elapsedMs = prefix?.elapsedMs?.takeIf { it >= 0L } ?: lastElapsedMs
         val frame = prefix?.frame?.takeIf { it >= 0L } ?: lastFrame
+        // Only events strictly after the persisted watermark emit new DB entities, while earlier lines still rebuild state.
         val afterWatermark = isAfterWatermark(wallTimeMs, elapsedMs, frame)
 
+        // Step 5: Dispatch by log event type to update session state, physics buffers, shots, outcomes, or matches.
         when {
             line.contains("application version --") -> {
+                // Capture the ETT game version token from the startup header.
                 appVersion = line.substringAfter("application version --").trim().split(" ").firstOrNull()
             }
 
             line.contains("\"paddleHand\"") -> {
+                // Update auto-detected dominant hand whenever paddle configuration JSON is logged.
                 when {
                     line.contains("\"Right\"", ignoreCase = true) -> detectedHand = DominantHand.RIGHT
                     line.contains("\"Left\"", ignoreCase = true) -> detectedHand = DominantHand.LEFT
@@ -209,10 +217,12 @@ class EttLogParser(
             }
 
             line.contains("[Info]Closed file at") -> {
+                // Mark that the log footer was reached so the file can be finalized.
                 closedFileSeen = true
             }
 
             line.contains("MoveUserIntoPosition(") -> {
+                // Track which side of the table the local player occupies (or SPECTATOR).
                 val sideArg = line.substringAfter("MoveUserIntoPosition(").substringBefore(")").trim()
                 tableSide = when (sideArg) {
                     "TableSideA" -> TableSide.SIDE_A
@@ -222,11 +232,13 @@ class EttLogParser(
             }
 
             line.contains("[GameLogic]setting current state from ") -> {
+                // Advance the rally state machine (e.g., PostServiceHit vs. PostHit) for serve detection.
                 val toState = line.substringAfter(" to ").trim().split(" ").firstOrNull()
                 gameState = parseGameState(toState)
             }
 
             line.contains("[Physics-BallCollisions]..postCollisionState:") -> {
+                // Buffer outgoing ball kinematics so the immediately following MyCollision block can pair with them.
                 val vecs = parseStateVectors(line)
                 if (vecs != null) {
                     pendingPostElapsedMs = elapsedMs
@@ -238,6 +250,7 @@ class EttLogParser(
             }
 
             line.contains("[GameLogic]") && line.contains(": MyCollision:") -> {
+                // Begin collecting indented position/collision-type fields for a multiline MyCollision block.
                 inMyCollision = true
                 myCollElapsedMs = elapsedMs
                 myCollFrame = frame
@@ -247,10 +260,12 @@ class EttLogParser(
             }
 
             line.contains("[MPMatch]Sending ball hit to opponent:") -> {
+                // Fallback/multiplayer shot path, deduplicated against any MyCollision already emitted for this hit.
                 handleMpSendingHit(line, wallTimeMs, elapsedMs, frame, afterWatermark)
             }
 
             line.contains("[MPMatch]Received ball hit from opponent:") -> {
+                // Opponent return extends the active rally streak and shifts last-hitter ownership to OPPONENT.
                 if (afterWatermark) {
                     currentRallyStreak += 1
                     if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
@@ -259,14 +274,17 @@ class EttLogParser(
             }
 
             line.contains("[GameLogic]Local Response:") || line.contains("[GameLogic]Remote Response:") -> {
+                // A non-Continue/Reset response ends the point: attach outcome to the last local shot and reset rally.
                 val resp = line.substringAfter("Response:").trim().removePrefix("PongGameResponse_")
                 if (resp != "Continue" && resp != "Reset") {
                     if (afterWatermark && lastHitter == Hitter.LOCAL && lastLocalHitId != null) {
                         val hitId = lastLocalHitId!!
                         val idx = batchShots.indexOfLast { it.hitId == hitId }
                         if (idx >= 0) {
+                            // Shot was emitted in this batch: update it in place.
                             batchShots[idx] = batchShots[idx].copy(pointOutcome = resp)
                         } else {
+                            // Shot was already persisted in an earlier batch: emit a deferred outcome update.
                             batchLastOutcome = hitId to resp
                         }
                     }
@@ -278,6 +296,7 @@ class EttLogParser(
             }
 
             line.contains("[TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]") -> {
+                // Parse inbound server JSON for player identity and match creation/completion events.
                 handleInboundServerJson(line, wallTimeMs, afterWatermark)
             }
         }
@@ -285,9 +304,11 @@ class EttLogParser(
 
     // Flushes accumulated shots, matches, and metadata into a ParserOutput and resets batch buffers.
     fun drainOutput(): ParserOutput {
+        // Step 1: Finalize any trailing MyCollision block before snapshotting batch results.
         if (inMyCollision) {
             finalizeMyCollision()
         }
+        // Step 2: Copy accumulated entities and current parser state into an immutable ParserOutput.
         val output = ParserOutput(
             newShots = batchShots.toList(),
             updatedMatches = batchMatches.values.toList(),
@@ -306,6 +327,7 @@ class EttLogParser(
             lastFrame = lastFrame,
             closedFileSeen = closedFileSeen
         )
+        // Step 3: Clear per-batch accumulators while preserving cross-batch state (hand, side, streaks, watermarks).
         batchShots.clear()
         batchMatches.clear()
         batchLastOutcome = null
@@ -316,9 +338,11 @@ class EttLogParser(
     private fun parseMyCollisionField(trimmed: String) {
         when {
             trimmed.startsWith("position:") -> {
+                // Capture the 3D ball contact position from the collision block.
                 myCollPos = parseVec3(trimmed.substringAfter("position:"))
             }
             trimmed.startsWith("pongGameCollisionType:") -> {
+                // Capture the collision type (final expected field) and immediately finalize the block.
                 myCollType = trimmed.substringAfter("pongGameCollisionType:").trim()
                 finalizeMyCollision()
             }
@@ -327,17 +351,20 @@ class EttLogParser(
 
     // Completes a MyCollision block and emits a shot if it represents a valid local hit.
     private fun finalizeMyCollision() {
+        // Step 1: Close the multiline block and verify the collision type matches the local player's table side.
         inMyCollision = false
         val collType = myCollType ?: return
         val isLocalHit = (collType == "HitA" && tableSide == TableSide.SIDE_A) ||
             (collType == "HitB" && tableSide == TableSide.SIDE_B)
         if (!isLocalHit) return
 
+        // Step 2: Ensure we have a contact position and a matching buffered postCollisionState (same frame or <=25 ms).
         val pos = myCollPos ?: return
         val hasMatchingPost = (pendingPostFrame == myCollFrame && pendingPostFrame >= 0L) ||
             (pendingPostElapsedMs >= 0L && abs(pendingPostElapsedMs - myCollElapsedMs) <= 25L)
         if (!hasMatchingPost) return
 
+        // Step 3: Classify using the paired post-collision velocity/spin and record emission keys for MPMatch dedup.
         val vel = pendingPostVel ?: return
         val rRate = pendingPostRRate ?: return
         val afterWatermark = isAfterWatermark(myCollWallTimeMs, myCollElapsedMs, myCollFrame)
@@ -357,10 +384,12 @@ class EttLogParser(
         frame: Long,
         afterWatermark: Boolean
     ) {
+        // Step 1: Extract position, velocity, and rotation vectors from the MPMatch payload.
         val vecs = parseMpHitVectors(line) ?: return
         val (pos, vel, rRate) = vecs
 
         // Deduplicate if MyCollision already emitted this exact frame/shot
+        // Step 2: Skip if MyCollision already emitted a hit on the same frame/time or within 25 ms and 5 cm in X/Z.
         if (lastEmittedMyCollFrame == frame && frame >= 0L && abs(lastEmittedMyCollElapsedMs - elapsedMs) <= 25L) {
             return
         }
@@ -371,6 +400,7 @@ class EttLogParser(
             return
         }
 
+        // Step 3: Emit the shot (covers cases where MPMatch logs a hit without a preceding local MyCollision).
         emitClassifiedShot(pos, vel, rRate, wallTimeMs, elapsedMs, frame, afterWatermark)
     }
 
@@ -384,12 +414,14 @@ class EttLogParser(
         frame: Long,
         afterWatermark: Boolean
     ): Boolean {
+        // Step 1: Resolve dominant hand using user preference override, falling back to detected hand or RIGHT.
         val effectiveHand = when (handPreference()) {
             HandPreference.AUTO -> detectedHand ?: DominantHand.RIGHT
             HandPreference.RIGHT -> DominantHand.RIGHT
             HandPreference.LEFT -> DominantHand.LEFT
         }
 
+        // Step 2: Classify kinematics into wing, serve status, spin type, and stroke tier; abort if filtered out.
         val classified = StrokeClassifier.classify(
             pos = pos,
             vel = vel,
@@ -400,8 +432,10 @@ class EttLogParser(
             deadzoneMeters = deadzoneMeters()
         ) ?: return false
 
+        // Step 3: During watermark replay, return true (valid shot for dedup) without mutating rally streaks or DB batch.
         if (!afterWatermark) return true
 
+        // Step 4: Update rally streak counters (serves restart the streak at 1; other shots extend it).
         if (classified.isServe) {
             currentRallyStreak = 1
         } else {
@@ -409,6 +443,7 @@ class EttLogParser(
         }
         if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
 
+        // Step 5: Construct a deterministic ShotEventEntity, append to batchShots, and track local shot ownership.
         val hitId = buildHitId(fileName, wallTimeMs, elapsedMs, frame, pos)
         val buckets = TimeBucketFormatter.fromEpochMillis(wallTimeMs, zoneId)
         val shot = ShotEventEntity(
@@ -441,11 +476,13 @@ class EttLogParser(
 
     // Parses inbound server JSON messages for user authentication and match lifecycle updates.
     private fun handleInboundServerJson(line: String, wallTimeMs: Long, afterWatermark: Boolean) {
+        // Step 1: Locate and extract the JSON payload substring starting at the first '{'.
         val idx = line.indexOf('{')
         if (idx < 0) return
         val jsonStr = line.substring(idx)
         runCatching {
             val obj = JSONObject(jsonStr)
+            // Step 2: Handle authentication response to capture the local player's ID and username.
             if (obj.optString("response") == "Authenticated") {
                 val user = obj.optJSONObject("user")
                 if (user != null) {
@@ -455,6 +492,7 @@ class EttLogParser(
                 return
             }
 
+            // Step 3: Filter for MatchCreated / MatchFinished events and extract core match attributes.
             val key = obj.optString("key")
             if (key != "MatchCreated" && key != "MatchFinished") return
             val dataArr = obj.optJSONArray("data") ?: return
@@ -464,6 +502,7 @@ class EttLogParser(
             val winnerSide = matchObj.optString("Winner", "-1").toIntOrNull() ?: -1
             val players = matchObj.optJSONArray("Players") ?: JSONArray()
 
+            // Step 4: Identify the local player's array index (for Winner matching) and extract opponent info.
             var oppName = "Opponent"
             var oppElo: String? = null
             var localIndex = -1
@@ -483,6 +522,7 @@ class EttLogParser(
                 }
             }
 
+            // Step 5: Update active match context and enqueue MatchEntity creation or finalization in batchMatches.
             val roundsJson = matchObj.optJSONArray("Rounds")?.toString()
             if (key == "MatchCreated") {
                 activeMatchId = matchId
@@ -503,6 +543,7 @@ class EttLogParser(
                     )
                 }
             } else {
+                // Resolve win/loss by comparing the Winner index against the local player's index.
                 val isWinner = if (winnerSide >= 0 && localIndex >= 0) winnerSide == localIndex else null
                 if (afterWatermark) {
                     val existing = batchMatches[matchId]
@@ -518,6 +559,7 @@ class EttLogParser(
                         endedAtMs = wallTimeMs
                     )
                 }
+                // Clear active match HUD context once the active match finishes.
                 if (activeMatchId == matchId) {
                     activeMatchId = null
                     currentOpponent = null
@@ -529,7 +571,9 @@ class EttLogParser(
 
     // Returns true if the given timestamp/elapsed/frame tuple is strictly newer than the watermark.
     private fun isAfterWatermark(wallTimeMs: Long, elapsedMs: Long, frame: Long): Boolean {
+        // Negative elapsed watermark indicates a fresh parse with no prior resume point.
         if (watermarkElapsedMs < 0L) return true
+        // Compare lexicographically by wallTimeMs, then elapsedMs, then simulation frame.
         return when {
             wallTimeMs > watermarkWallTimeMs -> true
             wallTimeMs < watermarkWallTimeMs -> false
@@ -565,12 +609,14 @@ class EttLogParser(
 
     // Extracts the leading wall-clock timestamp and optional [elapsedMs,frame] prefix from a line.
     private fun parsePrefix(line: String): LinePrefix? {
+        // Step 1: Extract the first bracketed timestamp `[MM/dd/yyyy HH:mm:ss]` and convert to epoch ms.
         if (!line.startsWith("[")) return null
         val firstClose = line.indexOf(']')
         if (firstClose <= 1) return null
         val tsStr = line.substring(1, firstClose)
         val wallTimeMs = parseLogTimestamp(tsStr, zoneId) ?: return null
 
+        // Step 2: If a second `[elapsedMs,frame]` bracket immediately follows, parse both numeric fields.
         var elapsedMs = -1L
         var frame = -1L
         if (firstClose + 1 < line.length && line[firstClose + 1] == '[') {
@@ -665,6 +711,7 @@ class EttLogParser(
             frame: Long,
             pos: Vec3
         ): String {
+            // Quantize position to millimeters so floating-point formatting noise produces the same key.
             val key = "$fileName|$wallTimeMs|$elapsedMs|$frame|${(pos.x * 1000).roundToInt()}_${(pos.y * 1000).roundToInt()}_${(pos.z * 1000).roundToInt()}"
             val digest = MessageDigest.getInstance("SHA-1").digest(key.toByteArray(Charsets.UTF_8))
             return digest.joinToString("") { "%02x".format(it) }
