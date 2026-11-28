@@ -78,6 +78,8 @@ enum class GameState {
     PRE_POINT,
     // Ball has been tossed for a serve.
     POST_TOSS,
+    // Ball has been tossed under strict serve height checking before contact.
+    POTENTIAL_STRICT_FAULT_HEIGHT,
     // Server has struck the ball on a serve.
     POST_SERVICE_HIT,
     // Served ball has bounced on the table.

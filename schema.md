@@ -6,8 +6,8 @@ ETTCounter persists parsed **Eleven Table Tennis** log data in a local SQLite da
 - **Room database class:** [`EttCounterDatabase`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDatabase.kt)
 - **Entities:** [`Entities.kt`](app/src/main/java/com/ettcounter/app/data/db/Entities.kt)
 - **DAO / Queries:** [`EttCounterDao.kt`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDao.kt)
-- **Exported Room schema:** [`2.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/2.json)
-- **Current schema version:** `2` (identity hash `e17374d8febd78341bfc6bc62794ce67`)
+- **Exported Room schema:** [`3.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/3.json)
+- **Current schema version:** `3` (identity hash `e17374d8febd78341bfc6bc62794ce67`)
 
 ---
 
@@ -224,3 +224,4 @@ Stores each validated and classified local-player ball contact (serves and rally
 | Version | Migration | Summary |
 | :--- | :--- | :--- |
 | `1` → `2` | `EttCounterDatabase.MIGRATION_1_2` | Renames `shot_events` spin columns from `topRpm`, `sideRpm`, `totalRpm` to `topRevPerSec`, `sideRevPerSec`, `totalRevPerSec` and divides existing stored values by `60.0` to convert RPM to `rev/s`. |
+| `2` → `3` | `EttCounterDatabase.MIGRATION_2_3` | Clears `ingested_files` watermarks so existing logs are re-parsed and repaired with updated serve and match detection without deleting stored shots from rotated logs. |

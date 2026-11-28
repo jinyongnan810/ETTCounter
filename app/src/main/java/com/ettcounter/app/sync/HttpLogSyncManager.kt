@@ -70,6 +70,10 @@ class HttpLogSyncManager(
     private var carriedHand: DominantHand? = null
     // Table side carried forward across sequential log files.
     private var carriedSide: TableSide = TableSide.SPECTATOR
+    // Local player ID carried forward across sequential log files and watermark resumes.
+    private var carriedLocalPlayerId: String? = null
+    // Local player username carried forward across sequential log files and watermark resumes.
+    private var carriedLocalPlayerName: String? = null
     // Becomes true after the first sync completes so later polls treat new shots as live.
     private var hasCompletedInitialCatchup: Boolean = false
 
@@ -84,6 +88,8 @@ class HttpLogSyncManager(
         // Reset cross-file player state back to unknown hand and spectator side.
         carriedHand = null
         carriedSide = TableSide.SPECTATOR
+        carriedLocalPlayerId = null
+        carriedLocalPlayerName = null
         // Mark initial catch-up as pending so historical shots are not treated as live tail events.
         hasCompletedInitialCatchup = false
     }
@@ -159,6 +165,12 @@ class HttpLogSyncManager(
         if (!watermarksLoaded) {
             dao.getAllIngestedFiles().forEach { wm ->
                 cachedWatermarks[wm.fileName] = wm
+            }
+            if (carriedLocalPlayerId == null && carriedLocalPlayerName == null) {
+                dao.getLatestSessionWithLocalPlayer()?.let { latest ->
+                    carriedLocalPlayerId = latest.localPlayerId
+                    carriedLocalPlayerName = latest.localPlayerName
+                }
             }
             watermarksLoaded = true
         }
@@ -349,7 +361,13 @@ class HttpLogSyncManager(
 
         // Step 3: Get the cached stateful parser or initialize one seeded with the effective watermark.
         val effectiveWatermark = existingWatermark?.copy(lastByteOffset = offset)
-        val parser = getOrCreateParser(remoteFile, effectiveWatermark)
+        val existingSession = dao.getSession(remoteFile.fileName)
+        val parser = getOrCreateParser(
+            remoteFile = remoteFile,
+            watermark = effectiveWatermark,
+            initialLocalPlayerId = existingSession?.localPlayerId ?: carriedLocalPlayerId,
+            initialLocalPlayerName = existingSession?.localPlayerName ?: carriedLocalPlayerName
+        )
 
         // Step 4: Execute the download and feed only newly appended complete lines into the parser.
         val bytesConsumedResult = try {
@@ -392,16 +410,17 @@ class HttpLogSyncManager(
         // Step 5: Advance the byte watermark by complete lines consumed and drain parsed events from the parser.
         val newOffset = offset + bytesConsumedResult
         val output = parser.drainOutput()
-        // Carry forward detected hand and current table side for subsequent files in this or future sync cycles.
+        // Carry forward detected hand, table side, and local player identity for subsequent files/resumes.
         carriedHand = output.detectedHand ?: carriedHand
         carriedSide = output.tableSide
+        carriedLocalPlayerId = output.localPlayerId ?: carriedLocalPlayerId
+        carriedLocalPlayerName = output.localPlayerName ?: carriedLocalPlayerName
 
         // Step 6: Build the updated PlaySessionEntity and IngestedFileEntity watermark for persistence.
         val sessionStartMs = remoteFile.fileStartTimeMs.takeIf { it > 0L }
             ?: existingWatermark?.fileStartTimeMs?.takeIf { it > 0L }
             ?: nowMs
         val buckets = TimeBucketFormatter.fromEpochMillis(sessionStartMs, zoneId)
-        val existingSession = dao.getSession(remoteFile.fileName)
 
         val sessionEntity = PlaySessionEntity(
             sessionId = remoteFile.fileName,
@@ -443,7 +462,8 @@ class HttpLogSyncManager(
                 matches = output.updatedMatches,
                 shots = output.newShots,
                 watermark = newWatermark,
-                lastShotOutcomeUpdate = output.lastShotOutcomeUpdate
+                lastShotOutcomeUpdate = output.lastShotOutcomeUpdate,
+                replaceExistingShots = existingWatermark == null || offset == 0L
             )
             cachedWatermarks[remoteFile.fileName] = newWatermark
         }
@@ -476,7 +496,9 @@ class HttpLogSyncManager(
     // Returns the cached EttLogParser for a file or creates a new one seeded from its watermark.
     private fun getOrCreateParser(
         remoteFile: RemoteLogFile,
-        watermark: IngestedFileEntity?
+        watermark: IngestedFileEntity?,
+        initialLocalPlayerId: String? = carriedLocalPlayerId,
+        initialLocalPlayerName: String? = carriedLocalPlayerName
     ): EttLogParser {
         return parsers.getOrPut(remoteFile.fileName) {
             // Seed hand and table side from the file's watermark, falling back to state carried from earlier files.
@@ -493,6 +515,8 @@ class HttpLogSyncManager(
                 fileStartTimeMs = remoteFile.fileStartTimeMs,
                 initialHand = initHand,
                 initialTableSide = initSide,
+                initialLocalPlayerId = initialLocalPlayerId,
+                initialLocalPlayerName = initialLocalPlayerName,
                 handPreference = handPreference,
                 deadzoneMeters = deadzoneMeters,
                 watermarkWallTimeMs = watermark?.lastWallTimeMs ?: 0L,

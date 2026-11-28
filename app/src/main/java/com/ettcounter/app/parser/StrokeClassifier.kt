@@ -67,7 +67,8 @@ object StrokeClassifier {
         tableSide: TableSide,
         dominantHand: DominantHand,
         gameState: GameState,
-        deadzoneMeters: Float = 0.05f
+        deadzoneMeters: Float = 0.05f,
+        isServeOverride: Boolean = false
     ): ClassifiedShot? {
         // Step 1: Height filter — discard low contacts (floor bounces, dropped balls, or spawns below table level).
         if (pos.y < MIN_CONTACT_Y) return null
@@ -111,8 +112,12 @@ object StrokeClassifier {
             else -> Wing.MIDDLE
         }
 
-        // Step 7: Serve detection — identify serves directly from the GameLogic state machine phase.
-        val isServe = gameState == GameState.POST_SERVICE_HIT
+        // Step 7: Serve detection — identify serves from the GameLogic phase (ETT logs MyCollision
+        // while still in PostToss / PotentialStrictFaultHeight right before transitioning to PostServiceHit).
+        val isServe = isServeOverride ||
+            gameState == GameState.POST_SERVICE_HIT ||
+            gameState == GameState.POST_TOSS ||
+            gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT
 
         // Step 8: Spin conversion & side normalization — convert deg/s to rev/s and normalize pitch (X) and yaw (Y)
         // axes by sideSign so positive topRevPerSec always indicates topspin toward the opponent regardless of side.

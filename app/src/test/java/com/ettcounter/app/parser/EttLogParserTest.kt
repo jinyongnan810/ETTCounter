@@ -5,6 +5,8 @@ import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.model.Wing
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
@@ -81,8 +83,97 @@ class EttLogParserTest {
         val out = parser.drainOutput()
 
         assertEquals(1, out.newShots.size)
+        assertTrue(out.newShots.first().isServe)
         assertEquals(Wing.FOREHAND.name, out.newShots.first().wing)
         assertEquals(SpinType.CHOP.name, out.newShots.first().spinType)
+    }
+
+    // Verifies strict serve fault state (PotentialStrictFaultHeight) before MyCollision is counted as a serve.
+    @Test
+    fun `strict serve MyCollision in PotentialStrictFaultHeight is counted as serve`() {
+        val logLines = listOf(
+            """[11/28/2026 11:56:51][956604,113064][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[11/28/2026 11:56:51][956604,113064][GameLogic]setting current state from PrePoint to PotentialStrictFaultHeight""",
+            """[11/28/2026 11:56:52][957123,113126][Physics-BallCollisions]..postCollisionState:{pos:(0.216,1.115,-1.902),vel:(-0.014,-0.685,5.152),rRate:(-6371.09,-1414.13,871.45),Rot:(0,0,0,1),Time:(0)}""",
+            """[11/28/2026 11:56:52][957123,113126][GameLogic]0-4 : MyCollision:""",
+            """	 position:(0.216,1.115,-1.902)""",
+            """	 pongGameCollisionType:HitA""",
+            """[11/28/2026 11:56:52][957123,113126][GameLogic]setting current state from PotentialStrictFaultHeight to PostServiceHit"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(1, out.newShots.size)
+        assertTrue(out.newShots.first().isServe)
+    }
+
+    // Verifies multiplayer warmup serves using Sending ball toss + Sending ball hit are counted as serves.
+    @Test
+    fun `multiplayer warmup toss followed by Sending ball hit is counted as serve`() {
+        val logLines = listOf(
+            """[11/28/2026 11:47:30][395150,45916][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[11/28/2026 11:47:30][395152,45916][MPMatch]Sending ball toss to opponent: p:(0.122,1.316,-1.564)  v:(0.304,2.090,-0.771)""",
+            """[11/28/2026 11:47:30][395652,45975][MPMatch]Sending ball hit to opponent: p:(0.265,1.156,-1.926)  v:(-0.253,-0.530,4.819)  r:(11780.2,402.2,981.7)""",
+            """[11/28/2026 11:47:32][397086,46147][MPMatch]Sending ball hit to opponent: p:(-0.078,1.009,-1.384)  v:(0.495,1.695,8.056)  r:(13535.1,6597.5,-2138.5)"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(2, out.newShots.size)
+        assertTrue(out.newShots[0].isServe)
+        assertFalse(out.newShots[1].isServe)
+    }
+
+    // Verifies Authenticated data[0].user and MatchCreated/MatchFinished Players userId/Team/CurrentELO resolution.
+    @Test
+    fun `parses nested Authenticated user and resolves opponent and winner for away and home matches`() {
+        val logLines = listOf(
+            """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            """[11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963129","Ranked":"False","Winner":"1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            """[11/28/2026 11:51:40][644825,75746][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963256","Ranked":"False","Winner":"-1","HomeUserId":"304879","AwayUserId":"1803101","Players":[{"Id":"157926487","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"157926488","userId":"1803101","userName":"RoddNessa_guest","CurrentELO":"2286","Team":"1"}],"Rounds":[]}]}""",
+            """[11/28/2026 11:54:48][833540,98382][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963256","Ranked":"False","Winner":"1","HomeUserId":"304879","AwayUserId":"1803101","Players":[{"Id":"157926487","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"157926488","userId":"1803101","userName":"RoddNessa_guest","CurrentELO":"2286","Team":"1"}],"Rounds":[]}]}"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals("304879", out.localPlayerId)
+        assertEquals("kinn", out.localPlayerName)
+        assertNull(out.currentOpponent)
+        assertEquals(2, out.updatedMatches.size)
+
+        val m1 = out.updatedMatches.first { it.matchId == "78963129" }
+        assertEquals("hihoney", m1.opponentName)
+        assertEquals("2319", m1.opponentElo)
+        assertEquals(true, m1.isWinner)
+        assertTrue(m1.endedAtMs > m1.startedAtMs)
+
+        val m2 = out.updatedMatches.first { it.matchId == "78963256" }
+        assertEquals("RoddNessa_guest", m2.opponentName)
+        assertEquals("2286", m2.opponentElo)
+        assertEquals(false, m2.isWinner)
+        assertTrue(m2.endedAtMs > m2.startedAtMs)
     }
 
     // Verifies events at or before the resume watermark are skipped when re-parsing lines.

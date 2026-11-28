@@ -256,6 +256,49 @@ class HttpLogSyncManagerTest {
         assertEquals(file3, (res4.connectionState as ServerConnectionState.Tailing).activeFileName)
     }
 
+    // Verifies local player identity is preserved across manager restarts/resumes for MatchCreated and MatchFinished.
+    @Test
+    fun `carries local player identity across resume when MatchFinished arrives after restart`() = runTest {
+        val file1 = "ALL-11.28.2026.11.40.55.AM.log"
+        var content = """
+            [11/28/2026 11:40:55]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.444.2
+            [11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}
+            [11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}]}]}
+        """.trimIndent() + "\n"
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> MockResponse().setResponseCode(200).setBody(
+                        """{"output":[{"name":"$file1","path":"logs/$file1","type":"file","size":"${content.toByteArray().size}"}]}"""
+                    )
+                    path.startsWith("/downloadFile?path=") -> MockResponse().setResponseCode(200).setBody(content)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val manager1 = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+        val res1 = manager1.syncOnce(nowMs = 2_000_000_000_000L)
+        assertEquals("hihoney", res1.latestOpponent)
+        assertEquals("2319", res1.latestOpponentElo)
+        assertEquals(null, fakeDao.matches["78963129"]!!.isWinner)
+
+        // Simulate app/service restart: new HttpLogSyncManager reading from existing Room DAO & offset
+        content += """
+            [11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963129","Ranked":"False","Winner":"1","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}]}]}
+        """.trimIndent() + "\n"
+
+        val manager2 = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+        manager2.syncOnce(nowMs = 2_000_000_100_000L)
+        val match = fakeDao.matches["78963129"]!!
+        assertEquals("hihoney", match.opponentName)
+        assertEquals("2319", match.opponentElo)
+        assertEquals(true, match.isWinner)
+        assertTrue(match.endedAtMs > match.startedAtMs)
+    }
+
     // In-memory EttCounterDao fake used to verify sync persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
         var watermarkReadSingleCalls = 0
@@ -289,6 +332,12 @@ class HttpLogSyncManagerTest {
         }
         // Returns the play session matching sessionId, or null if absent.
         override suspend fun getSession(sessionId: String) = sessions[sessionId]
+        // Returns the most recent session with a known local player identity.
+        override suspend fun getLatestSessionWithLocalPlayer(): PlaySessionEntity? =
+            sessions.values.filter { it.localPlayerId != null || it.localPlayerName != null }
+                .maxByOrNull { it.startedAtMs }
+        // Returns the match matching matchId, or null if absent.
+        override suspend fun getMatch(matchId: String): MatchEntity? = matches[matchId]
         // Inserts or replaces each match in the provided list.
         override suspend fun upsertMatches(matches: List<MatchEntity>) {
             matches.forEach { this.matches[it.matchId] = it }
@@ -300,6 +349,13 @@ class HttpLogSyncManagerTest {
                     this.shots[s.hitId] = s
                     idx.toLong() + 1L
                 }
+            }
+        }
+        // Inserts or replaces shots when re-ingesting logs from byte 0.
+        override suspend fun upsertShots(shots: List<ShotEventEntity>): List<Long> {
+            return shots.mapIndexed { idx, s ->
+                this.shots[s.hitId] = s
+                idx.toLong() + 1L
             }
         }
         // Updates the point outcome on a stored shot matching hitId.

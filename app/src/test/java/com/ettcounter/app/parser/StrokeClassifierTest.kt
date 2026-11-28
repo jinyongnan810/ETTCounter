@@ -143,4 +143,28 @@ class StrokeClassifierTest {
         assertEquals(Wing.FOREHAND, deepWideLob!!.wing)
         assertEquals(SpinType.CHOP, deepWideLob.spinType)
     }
+
+    // Verifies serve states (PostToss, PotentialStrictFaultHeight, PostServiceHit) and isServeOverride mark serves.
+    @Test
+    fun `detects serves in PostToss and PotentialStrictFaultHeight before PostServiceHit`() {
+        val postTossServe = StrokeClassifier.classify(
+            pos = Vec3(0.40f, 1.13f, -2.03f),
+            vel = Vec3(-1.16f, -0.95f, 5.42f),
+            rRateDegPerSec = Vec3(-7666f, 717f, -2078f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_TOSS
+        )
+        assertTrue(postTossServe!!.isServe)
+
+        val strictFaultHeightServe = StrokeClassifier.classify(
+            pos = Vec3(0.21f, 1.11f, -1.90f),
+            vel = Vec3(-0.01f, -0.68f, 5.15f),
+            rRateDegPerSec = Vec3(-6371f, -1414f, 871f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POTENTIAL_STRICT_FAULT_HEIGHT
+        )
+        assertTrue(strictFaultHeightServe!!.isServe)
+    }
 }

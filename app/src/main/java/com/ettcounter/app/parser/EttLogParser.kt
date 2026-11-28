@@ -64,6 +64,8 @@ class EttLogParser(
     private val fileStartTimeMs: Long,
     initialHand: DominantHand? = null,
     initialTableSide: TableSide = TableSide.SPECTATOR,
+    initialLocalPlayerId: String? = null,
+    initialLocalPlayerName: String? = null,
     // Provider returning the current user hand preference override.
     private val handPreference: () -> HandPreference = { HandPreference.AUTO },
     // Provider returning the current center deadzone width in meters.
@@ -80,9 +82,9 @@ class EttLogParser(
     // ETT game version parsed from the log header line.
     private var appVersion: String? = null
     // Local player's username parsed from server authentication payloads.
-    private var localPlayerName: String? = null
+    private var localPlayerName: String? = initialLocalPlayerName
     // Local player's user ID parsed from server authentication payloads.
-    private var localPlayerId: String? = null
+    private var localPlayerId: String? = initialLocalPlayerId
     // Dominant hand detected from log configuration lines.
     private var detectedHand: DominantHand? = initialHand
     // Table side currently occupied by the local player.
@@ -156,6 +158,13 @@ class EttLogParser(
     private var lastHitter: Hitter? = null
     // Hit ID of the local player's most recent shot awaiting a point outcome.
     private var lastLocalHitId: String? = null
+    // In-game elapsed ms and frame of the most recent local hit for same-frame PostServiceHit fallback.
+    private var lastLocalHitElapsedMs: Long = -1L
+    private var lastLocalHitFrame: Long = -1L
+    // In-game elapsed ms of the most recent upward MPMatch ball toss for warmup serve detection.
+    private var pendingMpTossElapsedMs: Long = -1L
+    // Persisted MatchCreated start timestamps keyed by matchId across batches.
+    private val matchStartTimes = mutableMapOf<String, Long>()
 
     // Shots accumulated for the current batch before drainOutput() is called.
     private val batchShots = mutableListOf<ShotEventEntity>()
@@ -235,6 +244,21 @@ class EttLogParser(
                 // Advance the rally state machine (e.g., PostServiceHit vs. PostHit) for serve detection.
                 val toState = line.substringAfter(" to ").trim().split(" ").firstOrNull()
                 gameState = parseGameState(toState)
+                if (gameState == GameState.PRE_POINT) {
+                    pendingMpTossElapsedMs = -1L
+                }
+                if (gameState == GameState.POST_SERVICE_HIT && afterWatermark && lastLocalHitId != null) {
+                    val sameFrame = (lastLocalHitFrame == frame && frame >= 0L) ||
+                        (lastLocalHitElapsedMs >= 0L && abs(lastLocalHitElapsedMs - elapsedMs) <= 25L)
+                    if (sameFrame) {
+                        val idx = batchShots.indexOfLast { it.hitId == lastLocalHitId }
+                        if (idx >= 0 && !batchShots[idx].isServe) {
+                            batchShots[idx] = batchShots[idx].copy(isServe = true)
+                            currentRallyStreak = 1
+                            if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
+                        }
+                    }
+                }
             }
 
             line.contains("[Physics-BallCollisions]..postCollisionState:") -> {
@@ -257,6 +281,14 @@ class EttLogParser(
                 myCollWallTimeMs = wallTimeMs
                 myCollPos = null
                 myCollType = null
+            }
+
+            line.contains("[MPMatch]Sending ball toss to opponent:") -> {
+                // Track upward ball tosses for serve detection during multiplayer free-hit warmups.
+                val tossVel = extractParenVec(line, "v:(")
+                if (tossVel != null && tossVel.y > 0.5f) {
+                    pendingMpTossElapsedMs = elapsedMs
+                }
             }
 
             line.contains("[MPMatch]Sending ball hit to opponent:") -> {
@@ -422,6 +454,10 @@ class EttLogParser(
         }
 
         // Step 2: Classify kinematics into wing, serve status, spin type, and stroke tier; abort if filtered out.
+        val isWarmupServe = (gameState == GameState.NULL_STATE || gameState == GameState.PRE_POINT) &&
+            pendingMpTossElapsedMs >= 0L &&
+            (elapsedMs - pendingMpTossElapsedMs) in 100L..2500L
+
         val classified = StrokeClassifier.classify(
             pos = pos,
             vel = vel,
@@ -429,8 +465,11 @@ class EttLogParser(
             tableSide = tableSide,
             dominantHand = effectiveHand,
             gameState = gameState,
-            deadzoneMeters = deadzoneMeters()
+            deadzoneMeters = deadzoneMeters(),
+            isServeOverride = isWarmupServe
         ) ?: return false
+
+        pendingMpTossElapsedMs = -1L
 
         // Step 3: During watermark replay, return true (valid shot for dedup) without mutating rally streaks or DB batch.
         if (!afterWatermark) return true
@@ -471,6 +510,8 @@ class EttLogParser(
         batchShots.add(shot)
         lastHitter = Hitter.LOCAL
         lastLocalHitId = hitId
+        lastLocalHitElapsedMs = elapsedMs
+        lastLocalHitFrame = frame
         return true
     }
 
@@ -482,12 +523,20 @@ class EttLogParser(
         val jsonStr = line.substring(idx)
         runCatching {
             val obj = JSONObject(jsonStr)
-            // Step 2: Handle authentication response to capture the local player's ID and username.
-            if (obj.optString("response") == "Authenticated") {
-                val user = obj.optJSONObject("user")
+            val dataArr = obj.optJSONArray("data")
+            val firstDataObj = dataArr?.optJSONObject(0)
+
+            // Step 2: Handle authentication response (wrapped in data[0] or top-level) to capture local player ID/name.
+            val authPayload = when {
+                firstDataObj?.optString("response") == "Authenticated" -> firstDataObj
+                obj.optString("response") == "Authenticated" -> obj
+                else -> null
+            }
+            if (authPayload != null) {
+                val user = authPayload.optJSONObject("user")
                 if (user != null) {
-                    localPlayerId = user.optString("Id").ifEmpty { localPlayerId }
-                    localPlayerName = user.optString("UserName").ifEmpty { localPlayerName }
+                    localPlayerId = user.optString("Id").ifEmpty { user.optString("id") }.ifEmpty { localPlayerId }
+                    localPlayerName = user.optString("UserName").ifEmpty { user.optString("userName") }.ifEmpty { localPlayerName }
                 }
                 return
             }
@@ -495,39 +544,52 @@ class EttLogParser(
             // Step 3: Filter for MatchCreated / MatchFinished events and extract core match attributes.
             val key = obj.optString("key")
             if (key != "MatchCreated" && key != "MatchFinished") return
-            val dataArr = obj.optJSONArray("data") ?: return
-            val matchObj = dataArr.optJSONObject(0) ?: return
+            val matchObj = firstDataObj ?: return
             val matchId = matchObj.optString("Id").ifEmpty { return }
             val ranked = matchObj.optString("Ranked").equals("True", ignoreCase = true)
             val winnerSide = matchObj.optString("Winner", "-1").toIntOrNull() ?: -1
             val players = matchObj.optJSONArray("Players") ?: JSONArray()
 
-            // Step 4: Identify the local player's array index (for Winner matching) and extract opponent info.
+            // Step 4: Identify the local player's team/index (for Winner matching) and extract opponent info.
             var oppName = "Opponent"
             var oppElo: String? = null
-            var localIndex = -1
+            var localTeam = -1
 
             for (i in 0 until players.length()) {
                 val p = players.optJSONObject(i) ?: continue
                 val pName = p.optString("userName").ifEmpty { p.optString("UserName") }
-                val pId = p.optString("Id").ifEmpty { p.optString("id") }
-                val pElo = p.optString("ELO").ifEmpty { null }
+                    .ifEmpty { p.optString("censoredName") }
+                val pId = p.optString("userId").ifEmpty { p.optString("UserId") }
+                    .ifEmpty { p.optString("Id") }.ifEmpty { p.optString("id") }
+                val pElo = p.optString("CurrentELO").ifEmpty { p.optString("currentELO") }
+                    .ifEmpty { p.optString("ELO") }.ifEmpty { null }
+                val pTeam = p.optString("Team").toIntOrNull() ?: i
                 val isLocal = (localPlayerId != null && pId == localPlayerId) ||
                     (localPlayerName != null && pName == localPlayerName)
                 if (isLocal) {
-                    localIndex = i
+                    localTeam = pTeam
                 } else if (pName.isNotEmpty()) {
                     oppName = pName
                     oppElo = pElo
+                }
+            }
+            if (localTeam < 0 && localPlayerId != null) {
+                localTeam = when (localPlayerId) {
+                    matchObj.optString("HomeUserId") -> 0
+                    matchObj.optString("AwayUserId") -> 1
+                    else -> -1
                 }
             }
 
             // Step 5: Update active match context and enqueue MatchEntity creation or finalization in batchMatches.
             val roundsJson = matchObj.optJSONArray("Rounds")?.toString()
             if (key == "MatchCreated") {
+                val startedAt = matchStartTimes.getOrPut(matchId) { wallTimeMs }
                 activeMatchId = matchId
                 currentOpponent = oppName
                 currentOpponentElo = oppElo
+                gameState = GameState.PRE_POINT
+                pendingMpTossElapsedMs = -1L
                 if (afterWatermark) {
                     val existing = batchMatches[matchId]
                     batchMatches[matchId] = MatchEntity(
@@ -538,15 +600,15 @@ class EttLogParser(
                         isRanked = ranked,
                         isWinner = existing?.isWinner,
                         roundScoresJson = roundsJson ?: existing?.roundScoresJson,
-                        startedAtMs = existing?.startedAtMs ?: wallTimeMs,
+                        startedAtMs = existing?.startedAtMs ?: startedAt,
                         endedAtMs = existing?.endedAtMs ?: wallTimeMs
                     )
                 }
             } else {
-                // Resolve win/loss by comparing the Winner index against the local player's index.
-                val isWinner = if (winnerSide >= 0 && localIndex >= 0) winnerSide == localIndex else null
+                // Resolve win/loss by comparing the Winner team index against the local player's team index.
+                val isWinner = if (winnerSide >= 0 && localTeam >= 0) winnerSide == localTeam else null
+                val startedAt = matchStartTimes.remove(matchId) ?: batchMatches[matchId]?.startedAtMs ?: wallTimeMs
                 if (afterWatermark) {
-                    val existing = batchMatches[matchId]
                     batchMatches[matchId] = MatchEntity(
                         matchId = matchId,
                         sessionId = sessionId,
@@ -555,7 +617,7 @@ class EttLogParser(
                         isRanked = ranked,
                         isWinner = isWinner,
                         roundScoresJson = roundsJson,
-                        startedAtMs = existing?.startedAtMs ?: wallTimeMs,
+                        startedAtMs = startedAt,
                         endedAtMs = wallTimeMs
                     )
                 }
@@ -564,6 +626,8 @@ class EttLogParser(
                     activeMatchId = null
                     currentOpponent = null
                     currentOpponentElo = null
+                    gameState = GameState.NULL_STATE
+                    pendingMpTossElapsedMs = -1L
                 }
             }
         }
@@ -650,6 +714,7 @@ class EttLogParser(
             return when (raw) {
                 "PrePoint" -> GameState.PRE_POINT
                 "PostToss" -> GameState.POST_TOSS
+                "PotentialStrictFaultHeight" -> GameState.POTENTIAL_STRICT_FAULT_HEIGHT
                 "PostServiceHit" -> GameState.POST_SERVICE_HIT
                 "PostServiceBounce" -> GameState.POST_SERVICE_BOUNCE
                 "PostHit" -> GameState.POST_HIT

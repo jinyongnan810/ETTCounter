@@ -33,6 +33,14 @@ interface EttCounterDao {
     @Query("SELECT * FROM play_sessions WHERE sessionId = :sessionId LIMIT 1")
     suspend fun getSession(sessionId: String): PlaySessionEntity?
 
+    // Fetches the most recent session with a known local player identity, if any.
+    @Query("SELECT * FROM play_sessions WHERE localPlayerId IS NOT NULL OR localPlayerName IS NOT NULL ORDER BY startedAtMs DESC LIMIT 1")
+    suspend fun getLatestSessionWithLocalPlayer(): PlaySessionEntity?
+
+    // Fetches a single match by ID so incremental updates can preserve its original start timestamp.
+    @Query("SELECT * FROM matches WHERE matchId = :matchId LIMIT 1")
+    suspend fun getMatch(matchId: String): MatchEntity?
+
     // Inserts or updates a batch of multiplayer match records.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMatches(matches: List<MatchEntity>)
@@ -40,6 +48,10 @@ interface EttCounterDao {
     // Inserts shot events while ignoring duplicate hitIds already stored.
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertShotsIgnoreDuplicates(shots: List<ShotEventEntity>): List<Long>
+
+    // Inserts or replaces shot events so re-ingesting logs updates corrected classification fields.
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertShots(shots: List<ShotEventEntity>): List<Long>
 
     // Sets the point outcome on a previously inserted shot if not yet recorded.
     @Query(
@@ -58,14 +70,27 @@ interface EttCounterDao {
         matches: List<MatchEntity>,
         shots: List<ShotEventEntity>,
         watermark: IngestedFileEntity,
-        lastShotOutcomeUpdate: Pair<String, String>?
+        lastShotOutcomeUpdate: Pair<String, String>?,
+        replaceExistingShots: Boolean = false
     ): Int {
         upsertSession(session)
         if (matches.isNotEmpty()) {
-            upsertMatches(matches)
+            val resolvedMatches = matches.map { match ->
+                val existing = getMatch(match.matchId)
+                if (existing != null) {
+                    match.copy(startedAtMs = minOf(existing.startedAtMs, match.startedAtMs))
+                } else {
+                    match
+                }
+            }
+            upsertMatches(resolvedMatches)
         }
         val insertedCount = if (shots.isNotEmpty()) {
-            insertShotsIgnoreDuplicates(shots).count { it != -1L }
+            if (replaceExistingShots) {
+                upsertShots(shots).count { it != -1L }
+            } else {
+                insertShotsIgnoreDuplicates(shots).count { it != -1L }
+            }
         } else {
             0
         }
