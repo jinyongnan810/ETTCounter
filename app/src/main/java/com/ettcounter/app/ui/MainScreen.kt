@@ -3,9 +3,13 @@ package com.ettcounter.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -107,55 +112,29 @@ fun MainScreen(viewModel: MainViewModel) {
             )
         }
     ) { innerPadding ->
-        Column(
+        val statusBanner: @Composable () -> Unit = {
+            ConnectionStatusBanner(
+                connectionState = live.connectionState,
+                onRetry = viewModel::syncAndBackfillNow
+            )
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (live.connectionState is ServerConnectionState.Unreachable ||
-                live.connectionState is ServerConnectionState.NoLogsFound
-            ) {
-                SetupDiagnosticsCard(
-                    connectionState = live.connectionState,
-                    onRetry = viewModel::syncAndBackfillNow
-                )
-            } else if (live.connectionState is ServerConnectionState.Backfilling) {
-                val bf = live.connectionState as ServerConnectionState.Backfilling
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(EttColors.Middle.copy(alpha = 0.14f))
-                        .border(1.dp, EttColors.Middle.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.banner_backfilling,
-                            bf.fileIndex,
-                            bf.totalFiles,
-                            bf.currentFile
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = EttColors.Middle,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
             when (selectedTab) {
                 MainTab.LIVE_TODAY -> LiveTodayContent(
                     live = live,
                     todayStats = todayStats,
                     recentShots = recentShots,
+                    statusBanner = statusBanner,
                     onResetLive = viewModel::resetLiveCounter
                 )
                 MainTab.HISTORY -> HistoryAndStatsContent(
                     history = history,
+                    statusBanner = statusBanner,
                     onSelectGranularity = viewModel::selectGranularity,
                     onPrevPeriod = viewModel::selectPreviousPeriod,
                     onNextPeriod = viewModel::selectNextPeriod,
@@ -183,6 +162,48 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 }
 
+// Renders setup diagnostics or backfill progress banner at the top of scrollable tab content.
+@Composable
+private fun ConnectionStatusBanner(
+    connectionState: ServerConnectionState,
+    onRetry: () -> Unit
+) {
+    when (connectionState) {
+        is ServerConnectionState.Unreachable,
+        is ServerConnectionState.NoLogsFound -> {
+            SetupDiagnosticsCard(
+                connectionState = connectionState,
+                onRetry = onRetry
+            )
+        }
+        is ServerConnectionState.Backfilling -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(EttColors.Middle.copy(alpha = 0.14f))
+                    .border(1.dp, EttColors.Middle.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.banner_backfilling,
+                        connectionState.fileIndex,
+                        connectionState.totalFiles,
+                        connectionState.currentFile
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = EttColors.Middle,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
 // Renders the header bar with app title, connection status pill, tab chips, and action buttons.
 @Composable
 private fun TopHeaderBar(
@@ -194,14 +215,19 @@ private fun TopHeaderBar(
     onSyncNow: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .background(EttColors.Surface)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .widthIn(min = maxWidth)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = stringResource(R.string.app_name),
@@ -249,12 +275,13 @@ private fun TopHeaderBar(
                     fontWeight = FontWeight.Bold
                 )
             }
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.cd_settings),
-                    tint = EttColors.TextPrimary
-                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.cd_settings),
+                        tint = EttColors.TextPrimary
+                    )
+                }
             }
         }
     }
@@ -299,12 +326,18 @@ private fun LiveTodayContent(
     live: LiveSessionSnapshot,
     todayStats: PeriodCountStats?,
     recentShots: List<ShotEventEntity>,
+    statusBanner: @Composable () -> Unit,
     onResetLive: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        statusBanner()
+
         // Hero Live Counters Row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -437,12 +470,10 @@ private fun LiveTodayContent(
             }
         }
 
-        // Recent Shots Feed (fits remaining fixed panel height without scrolling)
+        // Recent Shots Feed
         SectionCard(
             title = stringResource(R.string.section_recent_shots),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+            modifier = Modifier.fillMaxWidth()
         ) {
             if (recentShots.isEmpty()) {
                 Text(
@@ -452,7 +483,7 @@ private fun LiveTodayContent(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    recentShots.take(3).forEach { shot ->
+                    recentShots.forEach { shot ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -496,9 +527,11 @@ private fun LiveTodayContent(
 }
 
 // Displays historical period selectors, summary ratios, bar chart, period list, and sessions.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryAndStatsContent(
     history: HistoryUiState,
+    statusBanner: @Composable () -> Unit,
     onSelectGranularity: (PeriodGranularity) -> Unit,
     onPrevPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
@@ -509,213 +542,230 @@ private fun HistoryAndStatsContent(
         SessionDrillDownView(
             session = history.selectedSession,
             matches = history.matchesInSelectedSession,
+            statusBanner = statusBanner,
             onBack = { onSelectSession(null) }
         )
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Granularity & Period Stepper
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PeriodGranularity.entries.forEach { gran ->
-                    FilterChip(
-                        selected = history.granularity == gran,
-                        onClick = { onSelectGranularity(gran) },
-                        label = { Text(stringResource(gran.labelRes), fontWeight = FontWeight.SemiBold) }
-                    )
-                }
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val listCardHeight = (maxHeight - 280.dp).coerceAtLeast(260.dp)
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onPrevPeriod,
-                    enabled = history.selectedPeriodIndex + 1 < history.periodStatsList.size
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.cd_previous_period)
-                    )
-                }
-                Text(
-                    text = history.selectedPeriodStats?.periodKey ?: stringResource(R.string.label_no_data),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EttColors.TextPrimary,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
-                IconButton(
-                    onClick = onNextPeriod,
-                    enabled = history.selectedPeriodIndex > 0
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.cd_next_period)
-                    )
-                }
-            }
-        }
-
-        // Selected Period Summary + Interactive Chart
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SectionCard(
-                title = stringResource(R.string.section_period_summary, stringResource(history.granularity.labelRes)),
-                modifier = Modifier.weight(1f)
-            ) {
-                val stats = history.selectedPeriodStats
-                if (stats == null) {
-                    Text(
-                        stringResource(R.string.empty_recorded_data),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = EttColors.TextSecondary
-                    )
-                } else {
-                    Text(
-                        text = stringResource(
-                            R.string.period_summary_counts,
-                            stats.totalRallyShots,
-                            stats.serveCount
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = EttColors.TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    StackedRatioBar(
-                        segments = listOf(
-                            Triple(stringResource(R.string.wing_fh_short), stats.forehandCount, EttColors.Forehand),
-                            Triple(stringResource(R.string.wing_mid_short), stats.middleCount, EttColors.Middle),
-                            Triple(stringResource(R.string.wing_bh_short), stats.backhandCount, EttColors.Backhand)
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    StackedRatioBar(
-                        segments = listOf(
-                            Triple(stringResource(R.string.spin_top_short), stats.topspinCount, EttColors.Topspin),
-                            Triple(stringResource(R.string.spin_chop), stats.chopCount, EttColors.Chop),
-                            Triple(stringResource(R.string.spin_flat), stats.flatCount, EttColors.Flat)
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.period_summary_details,
-                            stats.activeDaysCount,
-                            stats.sessionCount,
-                            stats.matchCount,
-                            stats.maxSpeedMps
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = EttColors.TextSecondary
-                    )
-                }
-            }
-
-            SectionCard(
-                title = stringResource(
-                    when (history.granularity) {
-                        PeriodGranularity.DAY -> R.string.chart_title_day
-                        PeriodGranularity.WEEK -> R.string.chart_title_week
-                        PeriodGranularity.MONTH -> R.string.chart_title_month
-                        PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
-                    }
-                ),
-                modifier = Modifier.weight(1.25f)
-            ) {
-                PeriodStackedBarChart(
-                    items = history.chartBreakdown,
-                    selectedKey = history.selectedPeriodStats?.periodKey,
-                    onSelectPeriod = onSelectPeriodKey
-                )
-            }
-        }
-
-        // Bottom Split: Every Day/Week/Month Table + Sessions in Selected Period
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SectionCard(
-                title = stringResource(
-                    when (history.granularity) {
-                        PeriodGranularity.DAY -> R.string.period_list_title_day
-                        PeriodGranularity.WEEK -> R.string.period_list_title_week
-                        PeriodGranularity.MONTH -> R.string.period_list_title_month
-                        PeriodGranularity.ALL_TIME -> R.string.period_list_title_all_time
-                    },
-                    history.periodStatsList.size
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxSize()
+            statusBanner()
+
+            // Granularity & Period Stepper
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(history.periodStatsList, key = { it.periodKey }) { p ->
-                        val isSel = p.periodKey == history.selectedPeriodStats?.periodKey
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isSel) EttColors.Middle.copy(alpha = 0.16f) else EttColors.SurfaceVariant
-                                )
-                                .clickable { onSelectPeriodKey(p.periodKey) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = p.periodKey,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EttColors.TextPrimary
-                                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PeriodGranularity.entries.forEach { gran ->
+                        FilterChip(
+                            selected = history.granularity == gran,
+                            onClick = { onSelectGranularity(gran) },
+                            label = { Text(stringResource(gran.labelRes), fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onPrevPeriod,
+                        enabled = history.selectedPeriodIndex + 1 < history.periodStatsList.size
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.cd_previous_period)
+                        )
+                    }
+                    Text(
+                        text = history.selectedPeriodStats?.periodKey ?: stringResource(R.string.label_no_data),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    IconButton(
+                        onClick = onNextPeriod,
+                        enabled = history.selectedPeriodIndex > 0
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.cd_next_period)
+                        )
+                    }
+                }
+            }
+
+            // Selected Period Summary + Interactive Chart
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SectionCard(
+                    title = stringResource(R.string.section_period_summary, stringResource(history.granularity.labelRes)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val stats = history.selectedPeriodStats
+                    if (stats == null) {
+                        Text(
+                            stringResource(R.string.empty_recorded_data),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EttColors.TextSecondary
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(
+                                R.string.period_summary_counts,
+                                stats.totalRallyShots,
+                                stats.serveCount
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = EttColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        StackedRatioBar(
+                            segments = listOf(
+                                Triple(stringResource(R.string.wing_fh_short), stats.forehandCount, EttColors.Forehand),
+                                Triple(stringResource(R.string.wing_mid_short), stats.middleCount, EttColors.Middle),
+                                Triple(stringResource(R.string.wing_bh_short), stats.backhandCount, EttColors.Backhand)
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        StackedRatioBar(
+                            segments = listOf(
+                                Triple(stringResource(R.string.spin_top_short), stats.topspinCount, EttColors.Topspin),
+                                Triple(stringResource(R.string.spin_chop), stats.chopCount, EttColors.Chop),
+                                Triple(stringResource(R.string.spin_flat), stats.flatCount, EttColors.Flat)
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.period_summary_details,
+                                stats.activeDaysCount,
+                                stats.sessionCount,
+                                stats.matchCount,
+                                stats.maxSpeedMps
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EttColors.TextSecondary
+                        )
+                    }
+                }
+
+                SectionCard(
+                    title = stringResource(
+                        when (history.granularity) {
+                            PeriodGranularity.DAY -> R.string.chart_title_day
+                            PeriodGranularity.WEEK -> R.string.chart_title_week
+                            PeriodGranularity.MONTH -> R.string.chart_title_month
+                            PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
+                        }
+                    ),
+                    modifier = Modifier.weight(1.25f)
+                ) {
+                    PeriodStackedBarChart(
+                        items = history.chartBreakdown,
+                        selectedKey = history.selectedPeriodStats?.periodKey,
+                        onSelectPeriod = onSelectPeriodKey
+                    )
+                }
+            }
+
+            // Bottom Split: Every Day/Week/Month Table + Sessions in Selected Period
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SectionCard(
+                    title = stringResource(
+                        when (history.granularity) {
+                            PeriodGranularity.DAY -> R.string.period_list_title_day
+                            PeriodGranularity.WEEK -> R.string.period_list_title_week
+                            PeriodGranularity.MONTH -> R.string.period_list_title_month
+                            PeriodGranularity.ALL_TIME -> R.string.period_list_title_all_time
+                        },
+                        history.periodStatsList.size
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(listCardHeight)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(history.periodStatsList, key = { it.periodKey }) { p ->
+                            val isSel = p.periodKey == history.selectedPeriodStats?.periodKey
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (isSel) EttColors.Middle.copy(alpha = 0.16f) else EttColors.SurfaceVariant
+                                    )
+                                    .clickable { onSelectPeriodKey(p.periodKey) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = p.periodKey,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EttColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.period_row_subtitle,
+                                            p.sessionCount,
+                                            p.matchCount,
+                                            p.serveCount
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = EttColors.TextSecondary
+                                    )
+                                }
                                 Text(
                                     text = stringResource(
-                                        R.string.period_row_subtitle,
-                                        p.sessionCount,
-                                        p.matchCount,
-                                        p.serveCount
+                                        R.string.period_row_counts,
+                                        p.totalRallyShots,
+                                        p.forehandCount,
+                                        p.backhandCount
                                     ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = EttColors.TextSecondary
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = EttColors.TextPrimary
                                 )
                             }
-                            Text(
-                                text = stringResource(
-                                    R.string.period_row_counts,
-                                    p.totalRallyShots,
-                                    p.forehandCount,
-                                    p.backhandCount
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = EttColors.TextPrimary
-                            )
                         }
                     }
                 }
-            }
 
-            SectionCard(
-                title = stringResource(R.string.section_sessions_in_period, history.filteredSessions.size),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxSize()
-            ) {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(history.filteredSessions, key = { it.sessionId }) { session ->
-                        SessionCardRow(session = session, onClick = { onSelectSession(session.sessionId) })
+                SectionCard(
+                    title = stringResource(R.string.section_sessions_in_period, history.filteredSessions.size),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(listCardHeight)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(history.filteredSessions, key = { it.sessionId }) { session ->
+                            SessionCardRow(session = session, onClick = { onSelectSession(session.sessionId) })
+                        }
                     }
                 }
             }
@@ -777,9 +827,18 @@ private fun SessionCardRow(session: SessionSummaryRow, onClick: () -> Unit) {
 private fun SessionDrillDownView(
     session: SessionSummaryRow,
     matches: List<MatchSummaryRow>,
+    statusBanner: @Composable () -> Unit,
     onBack: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        statusBanner()
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
@@ -834,7 +893,7 @@ private fun SessionDrillDownView(
 
         SectionCard(
             title = stringResource(R.string.section_matches_in_session, matches.size),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.fillMaxWidth()
         ) {
             if (matches.isEmpty()) {
                 Text(
@@ -843,8 +902,8 @@ private fun SessionDrillDownView(
                     color = EttColors.TextSecondary
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(matches, key = { it.matchId }) { m ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    matches.forEach { m ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -971,6 +1030,7 @@ private fun SectionCard(
 }
 
 // Modal dialog allowing the user to configure classification, audio feedback, and data reset.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsDialog(
     prefs: UserPreferences,
@@ -1004,7 +1064,10 @@ private fun SettingsDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = EttColors.TextPrimary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     HandPreference.entries.forEach { pref ->
                         FilterChip(
                             selected = prefs.handPreference == pref,
@@ -1019,7 +1082,10 @@ private fun SettingsDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = EttColors.TextPrimary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     FilterChip(
                         selected = prefs.deadzoneMeters <= 0.001f,
                         onClick = { onSetDeadzone(0f) },
@@ -1039,7 +1105,8 @@ private fun SettingsDialog(
                 ) {
                     Text(
                         stringResource(R.string.settings_count_serves_separately),
-                        color = EttColors.TextPrimary
+                        color = EttColors.TextPrimary,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Switch(
                         checked = prefs.countServesSeparately,
@@ -1052,7 +1119,10 @@ private fun SettingsDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = EttColors.TextPrimary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf(0, 10, 25, 50, 100).forEach { interval ->
                         FilterChip(
                             selected = prefs.ttsMilestoneInterval == interval,
@@ -1070,7 +1140,10 @@ private fun SettingsDialog(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(onClick = onTestAudio) {
                         Text(stringResource(R.string.action_test_audio))
                     }
