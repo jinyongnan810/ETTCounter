@@ -60,6 +60,12 @@ class HttpLogSyncManager(
     private val syncMutex = Mutex()
     // Cached per-file EttLogParser instances retained across incremental tail polls.
     private val parsers = mutableMapOf<String, EttLogParser>()
+    // In-memory cache of persisted file watermarks to avoid per-file Room queries on every poll.
+    private val cachedWatermarks = mutableMapOf<String, IngestedFileEntity>()
+    // Older (non-latest) filenames already finalized so steady-state polls skip straight to the active file.
+    private val finalizedNonLatestFiles = mutableSetOf<String>()
+    // Whether initial watermarks have been seeded from Room into cachedWatermarks.
+    private var watermarksLoaded: Boolean = false
     // Dominant hand carried forward across sequential log files.
     private var carriedHand: DominantHand? = null
     // Table side carried forward across sequential log files.
@@ -71,6 +77,10 @@ class HttpLogSyncManager(
     fun resetRuntimeState() {
         // Drop all cached per-file parsers so subsequent syncs rebuild them from clean watermarks.
         parsers.clear()
+        // Drop cached watermarks and finalized-file tracking so the next sync reloads cleanly from Room.
+        cachedWatermarks.clear()
+        finalizedNonLatestFiles.clear()
+        watermarksLoaded = false
         // Reset cross-file player state back to unknown hand and spectator side.
         carriedHand = null
         carriedSide = TableSide.SPECTATOR
@@ -145,6 +155,14 @@ class HttpLogSyncManager(
             )
         }
 
+        // Step 3b: Seed in-memory watermark cache once from Room so steady-state polls need zero DB reads.
+        if (!watermarksLoaded) {
+            dao.getAllIngestedFiles().forEach { wm ->
+                cachedWatermarks[wm.fileName] = wm
+            }
+            watermarksLoaded = true
+        }
+
         // Accumulators for live shots, latest match telemetry, and resulting connection state across files.
         val liveShotsCollected = mutableListOf<ShotEventEntity>()
         var latestOpponent: String? = null
@@ -153,18 +171,24 @@ class HttpLogSyncManager(
         var latestBestRallyStreak = 0
         var finalState: ServerConnectionState = ServerConnectionState.NoLogsFound
 
-        // Step 4: Walk remote files in chronological order, backfilling older logs and tailing the newest one.
+        // Step 4: Walk remote files in chronological order, skipping finalized history to tail only the active file.
         val totalFiles = remoteFiles.size
         for ((index, remoteFile) in remoteFiles.withIndex()) {
             val isLatestFile = (index == totalFiles - 1)
-            // Load the persisted Room watermark (last byte offset, timestamps, hand/side, finalization flag).
-            val existingWatermark = dao.getIngestedFile(remoteFile.fileName)
+
+            // Step 4a: Fast O(1) skip for older files already finalized in this session (no Room query or HTTP call).
+            if (!isLatestFile && finalizedNonLatestFiles.contains(remoteFile.fileName)) {
+                continue
+            }
+
+            // Look up the cached watermark (seeded from Room on first sync and updated on every commit).
+            val existingWatermark = cachedWatermarks[remoteFile.fileName]
 
             val sizeMatchesOffset = existingWatermark != null &&
                 remoteFile.sizeBytes != null &&
                 remoteFile.sizeBytes == existingWatermark.lastByteOffset
 
-            // Step 4a: Skip non-latest files already finalized in Room, carrying forward their last hand/side.
+            // Step 4b: Skip non-latest files already finalized in Room, carry hand/side once, and cache as finalized.
             if (existingWatermark?.isFinalized == true && !isLatestFile) {
                 carriedHand = existingWatermark.lastPaddleHand?.let {
                     runCatching { DominantHand.valueOf(it) }.getOrNull()
@@ -172,16 +196,19 @@ class HttpLogSyncManager(
                 carriedSide = existingWatermark.lastTableSide?.let {
                     runCatching { TableSide.valueOf(it) }.getOrNull()
                 } ?: carriedSide
+                finalizedNonLatestFiles.add(remoteFile.fileName)
                 continue
             }
 
             // Fast skip on unchanged file size (critical because ETT Mono-HTTPAPI ignores Range headers)
-            // Step 4b: Skip downloading when the remote byte count matches our last ingested offset.
+            // Step 4c: Skip downloading when the remote byte count matches our last ingested offset.
             if (sizeMatchesOffset) {
                 val wm = existingWatermark!!
                 // Older files with no new bytes can now be marked finalized so future polls skip them immediately.
                 if (!isLatestFile && !wm.isFinalized) {
-                    dao.upsertIngestedFile(wm.copy(isFinalized = true, updatedAtMs = nowMs))
+                    val finalizedWm = wm.copy(isFinalized = true, updatedAtMs = nowMs)
+                    dao.upsertIngestedFile(finalizedWm)
+                    cachedWatermarks[remoteFile.fileName] = finalizedWm
                 }
                 carriedHand = wm.lastPaddleHand?.let {
                     runCatching { DominantHand.valueOf(it) }.getOrNull()
@@ -189,7 +216,9 @@ class HttpLogSyncManager(
                 carriedSide = wm.lastTableSide?.let {
                     runCatching { TableSide.valueOf(it) }.getOrNull()
                 } ?: carriedSide
-                if (isLatestFile) {
+                if (!isLatestFile) {
+                    finalizedNonLatestFiles.add(remoteFile.fileName)
+                } else {
                     finalState = ServerConnectionState.Tailing(
                         activeFileName = remoteFile.fileName,
                         tableSide = carriedSide,
@@ -199,7 +228,7 @@ class HttpLogSyncManager(
                 continue
             }
 
-            // Step 4c: Notify the UI callback when backfilling an older file before starting its download.
+            // Step 4d: Notify the UI callback when backfilling an older file before starting its download.
             if (!isLatestFile) {
                 val backfillState = ServerConnectionState.Backfilling(
                     currentFile = remoteFile.fileName,
@@ -209,7 +238,7 @@ class HttpLogSyncManager(
                 onProgressState(backfillState)
             }
 
-            // Step 4d: Incrementally download, parse, and commit new log entries for this file.
+            // Step 4e: Incrementally download, parse, and commit new log entries for this file.
             val fileResult = syncSingleFile(
                 rootBase = rootBase,
                 remoteFile = remoteFile,
@@ -218,8 +247,11 @@ class HttpLogSyncManager(
                 nowMs = nowMs
             )
 
-            // Step 4e: Update live-tail shots, opponent/rally HUD info, and connection state from the file result.
+            // Step 4f: Update live-tail shots, opponent/rally HUD info, and connection state from the file result.
             if (fileResult != null) {
+                if (!isLatestFile) {
+                    finalizedNonLatestFiles.add(remoteFile.fileName)
+                }
                 if (isLatestFile) {
                     if (hasCompletedInitialCatchup) {
                         // After initial catch-up, treat every newly parsed shot in the active file as live.
@@ -413,6 +445,7 @@ class HttpLogSyncManager(
                 watermark = newWatermark,
                 lastShotOutcomeUpdate = output.lastShotOutcomeUpdate
             )
+            cachedWatermarks[remoteFile.fileName] = newWatermark
         }
 
         // Step 8: Return the per-file sync summary to the orchestrating sync loop.

@@ -153,8 +153,113 @@ class HttpLogSyncManagerTest {
         assertEquals(1, res4.newlyIngestedShots.size)
     }
 
+    // Verifies steady-state syncs tail only the active file with zero Room watermark reads and switches when a new file appears.
+    @Test
+    fun `tails single active file after backfill and switches cleanly when new file is created`() = runTest {
+        val file1 = "ALL-11.24.2026.7.20.40.PM.log"
+        val file2 = "ALL-11.26.2026.10.03.06.PM.log"
+        val file3 = "ALL-11.27.2026.9.00.00.AM.log"
+
+        val content1 = """
+            [11/24/2026 19:20:40]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.436.37
+              "paddleHand":"Right",
+            [11/24/2026 19:24:08][207231,23639][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/24/2026 19:24:15][214430,24483][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+        """.trimIndent() + "\n"
+
+        var content2 = """
+            [11/26/2026 22:03:06]Beginning of log "ALL" Full filename: $file2 -- application version -- 0.444.2
+            [11/26/2026 22:03:12][5917,149][RoomPosition]calling MoveUserIntoPosition(TableSideB)
+            [11/26/2026 22:10:25][439242,51195][MPMatch]Sending ball hit to opponent: p:(0.40,1.00,1.50)  v:(0.0,1.8,-7.0)  r:(-9000,0,0)
+        """.trimIndent() + "\n"
+
+        var content3: String? = null
+        val downloadedFiles = mutableListOf<String>()
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> {
+                        val entries = mutableListOf(
+                            """{"name":"$file1","path":"logs/$file1","type":"file","size":"${content1.toByteArray().size}"}""",
+                            """{"name":"$file2","path":"logs/$file2","type":"file","size":"${content2.toByteArray().size}"}"""
+                        )
+                        content3?.let { c3 ->
+                            entries.add("""{"name":"$file3","path":"logs/$file3","type":"file","size":"${c3.toByteArray().size}"}""")
+                        }
+                        MockResponse().setResponseCode(200).setBody("""{"output":[${entries.joinToString(",")}]}""")
+                    }
+                    path.startsWith("/downloadFile?path=") -> {
+                        when {
+                            path.contains(file1) -> {
+                                downloadedFiles.add(file1)
+                                MockResponse().setResponseCode(200).setBody(content1)
+                            }
+                            path.contains(file2) -> {
+                                downloadedFiles.add(file2)
+                                MockResponse().setResponseCode(200).setBody(content2)
+                            }
+                            path.contains(file3) && content3 != null -> {
+                                downloadedFiles.add(file3)
+                                MockResponse().setResponseCode(200).setBody(content3!!)
+                            }
+                            else -> MockResponse().setResponseCode(404)
+                        }
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val manager = HttpLogSyncManager(
+            dao = fakeDao,
+            baseUrl = server.url("/").toString(),
+            zoneId = ZoneOffset.UTC
+        )
+
+        // Initial backfill downloads file1 and file2 and seeds watermarks once.
+        val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
+        assertTrue(res1.connectionState is ServerConnectionState.Tailing)
+        assertEquals(listOf(file1, file2), downloadedFiles)
+        assertEquals(1, fakeDao.watermarkReadAllCalls)
+
+        // Steady-state poll with growth in file2 only downloads file2 and triggers zero Room watermark reads.
+        downloadedFiles.clear()
+        fakeDao.watermarkReadAllCalls = 0
+        fakeDao.watermarkReadSingleCalls = 0
+        content2 += "[11/26/2026 22:10:30][444000,51500][MPMatch]Sending ball hit to opponent: p:(-0.45,1.05,1.50)  v:(0.0,1.9,-7.5)  r:(-10000,0,0)\n"
+        val res2 = manager.syncOnce(nowMs = 2_000_000_010_000L)
+        assertEquals(listOf(file2), downloadedFiles)
+        assertEquals(0, fakeDao.watermarkReadAllCalls)
+        assertEquals(0, fakeDao.watermarkReadSingleCalls)
+        assertEquals(1, res2.newlyIngestedShots.size)
+
+        // Steady-state poll with no changes downloads nothing and performs zero Room reads.
+        downloadedFiles.clear()
+        val res3 = manager.syncOnce(nowMs = 2_000_000_020_000L)
+        assertTrue(downloadedFiles.isEmpty())
+        assertEquals(0, fakeDao.watermarkReadAllCalls)
+        assertEquals(0, fakeDao.watermarkReadSingleCalls)
+        assertEquals(ServerConnectionState.Tailing(file2, com.ettcounter.app.model.TableSide.SIDE_B, com.ettcounter.app.model.DominantHand.RIGHT), res3.connectionState)
+
+        // When file3 appears, file2 is finalized without re-downloading file1, and file3 becomes the active tail.
+        content3 = """
+            [11/27/2026 09:00:00]Beginning of log "ALL" Full filename: $file3 -- application version -- 0.444.2
+            [11/27/2026 09:00:05][5000,100][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/27/2026 09:00:10][10000,200][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+        """.trimIndent() + "\n"
+        val res4 = manager.syncOnce(nowMs = 2_000_000_030_000L)
+        assertEquals(listOf(file3), downloadedFiles)
+        assertTrue(fakeDao.watermarks[file2]!!.isFinalized)
+        assertEquals(1, res4.newlyIngestedShots.size)
+        assertEquals(file3, (res4.connectionState as ServerConnectionState.Tailing).activeFileName)
+    }
+
     // In-memory EttCounterDao fake used to verify sync persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
+        var watermarkReadSingleCalls = 0
+        var watermarkReadAllCalls = 0
         // Stored file watermarks keyed by filename.
         val watermarks = mutableMapOf<String, IngestedFileEntity>()
         // Stored play sessions keyed by sessionId.
@@ -165,9 +270,15 @@ class HttpLogSyncManagerTest {
         val shots = linkedMapOf<String, ShotEventEntity>()
 
         // Returns the watermark for fileName, or null if not yet ingested.
-        override suspend fun getIngestedFile(fileName: String) = watermarks[fileName]
+        override suspend fun getIngestedFile(fileName: String): IngestedFileEntity? {
+            watermarkReadSingleCalls++
+            return watermarks[fileName]
+        }
         // Returns all stored file watermarks.
-        override suspend fun getAllIngestedFiles() = watermarks.values.toList()
+        override suspend fun getAllIngestedFiles(): List<IngestedFileEntity> {
+            watermarkReadAllCalls++
+            return watermarks.values.toList()
+        }
         // Inserts or replaces a file watermark record.
         override suspend fun upsertIngestedFile(entity: IngestedFileEntity) {
             watermarks[entity.fileName] = entity
