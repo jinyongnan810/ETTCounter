@@ -33,12 +33,12 @@ data class ClassifiedShot(
 
 // Stateless classifier converting raw ball physics vectors into table tennis shot metadata.
 object StrokeClassifier {
-    // Minimum contact height in meters to filter out floor bounces or dropped balls.
-    private const val MIN_CONTACT_Y = 0.65f
-    // Maximum lateral table-space X distance in meters for valid player shots.
-    private const val MAX_TABLE_ABS_X = 1.30f
-    // Maximum depth table-space Z distance in meters for valid player shots.
-    private const val MAX_TABLE_ABS_Z = 2.80f
+    // Minimum contact height in meters to filter out floor bounces/spawns while allowing low scoops below table height (0.76m).
+    private const val MIN_CONTACT_Y = 0.20f
+    // Maximum lateral table-space X distance in meters (~1.74m outside 0.7625m sidelines) to allow wide saves/lobs while filtering adjacent tables.
+    private const val MAX_TABLE_ABS_X = 2.50f
+    // Maximum depth table-space Z distance in meters (~3.63m behind 1.37m end lines) to allow deep lobs and far-distance chops.
+    private const val MAX_TABLE_ABS_Z = 5.00f
     // Minimum ball speed in meters per second required to count as a stroke.
     private const val MIN_SPEED_MPS = 1.0f
     // Minimum forward Z velocity toward the opponent side required to filter rebounds.
@@ -48,7 +48,18 @@ object StrokeClassifier {
     // Spin threshold in rev/s (1500 RPM) separating light spin from heavy loops/chops.
     private const val HEAVY_SPIN_REV_PER_SEC = 25.0f       // 1500 rpm / 60
 
-    // Classifies a ball collision into wing, spin, and stroke tier, or returns null if invalid.
+    /**
+     * Classifies a raw ball collision into a [ClassifiedShot] containing wing, spin, and stroke tier,
+     * or returns `null` if the contact fails spatial, speed, or direction sanity filters.
+     *
+     * @param pos World-space contact position of the ball in meters (Y is vertical height, Z runs along table length).
+     * @param vel Post-contact linear velocity of the ball in meters per second.
+     * @param rRateDegPerSec Post-contact angular velocity (spin rate) of the ball in degrees per second.
+     * @param tableSide Which side of the table the player occupies, or [TableSide.SPECTATOR] to infer from geometry.
+     * @param dominantHand Player's playing hand used to orient forehand vs. backhand lateral coordinates.
+     * @param gameState Current rally state from GameLogic used to detect serves.
+     * @param deadzoneMeters Half-width in meters around center X mapped to [Wing.MIDDLE] (0 disables middle wing).
+     */
     fun classify(
         pos: Vec3,
         vel: Vec3,
@@ -58,12 +69,18 @@ object StrokeClassifier {
         gameState: GameState,
         deadzoneMeters: Float = 0.05f
     ): ClassifiedShot? {
+        // Step 1: Height filter — discard low contacts (floor bounces, dropped balls, or spawns below table level).
         if (pos.y < MIN_CONTACT_Y) return null
+
+        // Step 2: Table-space bounds check — discard hits outside the main table corridor (e.g., adjacent lobby tables).
         if (abs(pos.x) > MAX_TABLE_ABS_X || abs(pos.z) > MAX_TABLE_ABS_Z) return null
 
+        // Step 3: Speed threshold — ignore slow nudges or stationary ball touches (< 1.0 m/s) that are not strokes.
         val speedMps = vel.magnitude()
         if (speedMps < MIN_SPEED_MPS) return null
 
+        // Step 4: Table-side resolution — determine whether the striker is on Side A (negative Z) or Side B (positive Z).
+        // When spectating, infer the side from which half of the table the ball is on and require velocity toward the net.
         val isSideA = when (tableSide) {
             TableSide.SIDE_A -> true
             TableSide.SIDE_B -> false
@@ -76,9 +93,14 @@ object StrokeClassifier {
             }
         }
 
+        // Step 5: Forward velocity check — project Z velocity toward the opponent's half (+Z for Side A, -Z for Side B)
+        // and reject balls not traveling forward across the net (e.g., backward deflections or edge rebounds).
         val fwdV = if (isSideA) vel.z else -vel.z
         if (fwdV <= MIN_FORWARD_VZ) return null
 
+        // Step 6: Wing classification — map world X into the hitter's handedness-normalized lateral coordinate.
+        // sideSign flips X when facing -Z from Side B; handSign flips X for left-handed players so positive lat
+        // always corresponds to the player's forehand side.
         val sideSign = if (isSideA) 1f else -1f
         val handSign = if (dominantHand == DominantHand.RIGHT) 1f else -1f
 
@@ -89,18 +111,26 @@ object StrokeClassifier {
             else -> Wing.MIDDLE
         }
 
+        // Step 7: Serve detection — identify serves directly from the GameLogic state machine phase.
         val isServe = gameState == GameState.POST_SERVICE_HIT
 
+        // Step 8: Spin conversion & side normalization — convert deg/s to rev/s and normalize pitch (X) and yaw (Y)
+        // axes by sideSign so positive topRevPerSec always indicates topspin toward the opponent regardless of side.
+        // totalRevPerSec uses the full 3D angular velocity magnitude (including any Z-axis component).
         val topRevPerSec = (rRateDegPerSec.x * sideSign) / 360.0f
         val sideRevPerSec = (rRateDegPerSec.y * sideSign) / 360.0f
         val totalRevPerSec = rRateDegPerSec.magnitude() / 360.0f
 
+        // Step 9: Coarse spin category — bucket normalized topspin/backspin rate into TOPSPIN, CHOP, or FLAT
+        // using the ~400 RPM (6.67 rev/s) threshold.
         val spinType = when {
             topRevPerSec >= LIGHT_SPIN_REV_PER_SEC -> SpinType.TOPSPIN
             topRevPerSec <= -LIGHT_SPIN_REV_PER_SEC -> SpinType.CHOP
             else -> SpinType.FLAT
         }
 
+        // Step 10: Fine-grained stroke tier — combine spin intensity bands (1500 RPM heavy, 400 RPM light)
+        // with post-contact ball speed (>= 11.0 m/s for fast drives vs. flat blocks) to assign a StrokeTier.
         val strokeTier = when {
             topRevPerSec >= HEAVY_SPIN_REV_PER_SEC -> StrokeTier.HEAVY_LOOP
             topRevPerSec >= LIGHT_SPIN_REV_PER_SEC -> StrokeTier.LIGHT_TOPSPIN
@@ -110,6 +140,7 @@ object StrokeClassifier {
             else -> StrokeTier.FLAT_BLOCK
         }
 
+        // Step 11: Assemble and return the classified shot record with all normalized physics metrics.
         return ClassifiedShot(
             wing = wing,
             isServe = isServe,

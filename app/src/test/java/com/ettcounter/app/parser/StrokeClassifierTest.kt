@@ -115,4 +115,32 @@ class StrokeClassifierTest {
         )
         assertNull(sideTable)
     }
+
+    // Verifies low scoops below table height and deep/wide lobs away from the table are classified.
+    @Test
+    fun `allows low scoops below table height and deep or wide lobs`() {
+        val lowScoop = StrokeClassifier.classify(
+            pos = Vec3(0.45f, 0.35f, -1.80f),
+            vel = Vec3(-0.5f, 3.2f, 4.5f),
+            rRateDegPerSec = Vec3(6000f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertNotNull(lowScoop)
+        assertEquals(Wing.FOREHAND, lowScoop!!.wing)
+        assertEquals(SpinType.TOPSPIN, lowScoop.spinType)
+
+        val deepWideLob = StrokeClassifier.classify(
+            pos = Vec3(-1.85f, 0.85f, 3.60f),
+            vel = Vec3(1.2f, 5.8f, -4.2f),
+            rRateDegPerSec = Vec3(3000f, 0f, 0f), // positive X rRate on SideB is backspin/chop
+            tableSide = TableSide.SIDE_B,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertNotNull(deepWideLob)
+        assertEquals(Wing.FOREHAND, deepWideLob!!.wing)
+        assertEquals(SpinType.CHOP, deepWideLob.spinType)
+    }
 }
