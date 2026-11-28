@@ -2,6 +2,7 @@ package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.GameState
+import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.TableSide
@@ -237,5 +238,28 @@ class StrokeClassifierTest {
         )!!
         assertEquals(SpinType.CHOP, heavyChop.spinType)
         assertEquals(StrokeTier.HEAVY_CHOP, heavyChop.strokeTier)
+        assertNull(heavyChop.serveType)
+    }
+
+    // Verifies all six ServeType categories from 3D serve spin vectors.
+    @Test
+    fun `classifies serve types across topspin, sidespin, backspin, combinations, and flat`() {
+        assertEquals(ServeType.TOPSPIN, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = 5f))
+        assertEquals(ServeType.SIDE_TOPSPIN, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = 20f))
+        assertEquals(ServeType.SIDESPIN, ServeType.classify(topRevPerSec = 5f, sideRevPerSec = -30f))
+        assertEquals(ServeType.SIDE_BACKSPIN, ServeType.classify(topRevPerSec = -20f, sideRevPerSec = 25f))
+        assertEquals(ServeType.BACKSPIN, ServeType.classify(topRevPerSec = -25f, sideRevPerSec = -10f))
+        assertEquals(ServeType.FLAT, ServeType.classify(topRevPerSec = 8f, sideRevPerSec = -6f))
+
+        val sideBackspinServe = StrokeClassifier.classify(
+            pos = Vec3(0.40f, 1.10f, -1.90f),
+            vel = Vec3(0f, -0.5f, 5.0f),
+            rRateDegPerSec = Vec3(-9000f, 10800f, 0f), // -25 rev/s backspin, +30 rev/s sidespin
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_SERVICE_HIT
+        )!!
+        assertTrue(sideBackspinServe.isServe)
+        assertEquals(ServeType.SIDE_BACKSPIN, sideBackspinServe.serveType)
     }
 }

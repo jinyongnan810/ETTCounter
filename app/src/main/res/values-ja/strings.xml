@@ -36,6 +36,14 @@
     <string name="spin_flat">フラット</string>
     <string name="spin_top_short">ドライブ</string>
 
+    <!-- Serve Types -->
+    <string name="serve_type_topspin">トップスピン</string>
+    <string name="serve_type_side_topspin">横上回転</string>
+    <string name="serve_type_sidespin">横回転</string>
+    <string name="serve_type_side_backspin">横下回転</string>
+    <string name="serve_type_backspin">下回転</string>
+    <string name="serve_type_flat">ナックル / フラット</string>
+
     <!-- Stroke Tiers -->
     <string name="tier_heavy_loop">ループ / 強ドライブ</string>
     <string name="tier_light_topspin">軽ドライブ / カウンター</string>
@@ -107,11 +115,13 @@
     <string name="match_winrate_overall_badge">全体 %1$.0f%% (%2$d/%3$d)</string>
     <string name="empty_match_winrates">この期間の試合ショット記録はまだありません（フリー練習は除外されます）。</string>
     <string name="empty_match_winrates_undecided">試合ショット %1$d球を記録済み（ポイント勝敗の判定待ち）。</string>
-    <string name="winrate_group_phase">サーブ＆ラリー</string>
+    <string name="winrate_group_phase">サーブ・レシーブ＆ラリー</string>
+    <string name="winrate_group_serve_type">サーブ種別</string>
     <string name="winrate_group_wing">フォア / バック別（ラリー）</string>
     <string name="winrate_group_spin">回転別（ラリー）</string>
     <string name="winrate_group_tier">打法別（ラリー）</string>
     <string name="winrate_label_serve">サーブ</string>
+    <string name="winrate_label_receive">レシーブ</string>
     <string name="winrate_label_rally">ラリー打球</string>
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
@@ -123,9 +133,20 @@
     <string name="winrate_help_rally_body" formatted="false">決定打だけでなく、その打球を打ったポイントで最終的に得点できた割合です。例：フォア 43% (64/150) は、勝敗が決まったポイントで打ったフォア150球のうち、64球が得点したポイント内の打球だったことを意味します（1ラリーでフォアを2球打って得点すると 2/2 加算されます）。</string>
     <string name="winrate_help_serve_title">サーブ</string>
     <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブはフォア/バック・回転・打法別の集計には含まれません。</string>
+    <string name="winrate_help_receive_title">レシーブ</string>
+    <string name="winrate_help_receive_body" formatted="false">レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点も含まれます。</string>
+    <string name="winrate_help_serve_type_title">サーブ種別</string>
+    <string name="winrate_help_serve_type_body" formatted="false">サーブはボールの3D回転から「トップスピン」「横上回転」「横回転」「横下回転」「下回転」「ナックル / フラット」（しきい値 15 回転/秒）に分類されます。なお、ボール軌道のみのログからは順横・巻き込み等のフォーム名は判別できません。</string>
 
     <!-- Stat Tooltips -->
     <string name="tooltip_serve">トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーのフォア/バック・回転・打法別集計からは除外されます。</string>
+    <string name="tooltip_receive">相手サーブを受ける側のポイント勝率です。返球後のラリー、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点を含みます。</string>
+    <string name="tooltip_serve_type_topspin">前進回転が +15 回転/秒（900 RPM）以上で、横回転が控えめ（15 回転/秒未満）のサーブ。</string>
+    <string name="tooltip_serve_type_side_topspin">前進回転（+15 回転/秒以上）と横回転（15 回転/秒以上）を組み合わせたサーブ。</string>
+    <string name="tooltip_serve_type_sidespin">横回転が 15 回転/秒（900 RPM）以上で、上下回転が控えめ（-15〜+15 回転/秒）のサーブ。</string>
+    <string name="tooltip_serve_type_side_backspin">下回転（-15 回転/秒以下）と横回転（15 回転/秒以上）を組み合わせたサーブ。</string>
+    <string name="tooltip_serve_type_backspin">下回転が -15 回転/秒（900 RPM）以下で、横回転が控えめ（15 回転/秒未満）のサーブ。</string>
+    <string name="tooltip_serve_type_flat">上下回転（-15〜+15 回転/秒）と横回転（15 回転/秒未満）がともに控えめなナックル・フラットサーブ。</string>
     <string name="tooltip_rally">サーブ以外のラリー打球（相手コート方向へ 1.0 m/s 以上で飛んだショット）。</string>
     <string name="tooltip_wing_forehand">台のセンターラインより利き手側で打球したショット（3分割では中央から5 cm超、2分割では0 cm超）。ラケット面ではなく打球位置で判定します。</string>
     <string name="tooltip_wing_middle">台のセンターライン付近（±5 cm の中央デッドゾーン内）で打球したショット（設定で「2分割 (0 cm)」を選ぶと0になります）。</string>

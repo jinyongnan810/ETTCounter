@@ -107,6 +107,8 @@ data class ShotEventEntity(
     val wing: String,
     // True if this shot was a serve, false for rally shots.
     val isServe: Boolean,
+    // Spin-based ServeType enum name when isServe is true, or null for rally shots.
+    val serveType: String? = null,
     // Classified spin type name (TOPSPIN, CHOP, or FLAT).
     val spinType: String,
     // Classified stroke tier enum name.
@@ -129,4 +131,42 @@ data class ShotEventEntity(
     val pointOutcome: String? = null,
     // Whether the local player won the rally point containing this shot, or null if undecided.
     val pointWon: Boolean? = null
+)
+
+// Room entity storing a single decided multiplayer point to track true serve and receive point win rates.
+@Entity(
+    tableName = "match_points",
+    indices = [
+        Index("matchId"),
+        Index("timestampMs"),
+        Index("localDate"),
+        Index("localWeek"),
+        Index("localMonth")
+    ]
+)
+data class MatchPointEntity(
+    // Deterministic SHA-1 hash identifying this point for deduplication.
+    @PrimaryKey val pointId: String,
+    // ID of the multiplayer match in which the point was played.
+    val matchId: String,
+    // Wall-clock timestamp when the point ended in epoch milliseconds.
+    val timestampMs: Long,
+    // Local calendar date bucket (yyyy-MM-dd) when the point ended.
+    val localDate: String,
+    // Local ISO week bucket (yyyy-Www) when the point ended.
+    val localWeek: String,
+    // Local calendar month bucket (yyyy-MM) when the point ended.
+    val localMonth: String,
+    // In-game elapsed time in milliseconds when the point ended.
+    val elapsedMs: Long,
+    // In-game simulation frame number when the point ended.
+    val frame: Long,
+    // True when the local player served this point; false when receiving the opponent's serve.
+    val isLocalServe: Boolean,
+    // True if the local player won the point, false if lost.
+    val localWon: Boolean,
+    // Point-ending GameLogic response tag (with PongGameResponse_ prefix stripped).
+    val endOutcome: String,
+    // Number of local shots struck during this point (0 for untouched aces or opponent serve faults).
+    val localHitCount: Int
 )

@@ -69,6 +69,7 @@ import com.ettcounter.app.data.db.ShotTypeWinRate
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
+import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
@@ -812,14 +813,14 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
         } else null
     ) {
         when {
-            winRates.totalMatchShots == 0 -> {
+            winRates.totalMatchShots == 0 && winRates.receive.totalShots == 0 -> {
                 Text(
                     text = stringResource(R.string.empty_match_winrates),
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
             }
-            winRates.totalDecidedShots == 0 -> {
+            winRates.totalDecidedShots == 0 && winRates.receive.decidedShots == 0 -> {
                 Text(
                     text = stringResource(R.string.empty_match_winrates_undecided, winRates.totalMatchShots),
                     style = MaterialTheme.typography.bodySmall,
@@ -827,76 +828,100 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
                 )
             }
             else -> {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        WinRateGroup(
-                            title = stringResource(R.string.winrate_group_phase),
-                            rows = listOf(
-                                WinRateItem(
-                                    label = stringResource(R.string.winrate_label_serve),
-                                    accent = EttColors.Middle,
-                                    stats = winRates.serve,
-                                    tooltip = stringResource(R.string.tooltip_serve)
-                                ),
-                                WinRateItem(
-                                    label = stringResource(R.string.winrate_label_rally),
-                                    accent = EttColors.TextPrimary,
-                                    stats = winRates.rally,
-                                    tooltip = stringResource(R.string.tooltip_rally)
+                        Column(modifier = Modifier.weight(1f)) {
+                            WinRateGroup(
+                                title = stringResource(R.string.winrate_group_phase),
+                                rows = listOf(
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_serve),
+                                        accent = EttColors.Middle,
+                                        stats = winRates.serve,
+                                        tooltip = stringResource(R.string.tooltip_serve)
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_receive),
+                                        accent = EttColors.Backhand,
+                                        stats = winRates.receive,
+                                        tooltip = stringResource(R.string.tooltip_receive)
+                                    ),
+                                    WinRateItem(
+                                        label = stringResource(R.string.winrate_label_rally),
+                                        accent = EttColors.TextPrimary,
+                                        stats = winRates.rally,
+                                        tooltip = stringResource(R.string.tooltip_rally)
+                                    )
                                 )
                             )
-                        )
-                        WinRateGroup(
-                            title = stringResource(R.string.winrate_group_wing),
-                            rows = Wing.entries.map { wing ->
-                                WinRateItem(
-                                    label = localizedWingName(wing.name),
-                                    accent = wingAccentColor(wing),
-                                    stats = winRates.byWing.getValue(wing),
-                                    tooltip = stringResource(wing.tooltipRes)
-                                )
-                            }
-                        )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            WinRateGroup(
+                                title = stringResource(R.string.winrate_group_wing),
+                                rows = Wing.entries.map { wing ->
+                                    WinRateItem(
+                                        label = localizedWingName(wing.name),
+                                        accent = wingAccentColor(wing),
+                                        stats = winRates.byWing.getValue(wing),
+                                        tooltip = stringResource(wing.tooltipRes)
+                                    )
+                                }
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            WinRateGroup(
+                                title = stringResource(R.string.winrate_group_spin),
+                                rows = SpinType.entries.map { spin ->
+                                    WinRateItem(
+                                        label = localizedSpinLabel(spin),
+                                        accent = spinAccentColor(spin),
+                                        stats = winRates.bySpin.getValue(spin),
+                                        tooltip = stringResource(spin.tooltipRes)
+                                    )
+                                }
+                            )
+                        }
                     }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        WinRateGroup(
-                            title = stringResource(R.string.winrate_group_spin),
-                            rows = SpinType.entries.map { spin ->
-                                WinRateItem(
-                                    label = localizedSpinLabel(spin),
-                                    accent = spinAccentColor(spin),
-                                    stats = winRates.bySpin.getValue(spin),
-                                    tooltip = stringResource(spin.tooltipRes)
-                                )
-                            }
-                        )
-                    }
+                        Column(modifier = Modifier.weight(1f)) {
+                            WinRateGroup(
+                                title = stringResource(R.string.winrate_group_serve_type),
+                                rows = ServeType.entries.map { serveType ->
+                                    WinRateItem(
+                                        label = stringResource(serveType.labelRes),
+                                        accent = serveTypeAccentColor(serveType),
+                                        stats = winRates.byServeType.getValue(serveType),
+                                        tooltip = stringResource(serveType.tooltipRes)
+                                    )
+                                }
+                            )
+                        }
 
-                    Column(
-                        modifier = Modifier.weight(1.25f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        WinRateGroup(
-                            title = stringResource(R.string.winrate_group_tier),
-                            rows = StrokeTier.entries.map { tier ->
-                                WinRateItem(
-                                    label = stringResource(tier.labelRes),
-                                    accent = strokeTierAccentColor(tier),
-                                    stats = winRates.byStrokeTier.getValue(tier),
-                                    tooltip = stringResource(tier.tooltipRes)
-                                )
-                            }
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            WinRateGroup(
+                                title = stringResource(R.string.winrate_group_tier),
+                                rows = StrokeTier.entries.map { tier ->
+                                    WinRateItem(
+                                        label = stringResource(tier.labelRes),
+                                        accent = strokeTierAccentColor(tier),
+                                        stats = winRates.byStrokeTier.getValue(tier),
+                                        tooltip = stringResource(tier.tooltipRes)
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -937,6 +962,14 @@ private fun WinRateHelpDialog(onDismiss: () -> Unit) {
                 WinRateHelpSection(
                     title = stringResource(R.string.winrate_help_serve_title),
                     body = stringResource(R.string.winrate_help_serve_body)
+                )
+                WinRateHelpSection(
+                    title = stringResource(R.string.winrate_help_receive_title),
+                    body = stringResource(R.string.winrate_help_receive_body)
+                )
+                WinRateHelpSection(
+                    title = stringResource(R.string.winrate_help_serve_type_title),
+                    body = stringResource(R.string.winrate_help_serve_type_body)
                 )
             }
         },
@@ -1107,6 +1140,14 @@ private fun strokeTierAccentColor(tier: StrokeTier): Color = when (tier) {
     StrokeTier.HEAVY_LOOP, StrokeTier.LIGHT_TOPSPIN -> EttColors.Topspin
     StrokeTier.FAST_DRIVE, StrokeTier.FLAT_BLOCK -> EttColors.Flat
     StrokeTier.PUSH_LIGHT_CHOP, StrokeTier.HEAVY_CHOP -> EttColors.Chop
+}
+
+// Returns the theme accent color for a ServeType category.
+private fun serveTypeAccentColor(serveType: ServeType): Color = when (serveType) {
+    ServeType.TOPSPIN, ServeType.SIDE_TOPSPIN -> EttColors.Topspin
+    ServeType.SIDESPIN -> EttColors.Middle
+    ServeType.SIDE_BACKSPIN, ServeType.BACKSPIN -> EttColors.Chop
+    ServeType.FLAT -> EttColors.Flat
 }
 
 // Returns the localized display string for a SpinType enum.

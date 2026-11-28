@@ -10,9 +10,10 @@ import androidx.room.RoomDatabase
     entities = [
         IngestedFileEntity::class,
         MatchEntity::class,
-        ShotEventEntity::class
+        ShotEventEntity::class,
+        MatchPointEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {

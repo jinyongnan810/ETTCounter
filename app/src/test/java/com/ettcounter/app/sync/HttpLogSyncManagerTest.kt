@@ -4,6 +4,8 @@ import com.ettcounter.app.data.db.EttCounterDao
 import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.IngestedFileEntity
 import com.ettcounter.app.data.db.MatchEntity
+import com.ettcounter.app.data.db.MatchPointEntity
+import com.ettcounter.app.data.db.MatchPointWinRateRow
 import com.ettcounter.app.data.db.MatchShotWinRateRow
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
@@ -354,6 +356,9 @@ class HttpLogSyncManagerTest {
         manager.syncOnce(nowMs = 2_000_000_005_000L)
         assertEquals(2, fakeDao.shots.size)
         assertTrue(fakeDao.shots.values.all { it.pointWon == true })
+        assertEquals(1, fakeDao.points.size)
+        assertTrue(fakeDao.points.values.first().isLocalServe)
+        assertTrue(fakeDao.points.values.first().localWon)
     }
 
     // Verifies all matches and free-hit practice of a day remain intact across match completion, trailing logs, restarts, and multiple log files.
@@ -466,6 +471,8 @@ class HttpLogSyncManagerTest {
         val watermarks = mutableMapOf<String, IngestedFileEntity>()
         // Stored matches keyed by matchId.
         val matches = mutableMapOf<String, MatchEntity>()
+        // Stored decided match points keyed by pointId.
+        val points = linkedMapOf<String, MatchPointEntity>()
         // Stored shot events keyed by hitId in insertion order.
         val shots = linkedMapOf<String, ShotEventEntity>()
 
@@ -505,6 +512,22 @@ class HttpLogSyncManagerTest {
                 idx.toLong() + 1L
             }
         }
+        // Inserts non-duplicate points and returns row IDs or -1L for duplicates.
+        override suspend fun insertPointsIgnoreDuplicates(points: List<MatchPointEntity>): List<Long> {
+            return points.mapIndexed { idx, p ->
+                if (this.points.containsKey(p.pointId)) -1L else {
+                    this.points[p.pointId] = p
+                    idx.toLong() + 1L
+                }
+            }
+        }
+        // Inserts or updates decided points when re-ingesting logs from byte 0.
+        override suspend fun upsertPoints(points: List<MatchPointEntity>): List<Long> {
+            return points.mapIndexed { idx, p ->
+                this.points[p.pointId] = p
+                idx.toLong() + 1L
+            }
+        }
         // Updates the point outcome on a stored shot matching hitId.
         override suspend fun updateShotOutcome(hitId: String, outcome: String) {
             shots[hitId]?.let { shots[hitId] = it.copy(pointOutcome = outcome) }
@@ -524,6 +547,12 @@ class HttpLogSyncManagerTest {
             flowOf(emptyList())
         // Returns an empty flow for single-match shot winrates in tests.
         override fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>> =
+            flowOf(emptyList())
+        // Returns an empty flow for match point winrates in tests.
+        override fun observeMatchPointWinRates(granularity: String, periodKey: String): Flow<List<MatchPointWinRateRow>> =
+            flowOf(emptyList())
+        // Returns an empty flow for single-match point winrates in tests.
+        override fun observeMatchPointWinRatesForMatch(matchId: String): Flow<List<MatchPointWinRateRow>> =
             flowOf(emptyList())
         // Returns an empty flow for daily stats in tests.
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
@@ -553,6 +582,8 @@ class HttpLogSyncManagerTest {
         override fun observeRecentShots(limit: Int): Flow<List<ShotEventEntity>> = flowOf(emptyList())
         // Clears all stored shots.
         override suspend fun deleteAllShots() = shots.clear()
+        // Clears all stored points.
+        override suspend fun deleteAllPoints() = points.clear()
         // Clears all stored matches.
         override suspend fun deleteAllMatches() = matches.clear()
         // Clears all stored file watermarks.

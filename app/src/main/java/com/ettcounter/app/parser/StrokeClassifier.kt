@@ -2,6 +2,7 @@ package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.GameState
+import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.TableSide
@@ -16,6 +17,8 @@ data class ClassifiedShot(
     val wing: Wing,
     // Whether the shot occurred during a serve.
     val isServe: Boolean,
+    // Spin-based serve category when isServe is true, or null for rally shots.
+    val serveType: ServeType?,
     // Primary spin category (topspin, chop, or flat).
     val spinType: SpinType,
     // Fine-grained stroke classification combining spin and speed.
@@ -157,10 +160,13 @@ object StrokeClassifier {
             else -> StrokeTier.FLAT_BLOCK
         }
 
+        val serveType = if (isServe) ServeType.classify(topRevPerSec, sideRevPerSec) else null
+
         // Step 11: Assemble and return the classified shot record with all normalized physics metrics.
         return ClassifiedShot(
             wing = wing,
             isServe = isServe,
+            serveType = serveType,
             spinType = spinType,
             strokeTier = strokeTier,
             speedMps = speedMps,

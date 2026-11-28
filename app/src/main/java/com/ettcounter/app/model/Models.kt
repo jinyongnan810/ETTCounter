@@ -57,6 +57,43 @@ enum class SpinType(
     FLAT(R.string.tooltip_spin_flat)
 }
 
+// Serve spin classification combining vertical topspin/backspin and lateral sidespin axes.
+enum class ServeType(
+    // Localized display label for the serve category.
+    @StringRes val labelRes: Int,
+    // Localized tooltip description explaining the spin thresholds for this serve type.
+    @StringRes val tooltipRes: Int
+) {
+    // Pure or dominant forward topspin serve.
+    TOPSPIN(R.string.serve_type_topspin, R.string.tooltip_serve_type_topspin),
+    // Serve combining forward topspin and significant sidespin.
+    SIDE_TOPSPIN(R.string.serve_type_side_topspin, R.string.tooltip_serve_type_side_topspin),
+    // Pure or dominant lateral sidespin serve with low topspin/backspin.
+    SIDESPIN(R.string.serve_type_sidespin, R.string.tooltip_serve_type_sidespin),
+    // Serve combining backspin and significant sidespin.
+    SIDE_BACKSPIN(R.string.serve_type_side_backspin, R.string.tooltip_serve_type_side_backspin),
+    // Pure or dominant backspin (underspin) serve.
+    BACKSPIN(R.string.serve_type_backspin, R.string.tooltip_serve_type_backspin),
+    // Low-spin flat or float (no-spin) serve.
+    FLAT(R.string.serve_type_flat, R.string.tooltip_serve_type_flat);
+
+    companion object {
+        // Symmetric 15 rev/s (900 RPM) threshold separating active serve spin from flat/float axes.
+        private const val SPIN_THRESHOLD_REV_PER_SEC = 15.0f
+
+        // Classifies a serve from its flight-aligned topspin/backspin and lateral sidespin rates.
+        fun classify(topRevPerSec: Float, sideRevPerSec: Float): ServeType {
+            val hasSide = kotlin.math.abs(sideRevPerSec) >= SPIN_THRESHOLD_REV_PER_SEC
+            return when {
+                topRevPerSec >= SPIN_THRESHOLD_REV_PER_SEC -> if (hasSide) SIDE_TOPSPIN else TOPSPIN
+                topRevPerSec <= -SPIN_THRESHOLD_REV_PER_SEC -> if (hasSide) SIDE_BACKSPIN else BACKSPIN
+                hasSide -> SIDESPIN
+                else -> FLAT
+            }
+        }
+    }
+}
+
 // Detailed stroke classification combining spin magnitude and ball speed.
 enum class StrokeTier(
     // Human-readable display label for the stroke tier.

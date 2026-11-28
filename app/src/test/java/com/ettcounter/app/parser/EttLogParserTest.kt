@@ -1,6 +1,7 @@
 package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
+import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.model.Wing
@@ -289,5 +290,74 @@ class EttLogParserTest {
         assertNull(out.currentOpponent)
         assertEquals(1, out.updatedMatches.size)
         assertEquals(true, out.updatedMatches.first().isWinner)
+    }
+
+    // Verifies true receive-point tracking across returned rallies, missed receives, untouched aces, opponent serve faults, and serveType assignment.
+    @Test
+    fun `tracks true serve and receive points including untouched aces and opponent serve faults`() {
+        val logLines = listOf(
+            """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            // Point 1 (Local Serve: Side + Backspin) -> Local wins
+            """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-9000,10800,0)""",
+            """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:41:52][56500,5150][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
+            // Point 2 (Receive: Untouched opponent ACE -> 0 local hits, localWon = false)
+            """[11/28/2026 11:42:00][64000,6000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:42:01][64500,6050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-6.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:01][64500,6050][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:42:01][64800,6080][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
+            """[11/28/2026 11:42:02][65200,6120][GameLogic]setting current state from PostServiceBounce to PostBounce""",
+            """[11/28/2026 11:42:03][66000,6200][GameLogic]Local Response:PongGameResponse_SenderWin_DoubleBounce""",
+            // Point 3 (Receive: Opponent serve FAULT -> 0 local hits, localWon = true)
+            """[11/28/2026 11:42:10][74000,7000][GameLogic]setting current state from PrePoint to PotentialStrictFaultHeight""",
+            """[11/28/2026 11:42:11][74500,7050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:11][74500,7050][GameLogic]setting current state from PotentialStrictFaultHeight to PostServiceHit""",
+            """[11/28/2026 11:42:12][75200,7120][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
+            // Point 4 (Receive: Local returns serve and wins rally -> 1 local hit, localWon = true)
+            """[11/28/2026 11:42:20][84000,8000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:42:21][84500,8050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:21][84500,8050][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:42:21][84800,8080][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
+            """[11/28/2026 11:42:22][85200,8120][GameLogic]setting current state from PostServiceBounce to PostBounce""",
+            """[11/28/2026 11:42:22][85500,8150][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.4,13.0)  r:(12000,0,0)""",
+            """[11/28/2026 11:42:22][85500,8150][GameLogic]setting current state from PostBounce to PostHit""",
+            """[11/28/2026 11:42:23][86500,8250][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        // Shot 0 is the Side+Backspin serve; Shot 1 is the rally receive shot
+        assertEquals(2, out.newShots.size)
+        assertTrue(out.newShots[0].isServe)
+        assertEquals(ServeType.SIDE_BACKSPIN.name, out.newShots[0].serveType)
+        assertFalse(out.newShots[1].isServe)
+        assertNull(out.newShots[1].serveType)
+
+        // All 4 points recorded: 1 serve point (won) + 3 receive points (1 ace loss, 1 fault win, 1 rally win)
+        assertEquals(4, out.newPoints.size)
+        assertTrue(out.newPoints[0].isLocalServe)
+        assertTrue(out.newPoints[0].localWon)
+        assertEquals(1, out.newPoints[0].localHitCount)
+
+        assertFalse(out.newPoints[1].isLocalServe)
+        assertFalse(out.newPoints[1].localWon)
+        assertEquals(0, out.newPoints[1].localHitCount)
+
+        assertFalse(out.newPoints[2].isLocalServe)
+        assertTrue(out.newPoints[2].localWon)
+        assertEquals(0, out.newPoints[2].localHitCount)
+
+        assertFalse(out.newPoints[3].isLocalServe)
+        assertTrue(out.newPoints[3].localWon)
+        assertEquals(1, out.newPoints[3].localHitCount)
     }
 }

@@ -42,6 +42,14 @@ interface EttCounterDao {
     @Upsert
     suspend fun upsertShots(shots: List<ShotEventEntity>): List<Long>
 
+    // Inserts decided match points while ignoring duplicate pointIds already stored.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPointsIgnoreDuplicates(points: List<MatchPointEntity>): List<Long>
+
+    // Inserts or updates decided match points without deleting existing rows.
+    @Upsert
+    suspend fun upsertPoints(points: List<MatchPointEntity>): List<Long>
+
     // Sets the point outcome on a previously inserted shot if not yet recorded.
     @Query(
         """
@@ -62,7 +70,7 @@ interface EttCounterDao {
     )
     suspend fun updateShotsPointWon(hitIds: List<String>, pointWon: Boolean)
 
-    // Atomically persists a parsed batch of matches, shots, outcome, and watermark.
+    // Atomically persists a parsed batch of matches, shots, points, outcome, and watermark.
     @Transaction
     suspend fun commitParsedBatch(
         matches: List<MatchEntity>,
@@ -70,6 +78,7 @@ interface EttCounterDao {
         watermark: IngestedFileEntity,
         lastShotOutcomeUpdate: Pair<String, String>?,
         pointWonUpdates: List<Pair<String, Boolean>> = emptyList(),
+        points: List<MatchPointEntity> = emptyList(),
         replaceExistingShots: Boolean = false
     ): Int {
         if (matches.isNotEmpty()) {
@@ -116,6 +125,13 @@ interface EttCounterDao {
             val lostIds = pointWonUpdates.filter { !it.second }.map { it.first }
             wonIds.chunked(500).forEach { updateShotsPointWon(it, true) }
             lostIds.chunked(500).forEach { updateShotsPointWon(it, false) }
+        }
+        if (points.isNotEmpty()) {
+            if (replaceExistingShots) {
+                upsertPoints(points)
+            } else {
+                insertPointsIgnoreDuplicates(points)
+            }
         }
         upsertIngestedFile(watermark)
         return insertedCount
@@ -449,6 +465,7 @@ interface EttCounterDao {
         """
         SELECT
             se.isServe,
+            se.serveType,
             se.wing,
             se.spinType,
             se.strokeTier,
@@ -464,7 +481,7 @@ interface EttCounterDao {
             OR (:granularity = 'WEEK' AND COALESCE(m.localWeek, se.localWeek) = :periodKey)
             OR (:granularity = 'MONTH' AND COALESCE(m.localMonth, se.localMonth) = :periodKey)
           )
-        GROUP BY se.isServe, se.wing, se.spinType, se.strokeTier
+        GROUP BY se.isServe, se.serveType, se.wing, se.spinType, se.strokeTier
         """
     )
     fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>>
@@ -474,6 +491,7 @@ interface EttCounterDao {
         """
         SELECT
             isServe,
+            serveType,
             wing,
             spinType,
             strokeTier,
@@ -482,10 +500,44 @@ interface EttCounterDao {
             SUM(CASE WHEN pointWon = 1 THEN 1 ELSE 0 END) AS wonShots
         FROM shot_events
         WHERE matchId = :matchId
-        GROUP BY isServe, wing, spinType, strokeTier
+        GROUP BY isServe, serveType, wing, spinType, strokeTier
         """
     )
     fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>>
+
+    // Streams match point serve/receive winrate totals for the requested period.
+    @Query(
+        """
+        SELECT
+            mp.isLocalServe,
+            COUNT(*) AS totalPoints,
+            SUM(CASE WHEN mp.localWon = 1 THEN 1 ELSE 0 END) AS wonPoints
+        FROM match_points mp
+        LEFT JOIN matches m ON mp.matchId = m.matchId
+        WHERE (
+            :granularity = 'ALL_TIME'
+            OR (:granularity = 'DAY' AND COALESCE(m.localDate, mp.localDate) = :periodKey)
+            OR (:granularity = 'WEEK' AND COALESCE(m.localWeek, mp.localWeek) = :periodKey)
+            OR (:granularity = 'MONTH' AND COALESCE(m.localMonth, mp.localMonth) = :periodKey)
+          )
+        GROUP BY mp.isLocalServe
+        """
+    )
+    fun observeMatchPointWinRates(granularity: String, periodKey: String): Flow<List<MatchPointWinRateRow>>
+
+    // Streams match point serve/receive winrate totals for a single multiplayer match.
+    @Query(
+        """
+        SELECT
+            isLocalServe,
+            COUNT(*) AS totalPoints,
+            SUM(CASE WHEN localWon = 1 THEN 1 ELSE 0 END) AS wonPoints
+        FROM match_points
+        WHERE matchId = :matchId
+        GROUP BY isLocalServe
+        """
+    )
+    fun observeMatchPointWinRatesForMatch(matchId: String): Flow<List<MatchPointWinRateRow>>
 
     // --- Day Activity (Free Practice + Matches) ---
     // Streams aggregated free-hit practice shot statistics (matchId IS NULL) for a given day.
@@ -553,6 +605,10 @@ interface EttCounterDao {
     @Query("DELETE FROM shot_events")
     suspend fun deleteAllShots()
 
+    // Deletes all stored match point rows.
+    @Query("DELETE FROM match_points")
+    suspend fun deleteAllPoints()
+
     // Deletes all stored match rows.
     @Query("DELETE FROM matches")
     suspend fun deleteAllMatches()
@@ -561,10 +617,11 @@ interface EttCounterDao {
     @Query("DELETE FROM ingested_files")
     suspend fun deleteAllWatermarks()
 
-    // Atomically wipes all shots, matches, and file watermarks from the database.
+    // Atomically wipes all shots, points, matches, and file watermarks from the database.
     @Transaction
     suspend fun clearAllData() {
         deleteAllShots()
+        deleteAllPoints()
         deleteAllMatches()
         deleteAllWatermarks()
     }

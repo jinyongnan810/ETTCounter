@@ -36,6 +36,14 @@
     <string name="spin_flat">Flat</string>
     <string name="spin_top_short">Top</string>
 
+    <!-- Serve Types -->
+    <string name="serve_type_topspin">Topspin</string>
+    <string name="serve_type_side_topspin">Side + Topspin</string>
+    <string name="serve_type_sidespin">Sidespin</string>
+    <string name="serve_type_side_backspin">Side + Backspin</string>
+    <string name="serve_type_backspin">Backspin</string>
+    <string name="serve_type_flat">Flat / No-Spin</string>
+
     <!-- Stroke Tiers -->
     <string name="tier_heavy_loop">Loop / Heavy Topspin</string>
     <string name="tier_light_topspin">Light Topspin / Counter</string>
@@ -107,11 +115,13 @@
     <string name="match_winrate_overall_badge">%1$.0f%% overall (%2$d/%3$d)</string>
     <string name="empty_match_winrates">No match shots recorded for this period yet (free practice is excluded).</string>
     <string name="empty_match_winrates_undecided">%1$d match shots recorded, waiting for point outcomes.</string>
-    <string name="winrate_group_phase">Serve &amp; Rally</string>
+    <string name="winrate_group_phase">Serve, Receive &amp; Rally</string>
+    <string name="winrate_group_serve_type">By Serve Type</string>
     <string name="winrate_group_wing">By Wing (Rally)</string>
     <string name="winrate_group_spin">By Spin (Rally)</string>
     <string name="winrate_group_tier">By Stroke Tier (Rally)</string>
     <string name="winrate_label_serve">Serve</string>
+    <string name="winrate_label_receive">Receive</string>
     <string name="winrate_label_rally">Rally Shots</string>
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
@@ -123,9 +133,20 @@
     <string name="winrate_help_rally_body" formatted="false">Shows how often you won the point when you hit that shot—not just the final winning ball. For example, Forehand 43% (64/150) means out of 150 forehand rally shots in decided points, 64 were part of points you won (if you hit 2 forehands in a rally you won, that adds 2/2).</string>
     <string name="winrate_help_serve_title">Serve</string>
     <string name="winrate_help_serve_body" formatted="false">Since you hit one serve per point you serve, Serve % is your true point win rate on your own serve (aces, receive errors, and rallies won after serving). Serves are excluded from Wing, Spin, and Stroke Tier counts.</string>
+    <string name="winrate_help_receive_title">Receive</string>
+    <string name="winrate_help_receive_body" formatted="false">Receive % is your true point win rate when your opponent serves—including rallies started by your return, missed receives, untouched aces, and opponent serve faults.</string>
+    <string name="winrate_help_serve_type_title">By Serve Type</string>
+    <string name="winrate_help_serve_type_body" formatted="false">Serves are classified by 3D ball spin into Topspin, Side + Topspin, Sidespin, Side + Backspin, Backspin, and Flat / No-Spin (15+ rev/s threshold). Motion names like pendulum vs. hook cannot be distinguished from ball-only logs.</string>
 
     <!-- Stat Tooltips -->
     <string name="tooltip_serve">Ball struck right after a serve toss (including warmup serves). Excluded from rally Wing, Spin, and Stroke Tier counts.</string>
+    <string name="tooltip_receive">True point win rate when receiving the opponent\'s serve—includes rallies after returning, receive errors, untouched opponent aces, and opponent serve faults.</string>
+    <string name="tooltip_serve_type_topspin">Serve with +15 rev/s or more forward topspin and minimal sidespin (&lt; 15 rev/s).</string>
+    <string name="tooltip_serve_type_side_topspin">Serve combining +15 rev/s or more topspin with 15 rev/s or more sidespin.</string>
+    <string name="tooltip_serve_type_sidespin">Serve with 15 rev/s or more sidespin and minimal topspin/backspin (-15 to +15 rev/s).</string>
+    <string name="tooltip_serve_type_side_backspin">Serve combining -15 rev/s or lower backspin with 15 rev/s or more sidespin.</string>
+    <string name="tooltip_serve_type_backspin">Serve with -15 rev/s or lower backspin (underspin) and minimal sidespin (&lt; 15 rev/s).</string>
+    <string name="tooltip_serve_type_flat">Low-spin serve with minimal topspin/backspin (-15 to +15 rev/s) and minimal sidespin (&lt; 15 rev/s).</string>
     <string name="tooltip_rally">All non-serve strokes traveling forward toward the opponent at 1.0+ m/s.</string>
     <string name="tooltip_wing_forehand">Ball struck on your dominant-hand side of the table center line (&gt; 5 cm from center in 3-Way mode, or &gt; 0 cm in Binary mode). Based on contact position, not paddle face.</string>
     <string name="tooltip_wing_middle">Ball struck within the ±5 cm center deadzone around the table center line (disabled when Binary 0 cm mode is selected in Settings).</string>

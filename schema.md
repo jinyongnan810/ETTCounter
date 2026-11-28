@@ -6,8 +6,8 @@ ETTCounter persists parsed **Eleven Table Tennis** log data in a local SQLite da
 - **Room database class:** [`EttCounterDatabase`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDatabase.kt)
 - **Entities:** [`Entities.kt`](app/src/main/java/com/ettcounter/app/data/db/Entities.kt)
 - **DAO / Queries:** [`EttCounterDao.kt`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDao.kt)
-- **Exported Room schema:** [`2.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/2.json)
-- **Current schema version:** `2`
+- **Exported Room schema:** [`3.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/3.json)
+- **Current schema version:** `3`
 
 ---
 
@@ -60,6 +60,7 @@ erDiagram
         INTEGER frame
         TEXT wing
         INTEGER isServe "boolean (0/1)"
+        TEXT serveType "nullable"
         TEXT spinType
         TEXT strokeTier
         REAL speedMps
@@ -73,7 +74,23 @@ erDiagram
         INTEGER pointWon "nullable boolean"
     }
 
+    match_points {
+        TEXT pointId PK
+        TEXT matchId "indexed"
+        INTEGER timestampMs
+        TEXT localDate
+        TEXT localWeek
+        TEXT localMonth
+        INTEGER elapsedMs
+        INTEGER frame
+        INTEGER isLocalServe "boolean (0/1)"
+        INTEGER localWon "boolean (0/1)"
+        TEXT endOutcome
+        INTEGER localHitCount
+    }
+
     matches |o..o{ shot_events : "matchId (nullable; logical)"
+    matches ||..o{ match_points : "matchId (logical)"
 ```
 
 ---
@@ -170,6 +187,7 @@ Stores each validated and classified local-player ball contact (serves and rally
 | `frame` | `INTEGER` | `Long` | `NOT NULL` | In-game simulation frame index at contact. |
 | `wing` | `TEXT` | `String` | `NOT NULL` | `Wing` enum name: `FOREHAND`, `BACKHAND`, or `MIDDLE`. |
 | `isServe` | `INTEGER` | `Boolean` | `NOT NULL` | `1` when struck in `POST_SERVICE_HIT` state (serve); `0` for rally shots. |
+| `serveType` | `TEXT` | `String?` | `NULL` | `ServeType` enum name (`TOPSPIN`, `SIDE_TOPSPIN`, `SIDESPIN`, `SIDE_BACKSPIN`, `BACKSPIN`, `FLAT`) when `isServe = 1`; `NULL` for rally shots. |
 | `spinType` | `TEXT` | `String` | `NOT NULL` | `SpinType` enum name: `TOPSPIN`, `CHOP`, or `FLAT`. |
 | `strokeTier` | `TEXT` | `String` | `NOT NULL` | `StrokeTier` enum name: `HEAVY_LOOP`, `LIGHT_TOPSPIN`, `FAST_DRIVE`, `FLAT_BLOCK`, `PUSH_LIGHT_CHOP`, or `HEAVY_CHOP`. |
 | `speedMps` | `REAL` | `Float` | `NOT NULL` | Post-contact ball speed in meters per second (`m/s`). |
@@ -181,3 +199,33 @@ Stores each validated and classified local-player ball contact (serves and rally
 | `contactZ` | `REAL` | `Float` | `NOT NULL` | Depth table-space contact coordinate in meters. |
 | `pointOutcome` | `TEXT` | `String?` | `NULL` | Point-ending `GameLogic` response tag (with `PongGameResponse_` prefix stripped) if this shot ended the point; `NULL` otherwise. |
 | `pointWon` | `INTEGER` | `Boolean?` | `NULL` | `1` if the local player won the rally point containing this shot, `0` if lost, or `NULL` if undecided. |
+
+---
+
+### 4. `match_points` (`MatchPointEntity`)
+
+Stores one row per decided multiplayer point so serve and receive point win rates (including untouched opponent aces and opponent serve faults) are tracked accurately.
+
+- **Primary Key:** `pointId`
+- **Foreign Keys:** None
+- **Indexes:**
+  - `index_match_points_matchId` (`matchId`)
+  - `index_match_points_timestampMs` (`timestampMs`)
+  - `index_match_points_localDate` (`localDate`)
+  - `index_match_points_localWeek` (`localWeek`)
+  - `index_match_points_localMonth` (`localMonth`)
+
+| Column | SQLite Type | Kotlin Type | Nullable | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `pointId` | `TEXT` | `String` | `NOT NULL` | **PK.** Deterministic SHA-1 hex digest of `fileName\|matchId\|wallTimeMs\|elapsedMs\|frame\|isLocalServe`. |
+| `matchId` | `TEXT` | `String` | `NOT NULL` | Active `matches.matchId` in which the point was played. |
+| `timestampMs` | `INTEGER` | `Long` | `NOT NULL` | Wall-clock timestamp when the point ended (epoch ms). |
+| `localDate` | `TEXT` | `String` | `NOT NULL` | Local calendar date bucket (`yyyy-MM-dd`). |
+| `localWeek` | `TEXT` | `String` | `NOT NULL` | Local ISO-8601 week bucket (`yyyy-Www`). |
+| `localMonth` | `TEXT` | `String` | `NOT NULL` | Local calendar month bucket (`yyyy-MM`). |
+| `elapsedMs` | `INTEGER` | `Long` | `NOT NULL` | In-game elapsed time when the point ended (ms). |
+| `frame` | `INTEGER` | `Long` | `NOT NULL` | In-game simulation frame index when the point ended. |
+| `isLocalServe` | `INTEGER` | `Boolean` | `NOT NULL` | `1` if the local player served this point; `0` if receiving the opponent's serve. |
+| `localWon` | `INTEGER` | `Boolean` | `NOT NULL` | `1` if the local player won the point; `0` if lost. |
+| `endOutcome` | `TEXT` | `String` | `NOT NULL` | Point-ending `GameLogic` response tag (with `PongGameResponse_` prefix stripped). |
+| `localHitCount` | `INTEGER` | `Int` | `NOT NULL` | Number of local shots struck during this point (`0` on untouched aces or opponent serve faults). |

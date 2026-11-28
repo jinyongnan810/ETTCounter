@@ -413,8 +413,9 @@ class HttpLogSyncManager(
             activeOpponentElo = output.currentOpponentElo
         )
 
-        // Step 7: Atomically commit new shots, match updates, and watermark if anything changed.
+        // Step 7: Atomically commit new shots, points, match updates, and watermark if anything changed.
         if (output.newShots.isNotEmpty() ||
+            output.newPoints.isNotEmpty() ||
             output.updatedMatches.isNotEmpty() ||
             output.pointWonUpdates.isNotEmpty() ||
             output.lastShotOutcomeUpdate != null ||
@@ -425,6 +426,7 @@ class HttpLogSyncManager(
             dao.commitParsedBatch(
                 matches = output.updatedMatches,
                 shots = output.newShots,
+                points = output.newPoints,
                 watermark = newWatermark,
                 lastShotOutcomeUpdate = output.lastShotOutcomeUpdate,
                 pointWonUpdates = output.pointWonUpdates,

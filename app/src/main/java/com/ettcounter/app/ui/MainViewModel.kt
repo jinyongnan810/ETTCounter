@@ -134,7 +134,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Streams shot winrates for the currently drilled-down match on the Today tab.
     private val todaySelectedMatchWinRatesFlow: Flow<MatchShotWinRateSummary> = _todaySelectedActivity.flatMapLatest { activity ->
         if (activity is DayActivitySelection.Match) {
-            dao.observeMatchShotWinRatesForMatch(activity.matchId).map { MatchShotWinRateSummary.fromRows(it) }
+            combine(
+                dao.observeMatchShotWinRatesForMatch(activity.matchId),
+                dao.observeMatchPointWinRatesForMatch(activity.matchId)
+            ) { shotRows, pointRows ->
+                MatchShotWinRateSummary.fromRows(shotRows, pointRows)
+            }
         } else {
             flowOf(MatchShotWinRateSummary.EMPTY)
         }
@@ -255,7 +260,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Streams shot winrates for the currently drilled-down match, if a match is selected.
     private val selectedMatchWinRatesFlow: Flow<MatchShotWinRateSummary> = _selectedActivity.flatMapLatest { activity ->
         if (activity is DayActivitySelection.Match) {
-            dao.observeMatchShotWinRatesForMatch(activity.matchId).map { MatchShotWinRateSummary.fromRows(it) }
+            combine(
+                dao.observeMatchShotWinRatesForMatch(activity.matchId),
+                dao.observeMatchPointWinRatesForMatch(activity.matchId)
+            ) { shotRows, pointRows ->
+                MatchShotWinRateSummary.fromRows(shotRows, pointRows)
+            }
         } else {
             flowOf(MatchShotWinRateSummary.EMPTY)
         }
@@ -266,7 +276,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (key == null) {
             flowOf(MatchShotWinRateSummary.EMPTY)
         } else {
-            dao.observeMatchShotWinRates(gran.name, key).map { MatchShotWinRateSummary.fromRows(it) }
+            combine(
+                dao.observeMatchShotWinRates(gran.name, key),
+                dao.observeMatchPointWinRates(gran.name, key)
+            ) { shotRows, pointRows ->
+                MatchShotWinRateSummary.fromRows(shotRows, pointRows)
+            }
         }
     }
 
