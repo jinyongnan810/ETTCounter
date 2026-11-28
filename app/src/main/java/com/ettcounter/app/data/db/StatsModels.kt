@@ -33,10 +33,12 @@ data class PeriodCountStats(
     val avgSpeedMps: Float,
     // Peak rally shot speed in meters per second.
     val maxSpeedMps: Float,
-    // Mean rally shot spin rate in revolutions per second.
-    val avgTotalRevPerSec: Float,
-    // Peak rally shot spin rate in revolutions per second.
-    val maxTotalRevPerSec: Float
+    // Peak rally topspin rate in revolutions per second.
+    val maxTopRevPerSec: Float,
+    // Peak rally backspin magnitude in revolutions per second.
+    val maxBackRevPerSec: Float,
+    // Peak rally horizontal (sidespin) magnitude in revolutions per second.
+    val maxSideRevPerSec: Float
 ) {
     // Percentage of rally shots struck on the forehand wing.
     val forehandPct: Float
@@ -75,10 +77,12 @@ data class FreePracticeSummaryRow(
     val avgSpeedMps: Float,
     // Peak rally shot speed in meters per second.
     val maxSpeedMps: Float,
-    // Mean rally shot spin rate in revolutions per second.
-    val avgTotalRevPerSec: Float,
-    // Peak rally shot spin rate in revolutions per second.
-    val maxTotalRevPerSec: Float
+    // Peak rally topspin rate in revolutions per second.
+    val maxTopRevPerSec: Float,
+    // Peak rally backspin magnitude in revolutions per second.
+    val maxBackRevPerSec: Float,
+    // Peak rally horizontal (sidespin) magnitude in revolutions per second.
+    val maxSideRevPerSec: Float
 ) {
     // True when at least one rally shot or serve was recorded in free-hit practice on this day.
     val hasShots: Boolean
@@ -125,10 +129,12 @@ data class MatchSummaryRow(
     val avgSpeedMps: Float,
     // Peak rally shot speed in meters per second.
     val maxSpeedMps: Float,
-    // Mean rally shot spin rate in revolutions per second.
-    val avgTotalRevPerSec: Float,
-    // Peak rally shot spin rate in revolutions per second.
-    val maxTotalRevPerSec: Float
+    // Peak rally topspin rate in revolutions per second.
+    val maxTopRevPerSec: Float,
+    // Peak rally backspin magnitude in revolutions per second.
+    val maxBackRevPerSec: Float,
+    // Peak rally horizontal (sidespin) magnitude in revolutions per second.
+    val maxSideRevPerSec: Float
 )
 
 // Raw grouped match shot counts and win totals returned by Room for winrate aggregation.

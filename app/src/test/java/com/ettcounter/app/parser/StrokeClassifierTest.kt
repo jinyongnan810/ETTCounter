@@ -244,17 +244,17 @@ class StrokeClassifierTest {
     // Verifies all six ServeType categories from 3D serve spin vectors.
     @Test
     fun `classifies serve types across topspin, sidespin, backspin, combinations, and flat`() {
-        assertEquals(ServeType.TOPSPIN, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = 5f))
-        assertEquals(ServeType.SIDE_TOPSPIN, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = 20f))
-        assertEquals(ServeType.SIDESPIN, ServeType.classify(topRevPerSec = 5f, sideRevPerSec = -30f))
-        assertEquals(ServeType.SIDE_BACKSPIN, ServeType.classify(topRevPerSec = -20f, sideRevPerSec = 25f))
-        assertEquals(ServeType.BACKSPIN, ServeType.classify(topRevPerSec = -25f, sideRevPerSec = -10f))
-        assertEquals(ServeType.FLAT, ServeType.classify(topRevPerSec = 8f, sideRevPerSec = -6f))
+        assertEquals(ServeType.TOPSPIN, ServeType.classify(topRevPerSec = 35f, sideRevPerSec = 10f))
+        assertEquals(ServeType.SIDE_TOPSPIN, ServeType.classify(topRevPerSec = 35f, sideRevPerSec = 35f))
+        assertEquals(ServeType.SIDESPIN, ServeType.classify(topRevPerSec = 10f, sideRevPerSec = -35f))
+        assertEquals(ServeType.SIDE_BACKSPIN, ServeType.classify(topRevPerSec = -35f, sideRevPerSec = 35f))
+        assertEquals(ServeType.BACKSPIN, ServeType.classify(topRevPerSec = -35f, sideRevPerSec = -10f))
+        assertEquals(ServeType.FLAT, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = -20f))
 
         val sideBackspinServe = StrokeClassifier.classify(
             pos = Vec3(0.40f, 1.10f, -1.90f),
             vel = Vec3(0f, -0.5f, 5.0f),
-            rRateDegPerSec = Vec3(-9000f, 10800f, 0f), // -25 rev/s backspin, +30 rev/s sidespin
+            rRateDegPerSec = Vec3(-12600f, 12600f, 0f), // -35 rev/s backspin, +35 rev/s sidespin
             tableSide = TableSide.SIDE_A,
             dominantHand = DominantHand.RIGHT,
             gameState = GameState.POST_SERVICE_HIT

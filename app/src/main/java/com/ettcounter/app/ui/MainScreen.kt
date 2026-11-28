@@ -425,7 +425,9 @@ private fun TodayContent(
                         R.string.stats_speed_spin,
                         ts.avgSpeedMps,
                         ts.maxSpeedMps,
-                        ts.maxTotalRevPerSec
+                        ts.maxTopRevPerSec,
+                        ts.maxBackRevPerSec,
+                        ts.maxSideRevPerSec
                     )
                 )
             }
@@ -1482,8 +1484,9 @@ private fun FreePracticeDetailView(
                     R.string.activity_breakdown_speed_spin,
                     freePractice.avgSpeedMps,
                     freePractice.maxSpeedMps,
-                    freePractice.avgTotalRevPerSec,
-                    freePractice.maxTotalRevPerSec
+                    freePractice.maxTopRevPerSec,
+                    freePractice.maxBackRevPerSec,
+                    freePractice.maxSideRevPerSec
                 )
             )
         }
@@ -1611,8 +1614,9 @@ private fun MatchDetailView(
                     R.string.activity_breakdown_speed_spin,
                     match.avgSpeedMps,
                     match.maxSpeedMps,
-                    match.avgTotalRevPerSec,
-                    match.maxTotalRevPerSec
+                    match.maxTopRevPerSec,
+                    match.maxBackRevPerSec,
+                    match.maxSideRevPerSec
                 )
             )
         }

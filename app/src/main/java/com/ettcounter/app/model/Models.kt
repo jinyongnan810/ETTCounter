@@ -78,8 +78,8 @@ enum class ServeType(
     FLAT(R.string.serve_type_flat, R.string.tooltip_serve_type_flat);
 
     companion object {
-        // Symmetric 15 rev/s (900 RPM) threshold separating active serve spin from flat/float axes.
-        private const val SPIN_THRESHOLD_REV_PER_SEC = 15.0f
+        // Symmetric 30 rev/s (1,800 RPM) threshold separating active serve spin from flat/float axes.
+        private const val SPIN_THRESHOLD_REV_PER_SEC = 30.0f
 
         // Classifies a serve from its flight-aligned topspin/backspin and lateral sidespin rates.
         fun classify(topRevPerSec: Float, sideRevPerSec: Float): ServeType {

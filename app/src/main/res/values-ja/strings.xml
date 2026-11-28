@@ -60,7 +60,7 @@
     <string name="subtitle_serves_matches">サーブ: %1$d · 試合: %2$d</string>
     <string name="section_today_breakdown">今日の内訳</string>
     <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから「同期」を押してください。</string>
-    <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転: %3$.1f 回転/秒</string>
+    <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
     <string name="empty_today_activity">今日の練習・試合記録はまだありません。</string>
     <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
 
@@ -108,7 +108,7 @@
     <string name="free_practice_row_counts">%1$d (フォア %2$d / バック %3$d)</string>
     <string name="free_practice_detail_header">フリー練習 · %1$s</string>
     <string name="activity_breakdown_title">ショット内訳（ラリー %1$d · サーブ %2$d）</string>
-    <string name="activity_breakdown_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 平均/最大回転: %3$.1f / %4$.1f 回転/秒</string>
+    <string name="activity_breakdown_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
 
     <!-- Match Shot Winrates -->
     <string name="section_match_winrates">試合ショット別勝率（フリー練習除外）</string>
@@ -143,7 +143,7 @@
     <string name="winrate_help_receive_title">レシーブ</string>
     <string name="winrate_help_receive_body" formatted="false">レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点も含まれます。</string>
     <string name="winrate_help_serve_type_title">サーブ種別</string>
-    <string name="winrate_help_serve_type_body" formatted="false">サーブはボールの3D回転から「トップスピン」「横上回転」「横回転」「横下回転」「下回転」「ナックル / フラット」（しきい値 15 回転/秒）に分類されます。なお、ボール軌道のみのログからは順横・巻き込み等のフォーム名は判別できません。</string>
+    <string name="winrate_help_serve_type_body" formatted="false">サーブはボールの3D回転から「トップスピン」「横上回転」「横回転」「横下回転」「下回転」「ナックル / フラット」（しきい値 30 回転/秒）に分類されます。なお、ボール軌道のみのログからは順横・巻き込み等のフォーム名は判別できません。</string>
     <string name="winrate_help_rally_length_title">エース＆打球数別勝率</string>
     <string name="winrate_help_rally_length_body" formatted="false">サービスエース率は自分のサーブ権におけるノータッチエース率、被サービスエース率は相手サーブ権でのノータッチ被エース率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
 
@@ -156,12 +156,12 @@
     <string name="tooltip_within_5">双方の合計打球数が 1〜5 打で決着したポイントの勝率。</string>
     <string name="tooltip_5_to_9">双方の合計打球数が 5〜9 打だったラリーのポイント勝率。</string>
     <string name="tooltip_10_plus">双方の合計打球数が 10 打以上の長いラリーにおけるポイント勝率。</string>
-    <string name="tooltip_serve_type_topspin">前進回転が +15 回転/秒（900 RPM）以上で、横回転が控えめ（15 回転/秒未満）のサーブ。</string>
-    <string name="tooltip_serve_type_side_topspin">前進回転（+15 回転/秒以上）と横回転（15 回転/秒以上）を組み合わせたサーブ。</string>
-    <string name="tooltip_serve_type_sidespin">横回転が 15 回転/秒（900 RPM）以上で、上下回転が控えめ（-15〜+15 回転/秒）のサーブ。</string>
-    <string name="tooltip_serve_type_side_backspin">下回転（-15 回転/秒以下）と横回転（15 回転/秒以上）を組み合わせたサーブ。</string>
-    <string name="tooltip_serve_type_backspin">下回転が -15 回転/秒（900 RPM）以下で、横回転が控えめ（15 回転/秒未満）のサーブ。</string>
-    <string name="tooltip_serve_type_flat">上下回転（-15〜+15 回転/秒）と横回転（15 回転/秒未満）がともに控えめなナックル・フラットサーブ。</string>
+    <string name="tooltip_serve_type_topspin">前進回転が +30 回転/秒（1,800 RPM）以上で、横回転が控えめ（30 回転/秒未満）のサーブ。</string>
+    <string name="tooltip_serve_type_side_topspin">前進回転（+30 回転/秒以上）と横回転（30 回転/秒以上）を組み合わせたサーブ。</string>
+    <string name="tooltip_serve_type_sidespin">横回転が 30 回転/秒（1,800 RPM）以上で、上下回転が控えめ（-30〜+30 回転/秒）のサーブ。</string>
+    <string name="tooltip_serve_type_side_backspin">下回転（-30 回転/秒以下）と横回転（30 回転/秒以上）を組み合わせたサーブ。</string>
+    <string name="tooltip_serve_type_backspin">下回転が -30 回転/秒（1,800 RPM）以下で、横回転が控えめ（30 回転/秒未満）のサーブ。</string>
+    <string name="tooltip_serve_type_flat">上下回転（-30〜+30 回転/秒）と横回転（30 回転/秒未満）がともに控えめなナックル・フラットサーブ。</string>
     <string name="tooltip_rally">サーブ以外のラリー打球（相手コート方向へ 1.0 m/s 以上で飛んだショット）。</string>
     <string name="tooltip_wing_forehand">台のセンターラインより利き手側で打球したショット（3分割では中央から5 cm超、2分割では0 cm超）。ラケット面ではなく打球位置で判定します。</string>
     <string name="tooltip_wing_middle">台のセンターライン付近（±5 cm の中央デッドゾーン内）で打球したショット（設定で「2分割 (0 cm)」を選ぶと0になります）。</string>
@@ -176,7 +176,7 @@
     <string name="tooltip_tier_push_light_chop">中程度の下回転（-15〜-40 回転/秒 / 900〜2,400 RPM）のツッツキ・軽カット。</string>
     <string name="tooltip_tier_heavy_chop">強い下回転（-40 回転/秒 / 2,400 RPM 以上）がかかった強カット・ブツ切り。</string>
     <string name="tooltip_speed_spin_title">速度・回転数の計測</string>
-    <string name="tooltip_speed_spin_desc">ラリー打球のインパクト直後のボール初速（m/s）と3次元合成回転数（回転/秒、上・下・横回転の合成。1 回転/秒 = 60 RPM）です。</string>
+    <string name="tooltip_speed_spin_desc">ラリー打球のインパクト直後のボール初速（m/s）と、上回転（トップ）・下回転（バック）・横回転（水平）の最大回転数（回転/秒、1 回転/秒 = 60 RPM）です。</string>
 
     <!-- Match Cards & Details -->
     <string name="match_time_format">HH:mm</string>

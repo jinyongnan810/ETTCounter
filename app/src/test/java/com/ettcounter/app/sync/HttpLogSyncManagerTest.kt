@@ -563,11 +563,11 @@ class HttpLogSyncManagerTest {
         override fun observeMonthlyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns a zeroed all-time stats flow for tests.
         override fun observeAllTimeStats(): Flow<PeriodCountStats> = flowOf(
-            PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
+            PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
         )
         // Returns a zeroed stats flow for the requested localDate in tests.
         override fun observeStatsForDate(localDate: String): Flow<PeriodCountStats> = flowOf(
-            PeriodCountStats(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
+            PeriodCountStats(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
         )
         // Returns an empty flow for weekly daily breakdowns in tests.
         override fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
@@ -575,7 +575,7 @@ class HttpLogSyncManagerTest {
         override fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns a zeroed free-hit practice summary flow for the requested localDate in tests.
         override fun observeFreePracticeSummaryForDate(localDate: String): Flow<FreePracticeSummaryRow> = flowOf(
-            FreePracticeSummaryRow(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f)
+            FreePracticeSummaryRow(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
         )
         // Returns an empty flow for daily match summaries in tests.
         override fun observeMatchSummariesForDate(localDate: String): Flow<List<MatchSummaryRow>> = flowOf(emptyList())
