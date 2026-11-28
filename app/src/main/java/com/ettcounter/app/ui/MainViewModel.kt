@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ettcounter.app.EttCounterApplication
 import com.ettcounter.app.R
+import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.data.db.SessionSummaryRow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -57,7 +59,9 @@ data class HistoryUiState(
     // Currently opened session for match drill-down, or null when viewing the list.
     val selectedSession: SessionSummaryRow? = null,
     // Multiplayer matches belonging to selectedSession.
-    val matchesInSelectedSession: List<MatchSummaryRow> = emptyList()
+    val matchesInSelectedSession: List<MatchSummaryRow> = emptyList(),
+    // Match shot winrates (excluding free practice) for the currently selected period.
+    val matchShotWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY
 )
 
 // AndroidViewModel exposing sync status, today/historical stats streams, and user actions.
@@ -153,6 +157,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (sid != null) dao.observeMatchSummariesForSession(sid) else flowOf(emptyList())
     }
 
+    // Streams match-only shot winrate metrics (free practice excluded) for the selected period.
+    private val matchShotWinRatesFlow: Flow<MatchShotWinRateSummary> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
+        if (key == null) {
+            flowOf(MatchShotWinRateSummary.EMPTY)
+        } else {
+            dao.observeMatchShotWinRates(gran.name, key).map { MatchShotWinRateSummary.fromRows(it) }
+        }
+    }
+
     // Combined StateFlow supplying all data needed by the History & Stats tab.
     val historyState: StateFlow<HistoryUiState> = combine(
         _granularity,
@@ -161,7 +174,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         chartBreakdownFlow,
         allSessionsFlow,
         _selectedSessionId,
-        matchesInSessionFlow
+        matchesInSessionFlow,
+        matchShotWinRatesFlow
     ) { values ->
         val gran = values[0] as PeriodGranularity
         @Suppress("UNCHECKED_CAST")
@@ -174,6 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selectedSessionId = values[5] as String?
         @Suppress("UNCHECKED_CAST")
         val matches = values[6] as List<MatchSummaryRow>
+        val matchWinRates = values[7] as MatchShotWinRateSummary
 
         val safeIdx = rawIdx.coerceIn(0, (list.size - 1).coerceAtLeast(0))
         val selectedStats = list.getOrNull(safeIdx)
@@ -193,7 +208,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             chartBreakdown = chartData,
             filteredSessions = filteredSessions,
             selectedSession = selectedSession,
-            matchesInSelectedSession = matches
+            matchesInSelectedSession = matches,
+            matchShotWinRates = matchWinRates
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HistoryUiState())
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,20 +55,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ettcounter.app.R
+import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.data.db.SessionSummaryRow
 import com.ettcounter.app.data.db.ShotEventEntity
+import com.ettcounter.app.data.db.ShotTypeWinRate
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
+import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.Wing
 import com.ettcounter.app.ui.components.PeriodStackedBarChart
 import com.ettcounter.app.ui.components.SetupDiagnosticsCard
@@ -613,6 +618,9 @@ private fun HistoryAndStatsContent(
                 }
             }
 
+            // Match Shot Win Rates (Free Practice Excluded)
+            MatchShotWinRatesCard(winRates = history.matchShotWinRates)
+
             // Bottom Split: Every Day/Week/Month Table + Sessions in Selected Period
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -703,6 +711,220 @@ private fun HistoryAndStatsContent(
         }
     }
 }
+
+// Displays match-only shot winrates (free practice excluded) broken down by phase, wing, spin, and stroke tier.
+@Composable
+private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
+    SectionCard(
+        title = stringResource(R.string.section_match_winrates),
+        modifier = Modifier.fillMaxWidth(),
+        trailing = if (winRates.totalDecidedShots > 0) {
+            {
+                Text(
+                    text = stringResource(
+                        R.string.match_winrate_overall_badge,
+                        winRates.overall.winRatePct,
+                        winRates.totalWonShots,
+                        winRates.totalDecidedShots
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = winRateColor(winRates.overall)
+                )
+            }
+        } else null
+    ) {
+        when {
+            winRates.totalMatchShots == 0 -> {
+                Text(
+                    text = stringResource(R.string.empty_match_winrates),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
+            }
+            winRates.totalDecidedShots == 0 -> {
+                Text(
+                    text = stringResource(R.string.empty_match_winrates_undecided, winRates.totalMatchShots),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
+            }
+            else -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        WinRateGroup(
+                            title = stringResource(R.string.winrate_group_phase),
+                            rows = listOf(
+                                Triple(stringResource(R.string.winrate_label_serve), EttColors.Middle, winRates.serve),
+                                Triple(stringResource(R.string.winrate_label_rally), EttColors.TextPrimary, winRates.rally)
+                            )
+                        )
+                        WinRateGroup(
+                            title = stringResource(R.string.winrate_group_wing),
+                            rows = Wing.entries.map { wing ->
+                                Triple(localizedWingName(wing.name), wingAccentColor(wing), winRates.byWing.getValue(wing))
+                            }
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        WinRateGroup(
+                            title = stringResource(R.string.winrate_group_spin),
+                            rows = SpinType.entries.map { spin ->
+                                Triple(localizedSpinLabel(spin), spinAccentColor(spin), winRates.bySpin.getValue(spin))
+                            }
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1.25f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        WinRateGroup(
+                            title = stringResource(R.string.winrate_group_tier),
+                            rows = StrokeTier.entries.map { tier ->
+                                Triple(stringResource(tier.labelRes), strokeTierAccentColor(tier), winRates.byStrokeTier.getValue(tier))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Renders a titled group of shot winrate bars.
+@Composable
+private fun WinRateGroup(
+    title: String,
+    rows: List<Triple<String, Color, ShotTypeWinRate>>
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = EttColors.TextSecondary
+        )
+        rows.forEach { (label, accent, stats) ->
+            WinRateRow(label = label, accent = accent, stats = stats)
+        }
+    }
+}
+
+// Renders a single shot type winrate row with label, fraction/percentage, and progress bar.
+@Composable
+private fun WinRateRow(
+    label: String,
+    accent: Color,
+    stats: ShotTypeWinRate
+) {
+    val barColor = winRateColor(stats)
+    val valueText = if (stats.decidedShots > 0) {
+        stringResource(R.string.winrate_value_pct, stats.winRatePct, stats.wonShots, stats.decidedShots)
+    } else {
+        stringResource(R.string.winrate_value_none)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).padding(end = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (stats.decidedShots > 0) barColor else EttColors.TextSecondary
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(EttColors.SurfaceVariant)
+        ) {
+            if (stats.decidedShots > 0 && stats.wonShots > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth((stats.winRatePct / 100f).coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(barColor)
+                )
+            }
+        }
+    }
+}
+
+// Maps winrate percentage to semantic green/amber/red indicator colors.
+private fun winRateColor(stats: ShotTypeWinRate): Color = when {
+    stats.decidedShots == 0 -> EttColors.TextSecondary
+    stats.winRatePct >= 50f -> EttColors.Forehand
+    stats.winRatePct >= 40f -> EttColors.Warning
+    else -> EttColors.Error
+}
+
+// Returns the theme accent color for a Wing category.
+private fun wingAccentColor(wing: Wing): Color = when (wing) {
+    Wing.FOREHAND -> EttColors.Forehand
+    Wing.BACKHAND -> EttColors.Backhand
+    Wing.MIDDLE -> EttColors.Middle
+}
+
+// Returns the theme accent color for a SpinType category.
+private fun spinAccentColor(spin: SpinType): Color = when (spin) {
+    SpinType.TOPSPIN -> EttColors.Topspin
+    SpinType.CHOP -> EttColors.Chop
+    SpinType.FLAT -> EttColors.Flat
+}
+
+// Returns the theme accent color for a StrokeTier category.
+private fun strokeTierAccentColor(tier: StrokeTier): Color = when (tier) {
+    StrokeTier.HEAVY_LOOP, StrokeTier.LIGHT_TOPSPIN -> EttColors.Topspin
+    StrokeTier.FAST_DRIVE, StrokeTier.FLAT_BLOCK -> EttColors.Flat
+    StrokeTier.PUSH_LIGHT_CHOP, StrokeTier.HEAVY_CHOP -> EttColors.Chop
+}
+
+// Returns the localized display string for a SpinType enum.
+@Composable
+private fun localizedSpinLabel(spin: SpinType): String = stringResource(
+    when (spin) {
+        SpinType.TOPSPIN -> R.string.spin_topspin
+        SpinType.CHOP -> R.string.spin_chop_push
+        SpinType.FLAT -> R.string.spin_flat
+    }
+)
 
 // Renders a clickable summary card row representing one play session in the history list.
 @Composable

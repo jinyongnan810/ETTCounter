@@ -199,4 +199,66 @@ class EttLogParserTest {
         assertEquals(1, out.newShots.size)
         assertEquals(Wing.BACKHAND.name, out.newShots.first().wing)
     }
+
+    // Verifies all local shots in a match rally inherit pointWon (including opponent errors/winners) while warmup stays outside matches.
+    @Test
+    fun `tags all local shots in a rally point with pointWon across local and opponent endings`() {
+        val logLines = listOf(
+            """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            // Free practice / warmup hit before MatchCreated -> matchId must be null
+            """[11/28/2026 11:41:10][15000,1000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(8000,0,0)""",
+            // MatchCreated starts a match
+            """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            // Point 1: Local serve -> opponent returns -> local forehand topspin -> opponent error (SenderLoss) => both local shots won!
+            """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-4000,0,0)""",
+            """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:41:52][56500,5150][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:53][57500,5250][GameLogic]setting current state from PostBounce to PostHit""",
+            """[11/28/2026 11:41:53][57500,5250][MPMatch]Sending ball hit to opponent: p:(0.40,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(10000,0,0)""",
+            """[11/28/2026 11:41:54][58500,5350][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.0,-5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:55][59500,5450][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
+            // Point 2: Local backhand -> opponent hits winner (SenderWin) => local shot lost!
+            """[11/28/2026 11:42:00][64500,6000][GameLogic]setting current state from PrePoint to PostBounce""",
+            """[11/28/2026 11:42:01][65500,6100][MPMatch]Sending ball hit to opponent: p:(-0.40,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(-8000,0,0)""",
+            """[11/28/2026 11:42:02][66500,6200][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-12.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:03][67500,6300][GameLogic]Local Response:PongGameResponse_SenderWin_DoubleBounce""",
+            // Point 3: Local error directly (SenderLoss) => local shot lost!
+            """[11/28/2026 11:42:10][74500,7000][GameLogic]setting current state from PrePoint to PostBounce""",
+            """[11/28/2026 11:42:11][75500,7100][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.0,6.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:12][76500,7200][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
+            // Point 4: Local direct winner (SenderWin) => local shot won!
+            """[11/28/2026 11:42:20][84500,8000][GameLogic]setting current state from PrePoint to PostBounce""",
+            """[11/28/2026 11:42:21][85500,8100][MPMatch]Sending ball hit to opponent: p:(0.45,0.95,-1.50)  v:(0.0,1.4,13.0)  r:(12000,0,0)""",
+            """[11/28/2026 11:42:22][86500,8200][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            sessionId = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(6, out.newShots.size)
+        // Shot 0: warmup (no matchId)
+        assertNull(out.newShots[0].matchId)
+        // Shots 1..5: inside match 78963129
+        assertTrue(out.newShots.drop(1).all { it.matchId == "78963129" })
+        // Point 1: serve + forehand topspin both won
+        assertTrue(out.newShots[1].isServe)
+        assertEquals(true, out.newShots[1].pointWon)
+        assertEquals(Wing.FOREHAND.name, out.newShots[2].wing)
+        assertEquals(true, out.newShots[2].pointWon)
+        // Point 2: opponent winner -> local shot lost
+        assertEquals(Wing.BACKHAND.name, out.newShots[3].wing)
+        assertEquals(false, out.newShots[3].pointWon)
+        // Point 3: local unforced error -> local shot lost
+        assertEquals(false, out.newShots[4].pointWon)
+        // Point 4: local clean winner -> local shot won
+        assertEquals(true, out.newShots[5].pointWon)
+    }
 }

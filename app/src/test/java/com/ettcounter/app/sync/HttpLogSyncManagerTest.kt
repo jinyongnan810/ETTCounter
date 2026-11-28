@@ -3,6 +3,7 @@ package com.ettcounter.app.sync
 import com.ettcounter.app.data.db.EttCounterDao
 import com.ettcounter.app.data.db.IngestedFileEntity
 import com.ettcounter.app.data.db.MatchEntity
+import com.ettcounter.app.data.db.MatchShotWinRateRow
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.data.db.PlaySessionEntity
@@ -309,6 +310,52 @@ class HttpLogSyncManagerTest {
         assertTrue(match.endedAtMs > match.startedAtMs)
     }
 
+    // Verifies deferred pointWon updates apply to all shots of a rally spanning two incremental sync batches.
+    @Test
+    fun `updates pointWon across batches when point ends in a later sync`() = runTest {
+        val file1 = "ALL-11.28.2026.11.40.55.AM.log"
+        var content = """
+            [11/28/2026 11:40:55]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.444.2
+            [11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}
+            [11/28/2026 11:41:00][4000,150][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}]}]}
+            [11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss
+            [11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-4000,0,0)
+            [11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit
+        """.trimIndent() + "\n"
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> MockResponse().setResponseCode(200).setBody(
+                        """{"output":[{"name":"$file1","path":"logs/$file1","type":"file","size":"${content.toByteArray().size}"}]}"""
+                    )
+                    path.startsWith("/downloadFile?path=") -> MockResponse().setResponseCode(200).setBody(content)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+        manager.syncOnce(nowMs = 2_000_000_000_000L)
+        assertEquals(1, fakeDao.shots.size)
+        assertEquals(null, fakeDao.shots.values.first().pointWon)
+
+        // Append opponent return + local rally shot + opponent error ending the point in batch 2.
+        content += """
+            [11/28/2026 11:41:52][56500,5150][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)
+            [11/28/2026 11:41:53][57500,5250][GameLogic]setting current state from PostBounce to PostHit
+            [11/28/2026 11:41:53][57500,5250][MPMatch]Sending ball hit to opponent: p:(0.40,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(10000,0,0)
+            [11/28/2026 11:41:54][58500,5350][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.0,-5.0)  r:(0,0,0)
+            [11/28/2026 11:41:55][59500,5450][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide
+        """.trimIndent() + "\n"
+
+        manager.syncOnce(nowMs = 2_000_000_005_000L)
+        assertEquals(2, fakeDao.shots.size)
+        assertTrue(fakeDao.shots.values.all { it.pointWon == true })
+    }
+
     // In-memory EttCounterDao fake used to verify sync persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
         var watermarkReadSingleCalls = 0
@@ -372,6 +419,19 @@ class HttpLogSyncManagerTest {
         override suspend fun updateShotOutcome(hitId: String, outcome: String) {
             shots[hitId]?.let { shots[hitId] = it.copy(pointOutcome = outcome) }
         }
+        // Updates pointWon on stored shots matching hitIds if not yet recorded.
+        override suspend fun updateShotsPointWon(hitIds: List<String>, pointWon: Boolean) {
+            hitIds.forEach { hitId ->
+                shots[hitId]?.let { existing ->
+                    if (existing.pointWon == null) {
+                        shots[hitId] = existing.copy(pointWon = pointWon)
+                    }
+                }
+            }
+        }
+        // Returns an empty flow for match shot winrates in tests.
+        override fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>> =
+            flowOf(emptyList())
         // Returns an empty flow for daily stats in tests.
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         // Returns an empty flow for weekly stats in tests.

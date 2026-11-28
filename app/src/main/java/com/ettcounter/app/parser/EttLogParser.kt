@@ -26,6 +26,8 @@ data class ParserOutput(
     val updatedMatches: List<MatchEntity>,
     // Pending outcome update (hitId to outcome) for a shot emitted in an earlier batch.
     val lastShotOutcomeUpdate: Pair<String, String>?,
+    // Pending rally point win/loss updates (hitId to localWon) for shots emitted in earlier batches.
+    val pointWonUpdates: List<Pair<String, Boolean>> = emptyList(),
     // ETT application version string observed in the log, if seen.
     val appVersion: String?,
     // Local player username observed in authentication JSON, if seen.
@@ -166,12 +168,17 @@ class EttLogParser(
     // Persisted MatchCreated start timestamps keyed by matchId across batches.
     private val matchStartTimes = mutableMapOf<String, Long>()
 
+    // Hit IDs of all local shots struck during the currently active rally point.
+    private val pointLocalHitIds = mutableListOf<String>()
+
     // Shots accumulated for the current batch before drainOutput() is called.
     private val batchShots = mutableListOf<ShotEventEntity>()
     // Matches created or updated during the current batch keyed by matchId.
     private val batchMatches = mutableMapOf<String, MatchEntity>()
     // Pending outcome update for a shot emitted prior to the current batch.
     private var batchLastOutcome: Pair<String, String>? = null
+    // Pending point win/loss updates for shots emitted prior to the current batch.
+    private val batchPointWonUpdates = mutableMapOf<String, Boolean>()
 
     // Parses a single line from an ETT log file and updates internal parser and batch state.
     fun processLine(rawLine: String) {
@@ -251,12 +258,16 @@ class EttLogParser(
                     val sameFrame = (lastLocalHitFrame == frame && frame >= 0L) ||
                         (lastLocalHitElapsedMs >= 0L && abs(lastLocalHitElapsedMs - elapsedMs) <= 25L)
                     if (sameFrame) {
-                        val idx = batchShots.indexOfLast { it.hitId == lastLocalHitId }
+                        val serveHitId = lastLocalHitId!!
+                        val idx = batchShots.indexOfLast { it.hitId == serveHitId }
                         if (idx >= 0 && !batchShots[idx].isServe) {
                             batchShots[idx] = batchShots[idx].copy(isServe = true)
                             currentRallyStreak = 1
                             if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
                         }
+                        // A serve starts a new point, so drop any earlier pre-serve hits from pointLocalHitIds.
+                        pointLocalHitIds.clear()
+                        pointLocalHitIds.add(serveHitId)
                     }
                 }
             }
@@ -298,31 +309,49 @@ class EttLogParser(
 
             line.contains("[MPMatch]Received ball hit from opponent:") -> {
                 // Opponent return extends the active rally streak and shifts last-hitter ownership to OPPONENT.
+                lastHitter = Hitter.OPPONENT
                 if (afterWatermark) {
                     currentRallyStreak += 1
                     if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
-                    lastHitter = Hitter.OPPONENT
                 }
             }
 
             line.contains("[GameLogic]Local Response:") || line.contains("[GameLogic]Remote Response:") -> {
-                // A non-Continue/Reset response ends the point: attach outcome to the last local shot and reset rally.
+                // A non-Continue response ends or resets the point: tag all local shots in the point with win/loss.
                 val resp = line.substringAfter("Response:").trim().removePrefix("PongGameResponse_")
-                if (resp != "Continue" && resp != "Reset") {
-                    if (afterWatermark && lastHitter == Hitter.LOCAL && lastLocalHitId != null) {
-                        val hitId = lastLocalHitId!!
-                        val idx = batchShots.indexOfLast { it.hitId == hitId }
-                        if (idx >= 0) {
-                            // Shot was emitted in this batch: update it in place.
-                            batchShots[idx] = batchShots[idx].copy(pointOutcome = resp)
-                        } else {
-                            // Shot was already persisted in an earlier batch: emit a deferred outcome update.
-                            batchLastOutcome = hitId to resp
+                if (resp != "Continue") {
+                    if (resp != "Reset") {
+                        val localWon = resolveLocalPointOutcome(resp, lastHitter)
+                        if (afterWatermark) {
+                            if (lastHitter == Hitter.LOCAL && lastLocalHitId != null) {
+                                val hitId = lastLocalHitId!!
+                                val idx = batchShots.indexOfLast { it.hitId == hitId }
+                                if (idx >= 0) {
+                                    // Shot was emitted in this batch: update it in place.
+                                    batchShots[idx] = batchShots[idx].copy(pointOutcome = resp)
+                                } else {
+                                    // Shot was already persisted in an earlier batch: emit a deferred outcome update.
+                                    batchLastOutcome = hitId to resp
+                                }
+                            }
+                            if (localWon != null && pointLocalHitIds.isNotEmpty()) {
+                                val batchIndexById = batchShots.withIndex().associate { it.value.hitId to it.index }
+                                for (hitId in pointLocalHitIds) {
+                                    val idx = batchIndexById[hitId]
+                                    if (idx != null) {
+                                        batchShots[idx] = batchShots[idx].copy(pointWon = localWon)
+                                    } else {
+                                        batchPointWonUpdates[hitId] = localWon
+                                    }
+                                }
+                            }
                         }
                     }
+                    pointLocalHitIds.clear()
+                    lastHitter = null
+                    lastLocalHitId = null
                     if (afterWatermark) {
                         currentRallyStreak = 0
-                        lastHitter = null
                     }
                 }
             }
@@ -345,6 +374,7 @@ class EttLogParser(
             newShots = batchShots.toList(),
             updatedMatches = batchMatches.values.toList(),
             lastShotOutcomeUpdate = batchLastOutcome,
+            pointWonUpdates = batchPointWonUpdates.entries.map { it.key to it.value },
             appVersion = appVersion,
             localPlayerName = localPlayerName,
             localPlayerId = localPlayerId,
@@ -363,6 +393,7 @@ class EttLogParser(
         batchShots.clear()
         batchMatches.clear()
         batchLastOutcome = null
+        batchPointWonUpdates.clear()
         return output
     }
 
@@ -471,6 +502,16 @@ class EttLogParser(
 
         pendingMpTossElapsedMs = -1L
 
+        val hitId = buildHitId(fileName, wallTimeMs, elapsedMs, frame, pos)
+        if (classified.isServe) {
+            pointLocalHitIds.clear()
+        }
+        pointLocalHitIds.add(hitId)
+        lastHitter = Hitter.LOCAL
+        lastLocalHitId = hitId
+        lastLocalHitElapsedMs = elapsedMs
+        lastLocalHitFrame = frame
+
         // Step 3: During watermark replay, return true (valid shot for dedup) without mutating rally streaks or DB batch.
         if (!afterWatermark) return true
 
@@ -482,8 +523,7 @@ class EttLogParser(
         }
         if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
 
-        // Step 5: Construct a deterministic ShotEventEntity, append to batchShots, and track local shot ownership.
-        val hitId = buildHitId(fileName, wallTimeMs, elapsedMs, frame, pos)
+        // Step 5: Construct a deterministic ShotEventEntity and append to batchShots.
         val buckets = TimeBucketFormatter.fromEpochMillis(wallTimeMs, zoneId)
         val shot = ShotEventEntity(
             hitId = hitId,
@@ -508,10 +548,6 @@ class EttLogParser(
             contactZ = pos.z
         )
         batchShots.add(shot)
-        lastHitter = Hitter.LOCAL
-        lastLocalHitId = hitId
-        lastLocalHitElapsedMs = elapsedMs
-        lastLocalHitFrame = frame
         return true
     }
 
@@ -590,6 +626,10 @@ class EttLogParser(
                 currentOpponentElo = oppElo
                 gameState = GameState.PRE_POINT
                 pendingMpTossElapsedMs = -1L
+                pointLocalHitIds.clear()
+                lastHitter = null
+                lastLocalHitId = null
+                if (afterWatermark) currentRallyStreak = 0
                 if (afterWatermark) {
                     val existing = batchMatches[matchId]
                     batchMatches[matchId] = MatchEntity(
@@ -628,8 +668,24 @@ class EttLogParser(
                     currentOpponentElo = null
                     gameState = GameState.NULL_STATE
                     pendingMpTossElapsedMs = -1L
+                    pointLocalHitIds.clear()
+                    lastHitter = null
+                    lastLocalHitId = null
+                    if (afterWatermark) currentRallyStreak = 0
                 }
             }
+        }
+    }
+
+    // Resolves whether the local player won (true), lost (false), or had an undecided/non-scoring response (null).
+    private fun resolveLocalPointOutcome(resp: String, hitter: Hitter?): Boolean? {
+        if (hitter == null) return null
+        return when {
+            resp.startsWith("SenderWin", ignoreCase = true) -> hitter == Hitter.LOCAL
+            resp.startsWith("SenderLoss", ignoreCase = true) -> hitter == Hitter.OPPONENT
+            resp.startsWith("ReceiverWin", ignoreCase = true) -> hitter == Hitter.OPPONENT
+            resp.startsWith("ReceiverLoss", ignoreCase = true) -> hitter == Hitter.LOCAL
+            else -> null
         }
     }
 

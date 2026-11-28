@@ -167,5 +167,7 @@ data class ShotEventEntity(
     // Depth contact position along the table in meters.
     val contactZ: Float,
     // Point outcome tag if this shot ended the point, or null otherwise.
-    val pointOutcome: String? = null
+    val pointOutcome: String? = null,
+    // Whether the local player won the rally point containing this shot, or null if undecided.
+    val pointWon: Boolean? = null
 )

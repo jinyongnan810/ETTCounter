@@ -63,6 +63,16 @@ interface EttCounterDao {
     )
     suspend fun updateShotOutcome(hitId: String, outcome: String)
 
+    // Sets the rally point win/loss flag on previously inserted shots if not yet recorded.
+    @Query(
+        """
+        UPDATE shot_events
+        SET pointWon = :pointWon
+        WHERE hitId IN (:hitIds) AND pointWon IS NULL
+        """
+    )
+    suspend fun updateShotsPointWon(hitIds: List<String>, pointWon: Boolean)
+
     // Atomically persists a parsed batch of session, matches, shots, outcome, and watermark.
     @Transaction
     suspend fun commitParsedBatch(
@@ -71,6 +81,7 @@ interface EttCounterDao {
         shots: List<ShotEventEntity>,
         watermark: IngestedFileEntity,
         lastShotOutcomeUpdate: Pair<String, String>?,
+        pointWonUpdates: List<Pair<String, Boolean>> = emptyList(),
         replaceExistingShots: Boolean = false
     ): Int {
         upsertSession(session)
@@ -96,6 +107,12 @@ interface EttCounterDao {
         }
         if (lastShotOutcomeUpdate != null) {
             updateShotOutcome(lastShotOutcomeUpdate.first, lastShotOutcomeUpdate.second)
+        }
+        if (pointWonUpdates.isNotEmpty()) {
+            val wonIds = pointWonUpdates.filter { it.second }.map { it.first }
+            val lostIds = pointWonUpdates.filter { !it.second }.map { it.first }
+            wonIds.chunked(500).forEach { updateShotsPointWon(it, true) }
+            lostIds.chunked(500).forEach { updateShotsPointWon(it, false) }
         }
         upsertIngestedFile(watermark)
         return insertedCount
@@ -290,6 +307,30 @@ interface EttCounterDao {
         """
     )
     fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>>
+
+    // Streams match-only shot winrate groupings (free practice excluded) for the requested period.
+    @Query(
+        """
+        SELECT
+            isServe,
+            wing,
+            spinType,
+            strokeTier,
+            COUNT(*) AS totalShots,
+            SUM(CASE WHEN pointWon IS NOT NULL THEN 1 ELSE 0 END) AS decidedShots,
+            SUM(CASE WHEN pointWon = 1 THEN 1 ELSE 0 END) AS wonShots
+        FROM shot_events
+        WHERE matchId IS NOT NULL
+          AND (
+            :granularity = 'ALL_TIME'
+            OR (:granularity = 'DAY' AND localDate = :periodKey)
+            OR (:granularity = 'WEEK' AND localWeek = :periodKey)
+            OR (:granularity = 'MONTH' AND localMonth = :periodKey)
+          )
+        GROUP BY isServe, wing, spinType, strokeTier
+        """
+    )
+    fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>>
 
     // --- Sessions & Matches ---
     // Streams all play sessions with their aggregated shot counts and speed/spin peaks.

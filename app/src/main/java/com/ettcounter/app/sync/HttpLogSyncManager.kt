@@ -425,6 +425,8 @@ class HttpLogSyncManager(
         // Step 7: Atomically commit new shots, match updates, session metadata, and watermark if anything changed.
         if (output.newShots.isNotEmpty() ||
             output.updatedMatches.isNotEmpty() ||
+            output.pointWonUpdates.isNotEmpty() ||
+            output.lastShotOutcomeUpdate != null ||
             bytesConsumedResult > 0L ||
             existingWatermark == null ||
             newWatermark.isFinalized != existingWatermark.isFinalized
@@ -435,6 +437,7 @@ class HttpLogSyncManager(
                 shots = output.newShots,
                 watermark = newWatermark,
                 lastShotOutcomeUpdate = output.lastShotOutcomeUpdate,
+                pointWonUpdates = output.pointWonUpdates,
                 replaceExistingShots = existingWatermark == null || offset == 0L
             )
             cachedWatermarks[remoteFile.fileName] = newWatermark

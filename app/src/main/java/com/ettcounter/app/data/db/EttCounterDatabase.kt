@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MatchEntity::class,
         ShotEventEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {
@@ -53,6 +53,14 @@ abstract class EttCounterDatabase : RoomDatabase() {
             }
         }
 
+        // Migration adding per-shot point win/loss tracking and clearing watermarks to backfill existing logs.
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE shot_events ADD COLUMN pointWon INTEGER DEFAULT NULL")
+                db.execSQL("DELETE FROM ingested_files")
+            }
+        }
+
         // Returns the singleton EttCounterDatabase, building it lazily if needed.
         fun getInstance(context: Context): EttCounterDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -61,7 +69,7 @@ abstract class EttCounterDatabase : RoomDatabase() {
                     EttCounterDatabase::class.java,
                     "ettcounter.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

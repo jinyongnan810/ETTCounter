@@ -36,6 +36,14 @@
     <string name="spin_flat">フラット</string>
     <string name="spin_top_short">ドライブ</string>
 
+    <!-- Stroke Tiers -->
+    <string name="tier_heavy_loop">ループ / 強ドライブ</string>
+    <string name="tier_light_topspin">軽ドライブ / カウンター</string>
+    <string name="tier_fast_drive">スピードドライブ / スマッシュ</string>
+    <string name="tier_flat_block">ブロック / ストップ</string>
+    <string name="tier_push_light_chop">ツッツキ / 軽カット</string>
+    <string name="tier_heavy_chop">強カット</string>
+
     <!-- Today -->
     <string name="card_forehand_title">フォアハンド (FH側)</string>
     <string name="card_backhand_title">バックハンド (BH側)</string>
@@ -77,6 +85,20 @@
     <string name="session_date_format">M月d日 HH:mm</string>
     <string name="session_row_subtitle">試合: %1$d · 最高連続: %2$d · ドライブ %3$d / カット %4$d</string>
     <string name="session_row_counts">%1$d (%2$d/%3$d)</string>
+
+    <!-- Match Shot Winrates -->
+    <string name="section_match_winrates">試合ショット別勝率（フリー練習除外）</string>
+    <string name="match_winrate_overall_badge">全体 %1$.0f%% (%2$d/%3$d)</string>
+    <string name="empty_match_winrates">この期間の試合ショット記録はまだありません（フリー練習は除外されます）。</string>
+    <string name="empty_match_winrates_undecided">試合ショット %1$d球を記録済み（ポイント勝敗の判定待ち）。</string>
+    <string name="winrate_group_phase">サーブ＆ラリー</string>
+    <string name="winrate_group_wing">フォア / バック別（ラリー）</string>
+    <string name="winrate_group_spin">回転別（ラリー）</string>
+    <string name="winrate_group_tier">打法別（ラリー）</string>
+    <string name="winrate_label_serve">サーブ</string>
+    <string name="winrate_label_rally">ラリー打球</string>
+    <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
+    <string name="winrate_value_none">— (0/0)</string>
 
     <!-- Session Drill-Down -->
     <string name="session_header">セッション: %1$s</string>

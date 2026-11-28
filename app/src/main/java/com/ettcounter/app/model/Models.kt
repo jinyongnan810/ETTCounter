@@ -54,20 +54,22 @@ enum class SpinType {
 // Detailed stroke classification combining spin magnitude and ball speed.
 enum class StrokeTier(
     // Human-readable display label for the stroke tier.
-    val label: String
+    val label: String,
+    // Localized string resource ID for the stroke tier label.
+    @StringRes val labelRes: Int
 ) {
     // High-RPM topspin loop stroke.
-    HEAVY_LOOP("Loop / Heavy Topspin"),
+    HEAVY_LOOP("Loop / Heavy Topspin", R.string.tier_heavy_loop),
     // Moderate-RPM topspin counter or drive.
-    LIGHT_TOPSPIN("Light Topspin / Counter"),
+    LIGHT_TOPSPIN("Light Topspin / Counter", R.string.tier_light_topspin),
     // High-speed flat drive or smash.
-    FAST_DRIVE("Fast Drive / Smash"),
+    FAST_DRIVE("Fast Drive / Smash", R.string.tier_fast_drive),
     // Low-speed flat block or drop shot.
-    FLAT_BLOCK("Flat Block / Drop"),
+    FLAT_BLOCK("Flat Block / Drop", R.string.tier_flat_block),
     // Moderate backspin push or light chop.
-    PUSH_LIGHT_CHOP("Push / Light Chop"),
+    PUSH_LIGHT_CHOP("Push / Light Chop", R.string.tier_push_light_chop),
     // High-RPM backspin heavy chop.
-    HEAVY_CHOP("Heavy Chop")
+    HEAVY_CHOP("Heavy Chop", R.string.tier_heavy_chop)
 }
 
 // Rally state machine phases parsed from ETT GameLogic logs.

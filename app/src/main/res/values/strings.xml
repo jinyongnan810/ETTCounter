@@ -36,6 +36,14 @@
     <string name="spin_flat">Flat</string>
     <string name="spin_top_short">Top</string>
 
+    <!-- Stroke Tiers -->
+    <string name="tier_heavy_loop">Loop / Heavy Topspin</string>
+    <string name="tier_light_topspin">Light Topspin / Counter</string>
+    <string name="tier_fast_drive">Fast Drive / Smash</string>
+    <string name="tier_flat_block">Flat Block / Drop</string>
+    <string name="tier_push_light_chop">Push / Light Chop</string>
+    <string name="tier_heavy_chop">Heavy Chop</string>
+
     <!-- Today -->
     <string name="card_forehand_title">FOREHAND (FH-SIDE)</string>
     <string name="card_backhand_title">BACKHAND (BH-SIDE)</string>
@@ -77,6 +85,20 @@
     <string name="session_date_format">MMM d HH:mm</string>
     <string name="session_row_subtitle">Matches: %1$d · Best Streak: %2$d · Top %3$d / Chop %4$d</string>
     <string name="session_row_counts">%1$d (%2$d/%3$d)</string>
+
+    <!-- Match Shot Winrates -->
+    <string name="section_match_winrates">Match Shot Win Rate (Practice Excluded)</string>
+    <string name="match_winrate_overall_badge">%1$.0f%% overall (%2$d/%3$d)</string>
+    <string name="empty_match_winrates">No match shots recorded for this period yet (free practice is excluded).</string>
+    <string name="empty_match_winrates_undecided">%1$d match shots recorded, waiting for point outcomes.</string>
+    <string name="winrate_group_phase">Serve &amp; Rally</string>
+    <string name="winrate_group_wing">By Wing (Rally)</string>
+    <string name="winrate_group_spin">By Spin (Rally)</string>
+    <string name="winrate_group_tier">By Stroke Tier (Rally)</string>
+    <string name="winrate_label_serve">Serve</string>
+    <string name="winrate_label_rally">Rally Shots</string>
+    <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
+    <string name="winrate_value_none">— (0/0)</string>
 
     <!-- Session Drill-Down -->
     <string name="session_header">Session: %1$s</string>
