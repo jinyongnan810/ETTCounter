@@ -8,6 +8,7 @@ import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.model.Vec3
 import com.ettcounter.app.model.Wing
 import kotlin.math.abs
+import kotlin.math.hypot
 
 // Output of classifying a single valid paddle-to-ball contact.
 data class ClassifiedShot(
@@ -43,10 +44,16 @@ object StrokeClassifier {
     private const val MIN_SPEED_MPS = 1.0f
     // Minimum forward Z velocity toward the opponent side required to filter rebounds.
     private const val MIN_FORWARD_VZ = 0.5f
-    // Spin threshold in rev/s (~400 RPM) separating flat shots from topspin/chop.
-    private const val LIGHT_SPIN_REV_PER_SEC = 400f / 60f   // ~6.67 rev/s
-    // Spin threshold in rev/s (1500 RPM) separating light spin from heavy loops/chops.
-    private const val HEAVY_SPIN_REV_PER_SEC = 25.0f       // 1500 rpm / 60
+    // Topspin threshold in rev/s (1,800 RPM) separating flat hits from topspin strokes.
+    private const val LIGHT_TOPSPIN_REV_PER_SEC = 30.0f
+    // Heavy loop topspin threshold in rev/s (6,000 RPM).
+    private const val HEAVY_LOOP_REV_PER_SEC = 100.0f
+    // Backspin threshold in rev/s (-900 RPM) separating flat hits from pushes/chops.
+    private const val LIGHT_CHOP_REV_PER_SEC = -15.0f
+    // Heavy chop backspin threshold in rev/s (-2,400 RPM).
+    private const val HEAVY_CHOP_REV_PER_SEC = -40.0f
+    // Post-contact ball speed threshold in m/s (~43 km/h) for fast drives and smashes.
+    private const val FAST_DRIVE_SPEED_MPS = 12.0f
 
     /**
      * Classifies a raw ball collision into a [ClassifiedShot] containing wing, spin, and stroke tier,
@@ -119,29 +126,34 @@ object StrokeClassifier {
             gameState == GameState.POST_TOSS ||
             gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT
 
-        // Step 8: Spin conversion & side normalization — convert deg/s to rev/s and normalize pitch (X) and yaw (Y)
-        // axes by sideSign so positive topRevPerSec always indicates topspin toward the opponent regardless of side.
-        // totalRevPerSec uses the full 3D angular velocity magnitude (including any Z-axis component).
-        val topRevPerSec = (rRateDegPerSec.x * sideSign) / 360.0f
+        // Step 8: Spin conversion & flight-aligned projection — project horizontal angular velocity onto the axis
+        // perpendicular to horizontal flight so crosscourt loops/chops retain full spin magnitude, and normalize
+        // positive topRevPerSec as forward topspin along the ball's flight direction.
+        val horizSpeed = hypot(vel.x, vel.z)
+        val (hx, hz) = if (horizSpeed > 1e-4f) {
+            (vel.x / horizSpeed) to (vel.z / horizSpeed)
+        } else {
+            0f to sideSign
+        }
+        val topRevPerSec = (rRateDegPerSec.x * hz - rRateDegPerSec.z * hx) / 360.0f
         val sideRevPerSec = (rRateDegPerSec.y * sideSign) / 360.0f
         val totalRevPerSec = rRateDegPerSec.magnitude() / 360.0f
 
-        // Step 9: Coarse spin category — bucket normalized topspin/backspin rate into TOPSPIN, CHOP, or FLAT
-        // using the ~400 RPM (6.67 rev/s) threshold.
+        // Step 9: Coarse spin category — bucket flight-aligned topspin/backspin into TOPSPIN, CHOP, or FLAT.
         val spinType = when {
-            topRevPerSec >= LIGHT_SPIN_REV_PER_SEC -> SpinType.TOPSPIN
-            topRevPerSec <= -LIGHT_SPIN_REV_PER_SEC -> SpinType.CHOP
+            topRevPerSec >= LIGHT_TOPSPIN_REV_PER_SEC -> SpinType.TOPSPIN
+            topRevPerSec <= LIGHT_CHOP_REV_PER_SEC -> SpinType.CHOP
             else -> SpinType.FLAT
         }
 
-        // Step 10: Fine-grained stroke tier — combine spin intensity bands (1500 RPM heavy, 400 RPM light)
-        // with post-contact ball speed (>= 11.0 m/s for fast drives vs. flat blocks) to assign a StrokeTier.
+        // Step 10: Fine-grained stroke tier — separate extreme loops (>= 100 rev/s) and heavy chops (<= -40 rev/s),
+        // then classify pushes (-40..-15 rev/s), high-speed drives (>= 12 m/s), light topspins, and flat blocks.
         val strokeTier = when {
-            topRevPerSec >= HEAVY_SPIN_REV_PER_SEC -> StrokeTier.HEAVY_LOOP
-            topRevPerSec >= LIGHT_SPIN_REV_PER_SEC -> StrokeTier.LIGHT_TOPSPIN
-            topRevPerSec <= -HEAVY_SPIN_REV_PER_SEC -> StrokeTier.HEAVY_CHOP
-            topRevPerSec <= -LIGHT_SPIN_REV_PER_SEC -> StrokeTier.PUSH_LIGHT_CHOP
-            speedMps >= 11.0f -> StrokeTier.FAST_DRIVE
+            topRevPerSec >= HEAVY_LOOP_REV_PER_SEC -> StrokeTier.HEAVY_LOOP
+            topRevPerSec <= HEAVY_CHOP_REV_PER_SEC -> StrokeTier.HEAVY_CHOP
+            topRevPerSec <= LIGHT_CHOP_REV_PER_SEC -> StrokeTier.PUSH_LIGHT_CHOP
+            speedMps >= FAST_DRIVE_SPEED_MPS -> StrokeTier.FAST_DRIVE
+            topRevPerSec >= LIGHT_TOPSPIN_REV_PER_SEC -> StrokeTier.LIGHT_TOPSPIN
             else -> StrokeTier.FLAT_BLOCK
         }
 

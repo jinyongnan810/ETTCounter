@@ -6,8 +6,8 @@ ETTCounter persists parsed **Eleven Table Tennis** log data in a local SQLite da
 - **Room database class:** [`EttCounterDatabase`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDatabase.kt)
 - **Entities:** [`Entities.kt`](app/src/main/java/com/ettcounter/app/data/db/Entities.kt)
 - **DAO / Queries:** [`EttCounterDao.kt`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDao.kt)
-- **Exported Room schema:** [`1.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/1.json)
-- **Current schema version:** `1`
+- **Exported Room schema:** [`2.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/2.json)
+- **Current schema version:** `2`
 
 ---
 

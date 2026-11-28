@@ -105,6 +105,32 @@
     <string name="winrate_label_rally">ラリー打球</string>
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
+    <string name="cd_winrate_help">勝率の計算方法</string>
+    <string name="winrate_help_title">試合ショット別勝率の見方</string>
+    <string name="winrate_help_scope_title">試合中の打球のみ対象</string>
+    <string name="winrate_help_scope_body">マルチプレイの試合中の打球のみを集計します。フリー練習やウォームアップは除外されます。</string>
+    <string name="winrate_help_rally_title">ラリー打球（フォア/バック・回転・打法別）</string>
+    <string name="winrate_help_rally_body" formatted="false">決定打だけでなく、その打球を打ったポイントで最終的に得点できた割合です。例：フォア 43% (64/150) は、勝敗が決まったポイントで打ったフォア150球のうち、64球が得点したポイント内の打球だったことを意味します（1ラリーでフォアを2球打って得点すると 2/2 加算されます）。</string>
+    <string name="winrate_help_serve_title">サーブ</string>
+    <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブはフォア/バック・回転・打法別の集計には含まれません。</string>
+
+    <!-- Stat Tooltips -->
+    <string name="tooltip_serve">トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーのフォア/バック・回転・打法別集計からは除外されます。</string>
+    <string name="tooltip_rally">サーブ以外のラリー打球（相手コート方向へ 1.0 m/s 以上で飛んだショット）。</string>
+    <string name="tooltip_wing_forehand">台のセンターラインより利き手側で打球したショット（3分割では中央から5 cm超、2分割では0 cm超）。ラケット面ではなく打球位置で判定します。</string>
+    <string name="tooltip_wing_middle">台のセンターライン付近（±5 cm の中央デッドゾーン内）で打球したショット（設定で「2分割 (0 cm)」を選ぶと0になります）。</string>
+    <string name="tooltip_wing_backhand">台のセンターラインより非利き手（バック）側で打球したショット（3分割では中央から5 cm超、2分割では0 cm超）。ラケット面ではなく打球位置で判定します。</string>
+    <string name="tooltip_spin_topspin">打球方向に対して +30 回転/秒（1,800 RPM）以上の前進回転がかかったショット。</string>
+    <string name="tooltip_spin_chop">下回転（カット・ツッツキ）が -15 回転/秒（900 RPM）以上かかったショット。</string>
+    <string name="tooltip_spin_flat">回転が控えめ（-15〜+30 回転/秒）のフラット系・ブロック・ストップ打球。</string>
+    <string name="tooltip_tier_heavy_loop">強い前進回転（+100 回転/秒 / 6,000 RPM 以上）がかかったループ・強ドライブ。</string>
+    <string name="tooltip_tier_light_topspin">中程度の前進回転（+30〜+100 回転/秒）かつ初速 12.0 m/s 未満の軽ドライブ・カウンター。</string>
+    <string name="tooltip_tier_fast_drive">初速 12.0 m/s（時速約43 km）以上のスピードドライブ・スマッシュ（-15〜+100 回転/秒）。</string>
+    <string name="tooltip_tier_flat_block">回転が控えめ（-15〜+30 回転/秒）かつ初速 12.0 m/s 未満のブロック・ストップ。</string>
+    <string name="tooltip_tier_push_light_chop">中程度の下回転（-15〜-40 回転/秒 / 900〜2,400 RPM）のツッツキ・軽カット。</string>
+    <string name="tooltip_tier_heavy_chop">強い下回転（-40 回転/秒 / 2,400 RPM 以上）がかかった強カット・ブツ切り。</string>
+    <string name="tooltip_speed_spin_title">速度・回転数の計測</string>
+    <string name="tooltip_speed_spin_desc">ラリー打球のインパクト直後のボール初速（m/s）と3次元合成回転数（回転/秒、上・下・横回転の合成。1 回転/秒 = 60 RPM）です。</string>
 
     <!-- Match Cards & Details -->
     <string name="match_time_format">HH:mm</string>

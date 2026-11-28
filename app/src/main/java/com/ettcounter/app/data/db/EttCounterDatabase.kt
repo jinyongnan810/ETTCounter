@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         MatchEntity::class,
         ShotEventEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {

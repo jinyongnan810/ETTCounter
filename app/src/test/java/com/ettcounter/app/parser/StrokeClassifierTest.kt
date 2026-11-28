@@ -22,8 +22,8 @@ class StrokeClassifierTest {
     fun `right handed SideA classifies positive X as forehand and negative X as backhand`() {
         val fh = StrokeClassifier.classify(
             pos = Vec3(0.35f, 0.95f, -1.5f),
-            vel = Vec3(-1.0f, 1.5f, 7.0f),
-            rRateDegPerSec = Vec3(12000f, 0f, 0f),
+            vel = Vec3(0f, 1.5f, 7.0f),
+            rRateDegPerSec = Vec3(37800f, 0f, 0f),
             tableSide = TableSide.SIDE_A,
             dominantHand = DominantHand.RIGHT,
             gameState = GameState.POST_HIT
@@ -32,12 +32,12 @@ class StrokeClassifierTest {
         assertEquals(Wing.FOREHAND, fh!!.wing)
         assertEquals(SpinType.TOPSPIN, fh.spinType)
         assertEquals(StrokeTier.HEAVY_LOOP, fh.strokeTier)
-        assertEquals(12000f / 360f, fh.topRevPerSec, 0.01f)
+        assertEquals(105.0f, fh.topRevPerSec, 0.01f)
         assertFalse(fh.isServe)
 
         val bh = StrokeClassifier.classify(
             pos = Vec3(-0.35f, 0.95f, -1.5f),
-            vel = Vec3(1.0f, 1.5f, 7.0f),
+            vel = Vec3(0f, 1.5f, 7.0f),
             rRateDegPerSec = Vec3(-10000f, 0f, 0f),
             tableSide = TableSide.SIDE_A,
             dominantHand = DominantHand.RIGHT,
@@ -46,6 +46,7 @@ class StrokeClassifierTest {
         assertNotNull(bh)
         assertEquals(Wing.BACKHAND, bh!!.wing)
         assertEquals(SpinType.CHOP, bh.spinType)
+        assertEquals(StrokeTier.PUSH_LIGHT_CHOP, bh.strokeTier)
     }
 
     // Verifies Side B orientation inverts lateral X and spin X signs relative to Side A.
@@ -53,8 +54,8 @@ class StrokeClassifierTest {
     fun `right handed SideB flips lateral and spin signs`() {
         val fhOnSideB = StrokeClassifier.classify(
             pos = Vec3(-0.40f, 0.95f, 1.5f),
-            vel = Vec3(1.2f, 1.8f, -8.0f),
-            rRateDegPerSec = Vec3(-12000f, 0f, 0f), // negative X rRate on SideB is topspin
+            vel = Vec3(0f, 1.8f, -8.0f),
+            rRateDegPerSec = Vec3(-18000f, 0f, 0f), // negative X rRate on SideB is topspin (50 rev/s)
             tableSide = TableSide.SIDE_B,
             dominantHand = DominantHand.RIGHT,
             gameState = GameState.POST_SERVICE_HIT
@@ -62,6 +63,7 @@ class StrokeClassifierTest {
         assertNotNull(fhOnSideB)
         assertEquals(Wing.FOREHAND, fhOnSideB!!.wing)
         assertEquals(SpinType.TOPSPIN, fhOnSideB.spinType)
+        assertEquals(StrokeTier.LIGHT_TOPSPIN, fhOnSideB.strokeTier)
         assertTrue(fhOnSideB.isServe)
     }
 
@@ -121,8 +123,8 @@ class StrokeClassifierTest {
     fun `allows low scoops below table height and deep or wide lobs`() {
         val lowScoop = StrokeClassifier.classify(
             pos = Vec3(0.45f, 0.35f, -1.80f),
-            vel = Vec3(-0.5f, 3.2f, 4.5f),
-            rRateDegPerSec = Vec3(6000f, 0f, 0f),
+            vel = Vec3(0f, 3.2f, 4.5f),
+            rRateDegPerSec = Vec3(12600f, 0f, 0f), // 35 rev/s topspin
             tableSide = TableSide.SIDE_A,
             dominantHand = DominantHand.RIGHT,
             gameState = GameState.POST_HIT
@@ -133,8 +135,8 @@ class StrokeClassifierTest {
 
         val deepWideLob = StrokeClassifier.classify(
             pos = Vec3(-1.85f, 0.85f, 3.60f),
-            vel = Vec3(1.2f, 5.8f, -4.2f),
-            rRateDegPerSec = Vec3(3000f, 0f, 0f), // positive X rRate on SideB is backspin/chop
+            vel = Vec3(0f, 5.8f, -4.2f),
+            rRateDegPerSec = Vec3(9000f, 0f, 0f), // positive X rRate on SideB is -25 rev/s backspin/chop
             tableSide = TableSide.SIDE_B,
             dominantHand = DominantHand.RIGHT,
             gameState = GameState.POST_HIT
@@ -166,5 +168,74 @@ class StrokeClassifierTest {
             gameState = GameState.POTENTIAL_STRICT_FAULT_HEIGHT
         )
         assertTrue(strictFaultHeightServe!!.isServe)
+    }
+
+    // Verifies all six calibrated stroke tiers and flight-aligned crosscourt topspin projection.
+    @Test
+    fun `classifies calibrated stroke tiers and crosscourt flight-aligned topspin`() {
+        val crosscourtHeavyLoop = StrokeClassifier.classify(
+            pos = Vec3(0.35f, 0.95f, -1.50f),
+            vel = Vec3(-5.4f, 0.5f, 10.8f),
+            rRateDegPerSec = Vec3(34289f, -672f, 17032f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )!!
+        assertTrue(crosscourtHeavyLoop.topRevPerSec >= 100f)
+        assertEquals(SpinType.TOPSPIN, crosscourtHeavyLoop.spinType)
+        assertEquals(StrokeTier.HEAVY_LOOP, crosscourtHeavyLoop.strokeTier)
+
+        val fastDrive = StrokeClassifier.classify(
+            pos = Vec3(0.35f, 0.95f, -1.50f),
+            vel = Vec3(0f, 1.5f, 13.0f),
+            rRateDegPerSec = Vec3(19800f, 0f, 0f), // +55 rev/s topspin at 13.1 m/s -> FAST_DRIVE
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )!!
+        assertEquals(StrokeTier.FAST_DRIVE, fastDrive.strokeTier)
+
+        val lightTopspin = StrokeClassifier.classify(
+            pos = Vec3(0.35f, 0.95f, -1.50f),
+            vel = Vec3(0f, 1.5f, 9.0f),
+            rRateDegPerSec = Vec3(18000f, 0f, 0f), // +50 rev/s topspin at 9.1 m/s -> LIGHT_TOPSPIN
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )!!
+        assertEquals(StrokeTier.LIGHT_TOPSPIN, lightTopspin.strokeTier)
+
+        val flatBlock = StrokeClassifier.classify(
+            pos = Vec3(-0.35f, 0.95f, -1.50f),
+            vel = Vec3(0f, 1.0f, 6.5f),
+            rRateDegPerSec = Vec3(3600f, 0f, 0f), // +10 rev/s at 6.6 m/s -> FLAT_BLOCK
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )!!
+        assertEquals(SpinType.FLAT, flatBlock.spinType)
+        assertEquals(StrokeTier.FLAT_BLOCK, flatBlock.strokeTier)
+
+        val pushLightChop = StrokeClassifier.classify(
+            pos = Vec3(-0.35f, 0.95f, -1.50f),
+            vel = Vec3(0f, 1.0f, 5.0f),
+            rRateDegPerSec = Vec3(-10800f, 0f, 0f), // -30 rev/s -> PUSH_LIGHT_CHOP
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )!!
+        assertEquals(SpinType.CHOP, pushLightChop.spinType)
+        assertEquals(StrokeTier.PUSH_LIGHT_CHOP, pushLightChop.strokeTier)
+
+        val heavyChop = StrokeClassifier.classify(
+            pos = Vec3(-0.35f, 0.95f, -1.50f),
+            vel = Vec3(0f, 1.0f, 5.0f),
+            rRateDegPerSec = Vec3(-16200f, 0f, 0f), // -45 rev/s -> HEAVY_CHOP
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )!!
+        assertEquals(SpinType.CHOP, heavyChop.spinType)
+        assertEquals(StrokeTier.HEAVY_CHOP, heavyChop.strokeTier)
     }
 }

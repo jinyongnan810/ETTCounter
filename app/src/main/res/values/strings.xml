@@ -105,6 +105,32 @@
     <string name="winrate_label_rally">Rally Shots</string>
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
+    <string name="cd_winrate_help">How win rate works</string>
+    <string name="winrate_help_title">How Match Shot Win Rate Works</string>
+    <string name="winrate_help_scope_title">Matches Only</string>
+    <string name="winrate_help_scope_body">Only shots played during multiplayer matches are counted. Free-hit practice and warmups are excluded.</string>
+    <string name="winrate_help_rally_title">Rally Shots (Wing, Spin &amp; Stroke Tier)</string>
+    <string name="winrate_help_rally_body" formatted="false">Shows how often you won the point when you hit that shot—not just the final winning ball. For example, Forehand 43% (64/150) means out of 150 forehand rally shots in decided points, 64 were part of points you won (if you hit 2 forehands in a rally you won, that adds 2/2).</string>
+    <string name="winrate_help_serve_title">Serve</string>
+    <string name="winrate_help_serve_body" formatted="false">Since you hit one serve per point you serve, Serve % is your true point win rate on your own serve (aces, receive errors, and rallies won after serving). Serves are excluded from Wing, Spin, and Stroke Tier counts.</string>
+
+    <!-- Stat Tooltips -->
+    <string name="tooltip_serve">Ball struck right after a serve toss (including warmup serves). Excluded from rally Wing, Spin, and Stroke Tier counts.</string>
+    <string name="tooltip_rally">All non-serve strokes traveling forward toward the opponent at 1.0+ m/s.</string>
+    <string name="tooltip_wing_forehand">Ball struck on your dominant-hand side of the table center line (&gt; 5 cm from center in 3-Way mode, or &gt; 0 cm in Binary mode). Based on contact position, not paddle face.</string>
+    <string name="tooltip_wing_middle">Ball struck within the ±5 cm center deadzone around the table center line (disabled when Binary 0 cm mode is selected in Settings).</string>
+    <string name="tooltip_wing_backhand">Ball struck on your non-dominant side of the table center line (&gt; 5 cm from center in 3-Way mode, or &lt; 0 cm in Binary mode). Based on contact position, not paddle face.</string>
+    <string name="tooltip_spin_topspin">Forward topspin of +30 rev/s or more (1,800+ RPM) along the ball\'s flight path.</string>
+    <string name="tooltip_spin_chop">Backspin (underspin) of -15 rev/s or lower (900+ RPM underspin).</string>
+    <string name="tooltip_spin_flat">Low-spin shot between -15 and +30 rev/s (blocks, flat hits, and drop shots).</string>
+    <string name="tooltip_tier_heavy_loop">Heavy forward topspin of +100 rev/s or more (6,000+ RPM).</string>
+    <string name="tooltip_tier_light_topspin">Moderate topspin (+30 to +100 rev/s) with ball speed under 12.0 m/s, such as counters and controlled drives.</string>
+    <string name="tooltip_tier_fast_drive">High-speed power shot at 12.0+ m/s (~43+ km/h) without heavy loop spin (-15 to +100 rev/s).</string>
+    <string name="tooltip_tier_flat_block">Low spin (-15 to +30 rev/s) with ball speed under 12.0 m/s, such as blocks and drop shots.</string>
+    <string name="tooltip_tier_push_light_chop">Moderate backspin between -15 and -40 rev/s (900–2,400 RPM underspin), such as pushes and light chops.</string>
+    <string name="tooltip_tier_heavy_chop">Heavy backspin of -40 rev/s or lower (2,400+ RPM underspin).</string>
+    <string name="tooltip_speed_spin_title">Speed &amp; Spin Metrics</string>
+    <string name="tooltip_speed_spin_desc">Ball speed (m/s) and total 3D spin magnitude (rev/s, combining topspin, backspin, and sidespin; 1 rev/s = 60 RPM) measured immediately after paddle contact on rally shots.</string>
 
     <!-- Match Cards & Details -->
     <string name="match_time_format">HH:mm</string>

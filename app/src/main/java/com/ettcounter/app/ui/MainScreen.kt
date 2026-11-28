@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -74,8 +75,10 @@ import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.Wing
 import com.ettcounter.app.ui.components.PeriodStackedBarChart
+import com.ettcounter.app.ui.components.RatioSegment
 import com.ettcounter.app.ui.components.SetupDiagnosticsCard
 import com.ettcounter.app.ui.components.StackedRatioBar
+import com.ettcounter.app.ui.components.StatTooltipBox
 import com.ettcounter.app.ui.theme.EttColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -339,6 +342,7 @@ private fun TodayContent(
                     if (totalRally > 0) forehand * 100f / denom else 0f
                 ),
                 accent = EttColors.Forehand,
+                tooltip = stringResource(Wing.FOREHAND.tooltipRes),
                 modifier = Modifier.weight(1f)
             )
             HeroCounterCard(
@@ -349,6 +353,7 @@ private fun TodayContent(
                     if (totalRally > 0) backhand * 100f / denom else 0f
                 ),
                 accent = EttColors.Backhand,
+                tooltip = stringResource(Wing.BACKHAND.tooltipRes),
                 modifier = Modifier.weight(1f)
             )
             HeroCounterCard(
@@ -360,6 +365,7 @@ private fun TodayContent(
                     matches
                 ),
                 accent = EttColors.Middle,
+                tooltip = stringResource(R.string.tooltip_rally),
                 modifier = Modifier.weight(1.1f)
             )
         }
@@ -378,29 +384,27 @@ private fun TodayContent(
             } else {
                 StackedRatioBar(
                     segments = listOf(
-                        Triple(stringResource(R.string.wing_fh_short), forehand, EttColors.Forehand),
-                        Triple(stringResource(R.string.wing_middle), middle, EttColors.Middle),
-                        Triple(stringResource(R.string.wing_bh_short), backhand, EttColors.Backhand)
+                        RatioSegment(stringResource(R.string.wing_fh_short), forehand, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
+                        RatioSegment(stringResource(R.string.wing_middle), middle, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
+                        RatioSegment(stringResource(R.string.wing_bh_short), backhand, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
                     )
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 StackedRatioBar(
                     segments = listOf(
-                        Triple(stringResource(R.string.spin_topspin), ts.topspinCount, EttColors.Topspin),
-                        Triple(stringResource(R.string.spin_chop_push), ts.chopCount, EttColors.Chop),
-                        Triple(stringResource(R.string.spin_flat), ts.flatCount, EttColors.Flat)
+                        RatioSegment(stringResource(R.string.spin_topspin), ts.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
+                        RatioSegment(stringResource(R.string.spin_chop_push), ts.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
+                        RatioSegment(stringResource(R.string.spin_flat), ts.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
                     )
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
+                MetricsWithTooltipText(
                     text = stringResource(
                         R.string.stats_speed_spin,
                         ts.avgSpeedMps,
                         ts.maxSpeedMps,
                         ts.maxTotalRevPerSec
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextSecondary
+                    )
                 )
             }
         }
@@ -582,29 +586,27 @@ private fun HistoryAndStatsContent(
                         Spacer(modifier = Modifier.height(6.dp))
                         StackedRatioBar(
                             segments = listOf(
-                                Triple(stringResource(R.string.wing_fh_short), stats.forehandCount, EttColors.Forehand),
-                                Triple(stringResource(R.string.wing_mid_short), stats.middleCount, EttColors.Middle),
-                                Triple(stringResource(R.string.wing_bh_short), stats.backhandCount, EttColors.Backhand)
+                                RatioSegment(stringResource(R.string.wing_fh_short), stats.forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
+                                RatioSegment(stringResource(R.string.wing_mid_short), stats.middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
+                                RatioSegment(stringResource(R.string.wing_bh_short), stats.backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
                             )
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         StackedRatioBar(
                             segments = listOf(
-                                Triple(stringResource(R.string.spin_top_short), stats.topspinCount, EttColors.Topspin),
-                                Triple(stringResource(R.string.spin_chop), stats.chopCount, EttColors.Chop),
-                                Triple(stringResource(R.string.spin_flat), stats.flatCount, EttColors.Flat)
+                                RatioSegment(stringResource(R.string.spin_top_short), stats.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
+                                RatioSegment(stringResource(R.string.spin_chop), stats.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
+                                RatioSegment(stringResource(R.string.spin_flat), stats.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
                             )
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
+                        MetricsWithTooltipText(
                             text = stringResource(
                                 R.string.period_summary_details,
                                 stats.activeDaysCount,
                                 stats.matchCount,
                                 stats.maxSpeedMps
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = EttColors.TextSecondary
+                            )
                         )
                     }
                 }
@@ -709,9 +711,8 @@ private fun HistoryAndStatsContent(
                             .height(listCardHeight)
                     ) {
                         val fp = history.freePracticeForSelectedDay
-                        val hasPractice = fp?.hasShots == true
                         val matches = history.matchesForSelectedDay
-                        if (!hasPractice && matches.isEmpty()) {
+                        if ((fp == null || !fp.hasShots) && matches.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.empty_day_activity),
                                 style = MaterialTheme.typography.bodySmall,
@@ -722,7 +723,7 @@ private fun HistoryAndStatsContent(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (hasPractice && fp != null) {
+                                if (fp != null && fp.hasShots) {
                                     item(key = "free_practice_${fp.localDate}") {
                                         FreePracticeCardRow(
                                             practice = fp,
@@ -767,9 +768,24 @@ private fun HistoryAndStatsContent(
 // Displays match-only shot winrates (free practice excluded) broken down by phase, wing, spin, and stroke tier.
 @Composable
 private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
+    var showHelp by remember { mutableStateOf(false) }
+
     SectionCard(
         title = stringResource(R.string.section_match_winrates),
         modifier = Modifier.fillMaxWidth(),
+        titleAccessory = {
+            IconButton(
+                onClick = { showHelp = true },
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                    contentDescription = stringResource(R.string.cd_winrate_help),
+                    tint = EttColors.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        },
         trailing = if (winRates.totalDecidedShots > 0) {
             {
                 Text(
@@ -813,14 +829,29 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
                         WinRateGroup(
                             title = stringResource(R.string.winrate_group_phase),
                             rows = listOf(
-                                Triple(stringResource(R.string.winrate_label_serve), EttColors.Middle, winRates.serve),
-                                Triple(stringResource(R.string.winrate_label_rally), EttColors.TextPrimary, winRates.rally)
+                                WinRateItem(
+                                    label = stringResource(R.string.winrate_label_serve),
+                                    accent = EttColors.Middle,
+                                    stats = winRates.serve,
+                                    tooltip = stringResource(R.string.tooltip_serve)
+                                ),
+                                WinRateItem(
+                                    label = stringResource(R.string.winrate_label_rally),
+                                    accent = EttColors.TextPrimary,
+                                    stats = winRates.rally,
+                                    tooltip = stringResource(R.string.tooltip_rally)
+                                )
                             )
                         )
                         WinRateGroup(
                             title = stringResource(R.string.winrate_group_wing),
                             rows = Wing.entries.map { wing ->
-                                Triple(localizedWingName(wing.name), wingAccentColor(wing), winRates.byWing.getValue(wing))
+                                WinRateItem(
+                                    label = localizedWingName(wing.name),
+                                    accent = wingAccentColor(wing),
+                                    stats = winRates.byWing.getValue(wing),
+                                    tooltip = stringResource(wing.tooltipRes)
+                                )
                             }
                         )
                     }
@@ -832,7 +863,12 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
                         WinRateGroup(
                             title = stringResource(R.string.winrate_group_spin),
                             rows = SpinType.entries.map { spin ->
-                                Triple(localizedSpinLabel(spin), spinAccentColor(spin), winRates.bySpin.getValue(spin))
+                                WinRateItem(
+                                    label = localizedSpinLabel(spin),
+                                    accent = spinAccentColor(spin),
+                                    stats = winRates.bySpin.getValue(spin),
+                                    tooltip = stringResource(spin.tooltipRes)
+                                )
                             }
                         )
                     }
@@ -844,7 +880,12 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
                         WinRateGroup(
                             title = stringResource(R.string.winrate_group_tier),
                             rows = StrokeTier.entries.map { tier ->
-                                Triple(stringResource(tier.labelRes), strokeTierAccentColor(tier), winRates.byStrokeTier.getValue(tier))
+                                WinRateItem(
+                                    label = stringResource(tier.labelRes),
+                                    accent = strokeTierAccentColor(tier),
+                                    stats = winRates.byStrokeTier.getValue(tier),
+                                    tooltip = stringResource(tier.tooltipRes)
+                                )
                             }
                         )
                     }
@@ -852,13 +893,87 @@ private fun MatchShotWinRatesCard(winRates: MatchShotWinRateSummary) {
             }
         }
     }
+
+    if (showHelp) {
+        WinRateHelpDialog(onDismiss = { showHelp = false })
+    }
 }
+
+// Modal dialog explaining how match shot winrate percentages are calculated for rally shots and serves.
+@Composable
+private fun WinRateHelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EttColors.Surface,
+        title = {
+            Text(
+                text = stringResource(R.string.winrate_help_title),
+                color = EttColors.TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                WinRateHelpSection(
+                    title = stringResource(R.string.winrate_help_scope_title),
+                    body = stringResource(R.string.winrate_help_scope_body)
+                )
+                WinRateHelpSection(
+                    title = stringResource(R.string.winrate_help_rally_title),
+                    body = stringResource(R.string.winrate_help_rally_body)
+                )
+                WinRateHelpSection(
+                    title = stringResource(R.string.winrate_help_serve_title),
+                    body = stringResource(R.string.winrate_help_serve_body)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.action_done),
+                    color = EttColors.Middle,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    )
+}
+
+// Renders a single titled explanation block inside WinRateHelpDialog.
+@Composable
+private fun WinRateHelpSection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = EttColors.Middle
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = EttColors.TextSecondary
+        )
+    }
+}
+
+// UI model pairing a winrate row's label, accent color, and stats with its tooltip explanation.
+private data class WinRateItem(
+    val label: String,
+    val accent: Color,
+    val stats: ShotTypeWinRate,
+    val tooltip: String
+)
 
 // Renders a titled group of shot winrate bars.
 @Composable
 private fun WinRateGroup(
     title: String,
-    rows: List<Triple<String, Color, ShotTypeWinRate>>
+    rows: List<WinRateItem>
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
@@ -867,19 +982,16 @@ private fun WinRateGroup(
             fontWeight = FontWeight.Bold,
             color = EttColors.TextSecondary
         )
-        rows.forEach { (label, accent, stats) ->
-            WinRateRow(label = label, accent = accent, stats = stats)
+        rows.forEach { item ->
+            WinRateRow(item = item)
         }
     }
 }
 
-// Renders a single shot type winrate row with label, fraction/percentage, and progress bar.
+// Renders a single shot type winrate row with label, fraction/percentage, progress bar, and tooltip.
 @Composable
-private fun WinRateRow(
-    label: String,
-    accent: Color,
-    stats: ShotTypeWinRate
-) {
+private fun WinRateRow(item: WinRateItem) {
+    val stats = item.stats
     val barColor = winRateColor(stats)
     val valueText = if (stats.decidedShots > 0) {
         stringResource(R.string.winrate_value_pct, stats.winRatePct, stats.wonShots, stats.decidedShots)
@@ -887,53 +999,73 @@ private fun WinRateRow(
         stringResource(R.string.winrate_value_none)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f).padding(end = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (stats.decidedShots > 0) barColor else EttColors.TextSecondary
-            )
-        }
-        Box(
+    StatTooltipBox(
+        title = item.label,
+        description = item.tooltip
+    ) { onToggle ->
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(EttColors.SurfaceVariant)
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(onClick = onToggle)
+                .padding(vertical = 1.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            if (stats.decidedShots > 0 && stats.wonShots > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth((stats.winRatePct / 100f).coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(barColor)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(item.accent)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = null,
+                        tint = EttColors.TextSecondary.copy(alpha = 0.7f),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (stats.decidedShots > 0) barColor else EttColors.TextSecondary
                 )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(EttColors.SurfaceVariant)
+            ) {
+                if (stats.decidedShots > 0 && stats.wonShots > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((stats.winRatePct / 100f).coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(barColor)
+                    )
+                }
             }
         }
     }
@@ -1226,30 +1358,28 @@ private fun FreePracticeDetailView(
         ) {
             StackedRatioBar(
                 segments = listOf(
-                    Triple(stringResource(R.string.wing_fh_short), freePractice.forehandCount, EttColors.Forehand),
-                    Triple(stringResource(R.string.wing_mid_short), freePractice.middleCount, EttColors.Middle),
-                    Triple(stringResource(R.string.wing_bh_short), freePractice.backhandCount, EttColors.Backhand)
+                    RatioSegment(stringResource(R.string.wing_fh_short), freePractice.forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
+                    RatioSegment(stringResource(R.string.wing_mid_short), freePractice.middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
+                    RatioSegment(stringResource(R.string.wing_bh_short), freePractice.backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
             StackedRatioBar(
                 segments = listOf(
-                    Triple(stringResource(R.string.spin_topspin), freePractice.topspinCount, EttColors.Topspin),
-                    Triple(stringResource(R.string.spin_chop), freePractice.chopCount, EttColors.Chop),
-                    Triple(stringResource(R.string.spin_flat), freePractice.flatCount, EttColors.Flat)
+                    RatioSegment(stringResource(R.string.spin_topspin), freePractice.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
+                    RatioSegment(stringResource(R.string.spin_chop), freePractice.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
+                    RatioSegment(stringResource(R.string.spin_flat), freePractice.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
+            MetricsWithTooltipText(
                 text = stringResource(
                     R.string.activity_breakdown_speed_spin,
                     freePractice.avgSpeedMps,
                     freePractice.maxSpeedMps,
                     freePractice.avgTotalRevPerSec,
                     freePractice.maxTotalRevPerSec
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary
+                )
             )
         }
     }
@@ -1357,30 +1487,28 @@ private fun MatchDetailView(
         ) {
             StackedRatioBar(
                 segments = listOf(
-                    Triple(stringResource(R.string.wing_fh_short), match.forehandCount, EttColors.Forehand),
-                    Triple(stringResource(R.string.wing_mid_short), match.middleCount, EttColors.Middle),
-                    Triple(stringResource(R.string.wing_bh_short), match.backhandCount, EttColors.Backhand)
+                    RatioSegment(stringResource(R.string.wing_fh_short), match.forehandCount, EttColors.Forehand, stringResource(Wing.FOREHAND.tooltipRes)),
+                    RatioSegment(stringResource(R.string.wing_mid_short), match.middleCount, EttColors.Middle, stringResource(Wing.MIDDLE.tooltipRes)),
+                    RatioSegment(stringResource(R.string.wing_bh_short), match.backhandCount, EttColors.Backhand, stringResource(Wing.BACKHAND.tooltipRes))
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
             StackedRatioBar(
                 segments = listOf(
-                    Triple(stringResource(R.string.spin_topspin), match.topspinCount, EttColors.Topspin),
-                    Triple(stringResource(R.string.spin_chop), match.chopCount, EttColors.Chop),
-                    Triple(stringResource(R.string.spin_flat), match.flatCount, EttColors.Flat)
+                    RatioSegment(stringResource(R.string.spin_topspin), match.topspinCount, EttColors.Topspin, stringResource(SpinType.TOPSPIN.tooltipRes)),
+                    RatioSegment(stringResource(R.string.spin_chop), match.chopCount, EttColors.Chop, stringResource(SpinType.CHOP.tooltipRes)),
+                    RatioSegment(stringResource(R.string.spin_flat), match.flatCount, EttColors.Flat, stringResource(SpinType.FLAT.tooltipRes))
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
+            MetricsWithTooltipText(
                 text = stringResource(
                     R.string.activity_breakdown_speed_spin,
                     match.avgSpeedMps,
                     match.maxSpeedMps,
                     match.avgTotalRevPerSec,
                     match.maxTotalRevPerSec
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary
+                )
             )
         }
 
@@ -1388,49 +1516,103 @@ private fun MatchDetailView(
     }
 }
 
-// Renders a prominent numeric counter card for forehand, backhand, or total rally shots.
+// Renders a speed/spin summary text line paired with an interactive explanation tooltip.
+@Composable
+private fun MetricsWithTooltipText(text: String) {
+    StatTooltipBox(
+        title = stringResource(R.string.tooltip_speed_spin_title),
+        description = stringResource(R.string.tooltip_speed_spin_desc)
+    ) { onToggle ->
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(onClick = onToggle)
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                contentDescription = null,
+                tint = EttColors.TextSecondary.copy(alpha = 0.7f),
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+// Renders a prominent numeric counter card for forehand, backhand, or total rally shots with an interactive tooltip.
 @Composable
 private fun HeroCounterCard(
     title: String,
     count: Int,
     subtitle: String,
     accent: Color,
+    tooltip: String,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    StatTooltipBox(
+        title = title,
+        description = tooltip,
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(EttColors.Surface)
-            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = count.toString(),
-            fontSize = 36.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = EttColors.TextPrimary
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = EttColors.TextSecondary
-        )
+    ) { onToggle ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(EttColors.Surface)
+                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                    contentDescription = null,
+                    tint = EttColors.TextSecondary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = count.toString(),
+                fontSize = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = EttColors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
+        }
     }
 }
 
-// Reusable bordered dark surface card container with a header title and optional trailing slot.
+// Reusable bordered dark surface card container with a header title, optional inline accessory, and trailing slot.
 @Composable
 private fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
+    titleAccessory: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -1446,12 +1628,19 @@ private fun SectionCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = EttColors.TextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary
+                )
+                titleAccessory?.invoke()
+            }
             trailing?.invoke()
         }
         Spacer(modifier = Modifier.height(6.dp))

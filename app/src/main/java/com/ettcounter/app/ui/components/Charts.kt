@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,17 +17,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,14 +155,79 @@ private fun StepPill(label: String, path: String, modifier: Modifier = Modifier)
     }
 }
 
-// Renders a horizontal proportional stacked bar with a color-coded legend below it.
+// Segment item rendered in StackedRatioBar with optional interactive tooltip text.
+data class RatioSegment(
+    // Short display label for the legend.
+    val name: String,
+    // Shot count for this segment.
+    val count: Int,
+    // Accent color for the bar slice and legend dot.
+    val color: Color,
+    // Optional tooltip explanation shown on tap, hover, or long-press.
+    val tooltip: String? = null
+)
+
+// Wraps a stat UI element with an interactive Material 3 tooltip supporting tap, hover, and long-press.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatTooltipBox(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (onToggle: () -> Unit) -> Unit
+) {
+    val tooltipState = rememberTooltipState(isPersistent = true)
+    val scope = rememberCoroutineScope()
+
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberRichTooltipPositionProvider(),
+        state = tooltipState,
+        modifier = modifier,
+        tooltip = {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0B1220))
+                    .border(1.dp, EttColors.Middle.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.Middle
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextPrimary
+                )
+            }
+        }
+    ) {
+        content {
+            scope.launch {
+                if (tooltipState.isVisible) {
+                    tooltipState.dismiss()
+                } else {
+                    tooltipState.show()
+                }
+            }
+        }
+    }
+}
+
+// Renders a horizontal proportional stacked bar with a color-coded legend and optional stat tooltips.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StackedRatioBar(
-    segments: List<Triple<String, Int, Color>>,
+    segments: List<RatioSegment>,
     modifier: Modifier = Modifier
 ) {
-    val total = segments.sumOf { it.second }.coerceAtLeast(1)
-    val hasData = segments.sumOf { it.second } > 0
+    val total = segments.sumOf { it.count }.coerceAtLeast(1)
+    val hasData = segments.sumOf { it.count } > 0
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -163,37 +238,67 @@ fun StackedRatioBar(
                 .background(EttColors.SurfaceVariant)
         ) {
             if (hasData) {
-                segments.forEach { (_, count, color) ->
-                    if (count > 0) {
+                segments.forEach { segment ->
+                    if (segment.count > 0) {
                         Box(
                             modifier = Modifier
-                                .weight(count.toFloat() / total.toFloat())
+                                .weight(segment.count.toFloat() / total.toFloat())
                                 .fillMaxHeight()
-                                .background(color)
+                                .background(segment.color)
                         )
                     }
                 }
             }
         }
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            segments.forEach { (name, count, color) ->
-                val pct = if (hasData) (count * 100f / total) else 0f
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.ratio_segment_format, name, count, pct),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = EttColors.TextSecondary
-                    )
+            segments.forEach { segment ->
+                val pct = if (hasData) (segment.count * 100f / total) else 0f
+                val legendRow: @Composable (Modifier) -> Unit = { rowModifier ->
+                    Row(
+                        modifier = rowModifier,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(segment.color)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.ratio_segment_format, segment.name, segment.count, pct),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EttColors.TextSecondary
+                        )
+                        if (segment.tooltip != null) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                contentDescription = null,
+                                tint = EttColors.TextSecondary.copy(alpha = 0.7f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+                if (segment.tooltip != null) {
+                    StatTooltipBox(
+                        title = segment.name,
+                        description = segment.tooltip
+                    ) { onToggle ->
+                        legendRow(
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable(onClick = onToggle)
+                                .padding(horizontal = 2.dp, vertical = 1.dp)
+                        )
+                    }
+                } else {
+                    legendRow(Modifier)
                 }
             }
         }

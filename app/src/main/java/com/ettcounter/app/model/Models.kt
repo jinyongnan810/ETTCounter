@@ -32,23 +32,29 @@ enum class TableSide {
 }
 
 // Lateral side of the body from which a shot was struck.
-enum class Wing {
+enum class Wing(
+    // Localized tooltip description explaining how this wing is classified.
+    @StringRes val tooltipRes: Int
+) {
     // Shot struck on the player's forehand side.
-    FOREHAND,
+    FOREHAND(R.string.tooltip_wing_forehand),
     // Shot struck on the player's backhand side.
-    BACKHAND,
+    BACKHAND(R.string.tooltip_wing_backhand),
     // Shot struck within the center deadzone between wings.
-    MIDDLE
+    MIDDLE(R.string.tooltip_wing_middle)
 }
 
 // Primary spin direction imparted on the ball.
-enum class SpinType {
+enum class SpinType(
+    // Localized tooltip description explaining the spin threshold for this category.
+    @StringRes val tooltipRes: Int
+) {
     // Forward topspin rotation above the spin threshold.
-    TOPSPIN,
+    TOPSPIN(R.string.tooltip_spin_topspin),
     // Backspin/chop rotation below the negative spin threshold.
-    CHOP,
+    CHOP(R.string.tooltip_spin_chop),
     // Minimal topspin or backspin rotation.
-    FLAT
+    FLAT(R.string.tooltip_spin_flat)
 }
 
 // Detailed stroke classification combining spin magnitude and ball speed.
@@ -56,20 +62,22 @@ enum class StrokeTier(
     // Human-readable display label for the stroke tier.
     val label: String,
     // Localized string resource ID for the stroke tier label.
-    @StringRes val labelRes: Int
+    @StringRes val labelRes: Int,
+    // Localized tooltip description explaining the spin and speed thresholds for this tier.
+    @StringRes val tooltipRes: Int
 ) {
     // High-RPM topspin loop stroke.
-    HEAVY_LOOP("Loop / Heavy Topspin", R.string.tier_heavy_loop),
+    HEAVY_LOOP("Loop / Heavy Topspin", R.string.tier_heavy_loop, R.string.tooltip_tier_heavy_loop),
     // Moderate-RPM topspin counter or drive.
-    LIGHT_TOPSPIN("Light Topspin / Counter", R.string.tier_light_topspin),
+    LIGHT_TOPSPIN("Light Topspin / Counter", R.string.tier_light_topspin, R.string.tooltip_tier_light_topspin),
     // High-speed flat drive or smash.
-    FAST_DRIVE("Fast Drive / Smash", R.string.tier_fast_drive),
+    FAST_DRIVE("Fast Drive / Smash", R.string.tier_fast_drive, R.string.tooltip_tier_fast_drive),
     // Low-speed flat block or drop shot.
-    FLAT_BLOCK("Flat Block / Drop", R.string.tier_flat_block),
+    FLAT_BLOCK("Flat Block / Drop", R.string.tier_flat_block, R.string.tooltip_tier_flat_block),
     // Moderate backspin push or light chop.
-    PUSH_LIGHT_CHOP("Push / Light Chop", R.string.tier_push_light_chop),
+    PUSH_LIGHT_CHOP("Push / Light Chop", R.string.tier_push_light_chop, R.string.tooltip_tier_push_light_chop),
     // High-RPM backspin heavy chop.
-    HEAVY_CHOP("Heavy Chop", R.string.tier_heavy_chop)
+    HEAVY_CHOP("Heavy Chop", R.string.tier_heavy_chop, R.string.tooltip_tier_heavy_chop)
 }
 
 // Rally state machine phases parsed from ETT GameLogic logs.
