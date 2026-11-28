@@ -1,22 +1,19 @@
 package com.ettcounter.app.ui
 
 import android.app.Application
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ettcounter.app.EttCounterApplication
 import com.ettcounter.app.R
-import com.ettcounter.app.audio.FeedbackEngine
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.data.db.SessionSummaryRow
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.HandPreference
-import com.ettcounter.app.model.LiveSessionSnapshot
 import com.ettcounter.app.model.PeriodGranularity
-import com.ettcounter.app.service.MonitoringController
+import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.util.TimeBucketFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,8 +34,8 @@ enum class MainTab(
     // String resource ID for the tab chip label.
     @StringRes val labelRes: Int
 ) {
-    // Live session monitor and today's persistent totals view.
-    LIVE_TODAY(R.string.tab_live_today),
+    // Today's cumulative shot summary and recent shots view.
+    TODAY(R.string.tab_today),
     // Historical period breakdown, charts, sessions, and match drill-down view.
     HISTORY(R.string.tab_history)
 }
@@ -63,7 +60,7 @@ data class HistoryUiState(
     val matchesInSelectedSession: List<MatchSummaryRow> = emptyList()
 )
 
-// AndroidViewModel exposing live monitoring state, historical stats streams, and user actions.
+// AndroidViewModel exposing sync status, today/historical stats streams, and user actions.
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -73,11 +70,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = app.database.dao()
     // Repository for updating persisted user preferences.
     private val prefsRepo = app.preferencesRepository
-    // Lazily created audio feedback engine used for settings test announcements.
-    private var feedbackEngine: FeedbackEngine? = null
 
-    // Live monitoring snapshot shared from MonitoringController.
-    val liveSnapshot: StateFlow<LiveSessionSnapshot> = MonitoringController.liveSnapshot
+    // Current HTTP log sync connection status.
+    val connectionState: StateFlow<ServerConnectionState> = app.connectionState
     // Current user preferences state flow.
     val preferences: StateFlow<UserPreferences> = app.preferencesState
 
@@ -93,7 +88,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Mutable state backing the active navigation tab.
-    private val _selectedTab = MutableStateFlow(MainTab.LIVE_TODAY)
+    private val _selectedTab = MutableStateFlow(MainTab.TODAY)
     // Currently selected top-level tab observed by MainScreen.
     val selectedTab: StateFlow<MainTab> = _selectedTab
 
@@ -103,10 +98,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedPeriodIndex = MutableStateFlow(0)
     // Mutable state backing the currently drilled-down session ID, if any.
     private val _selectedSessionId = MutableStateFlow<String?>(null)
-    // Mutable state tracking whether a manual sync/backfill operation is currently running.
-    private val _isManualSyncing = MutableStateFlow(false)
-    // Indicates whether a user-triggered sync/backfill is in progress.
-    val isManualSyncing: StateFlow<Boolean> = _isManualSyncing
+    // Mutable state tracking whether a log sync operation is currently running.
+    private val _isSyncing = MutableStateFlow(false)
+    // Indicates whether a foreground or manual log sync is in progress.
+    val isSyncing: StateFlow<Boolean> = _isSyncing
 
     // Stream of daily stats rows from Room.
     private val dailyStatsFlow = dao.observeDailyStats()
@@ -255,47 +250,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedSessionId.value = sessionId
     }
 
-    // Starts or stops the background monitoring service based on current monitoring state.
-    fun toggleMonitoring(context: Context) {
-        if (liveSnapshot.value.isMonitoring) {
-            MonitoringController.stopMonitoring(context)
-        } else {
-            MonitoringController.startMonitoring(context)
-        }
-    }
-
-    // Runs an on-demand HTTP log sync and updates the live connection snapshot.
-    fun syncAndBackfillNow() {
-        if (_isManualSyncing.value) return
+    // Runs an on-demand or foreground-triggered HTTP log sync and updates the connection state.
+    fun syncNow() {
+        if (_isSyncing.value) return
         viewModelScope.launch(Dispatchers.IO) {
-            _isManualSyncing.value = true
+            _isSyncing.value = true
             try {
                 val result = app.syncManager.syncOnce()
-                MonitoringController.updateSnapshot { prev ->
-                    prev.copy(
-                        connectionState = result.connectionState,
-                        currentOpponent = result.latestOpponent ?: prev.currentOpponent,
-                        currentOpponentElo = result.latestOpponentElo ?: prev.currentOpponentElo,
-                        lastUpdatedMs = System.currentTimeMillis()
-                    )
-                }
+                app.updateConnectionState(result.connectionState)
             } finally {
-                _isManualSyncing.value = false
+                _isSyncing.value = false
             }
         }
     }
 
-    // Resets the in-memory live session shot counters.
-    fun resetLiveCounter() {
-        MonitoringController.resetLiveSession()
-    }
-
-    // Clears all persisted database records, sync parser caches, and live session counters.
+    // Clears all persisted database records, sync parser caches, and connection state.
     fun clearAllHistory() {
         viewModelScope.launch(Dispatchers.IO) {
             app.database.dao().clearAllData()
             app.syncManager.resetRuntimeState()
-            MonitoringController.resetLiveSession()
+            app.updateConnectionState(ServerConnectionState.Idle)
         }
     }
 
@@ -307,29 +281,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Updates the stored center deadzone width in meters.
     fun setDeadzoneMeters(meters: Float) {
         viewModelScope.launch { prefsRepo.setDeadzoneMeters(meters) }
-    }
-
-    // Updates whether serves are counted separately from rally wing counts.
-    fun setCountServesSeparately(separate: Boolean) {
-        viewModelScope.launch { prefsRepo.setCountServesSeparately(separate) }
-    }
-
-    // Updates the shot count interval for TTS milestone callouts.
-    fun setTtsMilestoneInterval(interval: Int) {
-        viewModelScope.launch { prefsRepo.setTtsMilestoneInterval(interval) }
-    }
-
-    // Plays a sample TTS announcement to verify audio feedback settings.
-    fun testAudioFeedback(context: Context) {
-        if (feedbackEngine == null) {
-            feedbackEngine = FeedbackEngine(context.applicationContext)
-        }
-        feedbackEngine?.playTestAnnouncement()
-    }
-
-    // Releases the lazily initialized FeedbackEngine when the ViewModel is destroyed.
-    override fun onCleared() {
-        feedbackEngine?.release()
-        super.onCleared()
     }
 }

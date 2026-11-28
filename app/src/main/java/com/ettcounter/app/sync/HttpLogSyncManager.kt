@@ -23,12 +23,10 @@ import java.util.concurrent.TimeUnit
 
 // Summary returned after completing a single HTTP log synchronization pass.
 data class SyncCycleResult(
-    // Resulting server connection and tailing/backfilling state.
+    // Resulting server connection and sync state.
     val connectionState: ServerConnectionState,
-    // Newly ingested live shots emitted during this sync pass.
+    // Newly ingested shots committed during this sync pass.
     val newlyIngestedShots: List<ShotEventEntity>,
-    // True when newlyIngestedShots contains real-time shots suitable for audio feedback.
-    val isLiveTailEvents: Boolean,
     // Active match opponent username from the latest log file, if any.
     val latestOpponent: String?,
     // Active match opponent ELO string from the latest log file, if known.
@@ -51,18 +49,18 @@ class HttpLogSyncManager(
     private val handPreference: () -> HandPreference = { HandPreference.AUTO },
     // Provider returning the current center deadzone width in meters.
     private val deadzoneMeters: () -> Float = { 0.05f },
-    // Callback notified during multi-file backfills so the UI can show progress.
+    // Callback notified during multi-file syncs so the UI can show progress.
     private val onProgressState: (ServerConnectionState) -> Unit = {},
     // Time zone used when parsing log filenames and timestamps.
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) {
     // Mutex ensuring only one sync cycle executes at a time.
     private val syncMutex = Mutex()
-    // Cached per-file EttLogParser instances retained across incremental tail polls.
+    // Cached per-file EttLogParser instances retained across incremental syncs.
     private val parsers = mutableMapOf<String, EttLogParser>()
-    // In-memory cache of persisted file watermarks to avoid per-file Room queries on every poll.
+    // In-memory cache of persisted file watermarks to avoid per-file Room queries on every sync.
     private val cachedWatermarks = mutableMapOf<String, IngestedFileEntity>()
-    // Older (non-latest) filenames already finalized so steady-state polls skip straight to the active file.
+    // Older (non-latest) filenames already finalized so subsequent syncs skip straight to newer logs.
     private val finalizedNonLatestFiles = mutableSetOf<String>()
     // Whether initial watermarks have been seeded from Room into cachedWatermarks.
     private var watermarksLoaded: Boolean = false
@@ -74,8 +72,6 @@ class HttpLogSyncManager(
     private var carriedLocalPlayerId: String? = null
     // Local player username carried forward across sequential log files and watermark resumes.
     private var carriedLocalPlayerName: String? = null
-    // Becomes true after the first sync completes so later polls treat new shots as live.
-    private var hasCompletedInitialCatchup: Boolean = false
 
     // Clears in-memory parser caches and state, typically after wiping stored history.
     fun resetRuntimeState() {
@@ -90,11 +86,9 @@ class HttpLogSyncManager(
         carriedSide = TableSide.SPECTATOR
         carriedLocalPlayerId = null
         carriedLocalPlayerName = null
-        // Mark initial catch-up as pending so historical shots are not treated as live tail events.
-        hasCompletedInitialCatchup = false
     }
 
-    // Polls the HTTP server directory, backfills older logs, and tails the active log file.
+    // Fetches the HTTP server directory and incrementally syncs all new or updated log files.
     suspend fun syncOnce(nowMs: Long = System.currentTimeMillis()): SyncCycleResult = syncMutex.withLock {
         // Step 1: Normalize the server base URL and build the `/getListing?path=logs` HTTP request.
         val rootBase = baseUrl.trimEnd('/')
@@ -113,7 +107,6 @@ class HttpLogSyncManager(
                         return SyncCycleResult(
                             connectionState = ServerConnectionState.NoLogsFound,
                             newlyIngestedShots = emptyList(),
-                            isLiveTailEvents = false,
                             latestOpponent = null,
                             latestOpponentElo = null,
                             latestRallyStreak = 0,
@@ -124,7 +117,6 @@ class HttpLogSyncManager(
                         return SyncCycleResult(
                             connectionState = ServerConnectionState.Unreachable("HTTP ${resp.code}"),
                             newlyIngestedShots = emptyList(),
-                            isLiveTailEvents = false,
                             latestOpponent = null,
                             latestOpponentElo = null,
                             latestRallyStreak = 0,
@@ -140,7 +132,6 @@ class HttpLogSyncManager(
             return SyncCycleResult(
                 connectionState = ServerConnectionState.Unreachable(ioe.message ?: "Connection failed"),
                 newlyIngestedShots = emptyList(),
-                isLiveTailEvents = false,
                 latestOpponent = null,
                 latestOpponentElo = null,
                 latestRallyStreak = 0,
@@ -153,7 +144,6 @@ class HttpLogSyncManager(
             return SyncCycleResult(
                 connectionState = ServerConnectionState.NoLogsFound,
                 newlyIngestedShots = emptyList(),
-                isLiveTailEvents = false,
                 latestOpponent = null,
                 latestOpponentElo = null,
                 latestRallyStreak = 0,
@@ -161,7 +151,7 @@ class HttpLogSyncManager(
             )
         }
 
-        // Step 3b: Seed in-memory watermark cache once from Room so steady-state polls need zero DB reads.
+        // Step 3b: Seed in-memory watermark cache once from Room so subsequent syncs need zero DB reads.
         if (!watermarksLoaded) {
             dao.getAllIngestedFiles().forEach { wm ->
                 cachedWatermarks[wm.fileName] = wm
@@ -175,15 +165,15 @@ class HttpLogSyncManager(
             watermarksLoaded = true
         }
 
-        // Accumulators for live shots, latest match telemetry, and resulting connection state across files.
-        val liveShotsCollected = mutableListOf<ShotEventEntity>()
+        // Accumulators for newly ingested shots, latest match telemetry, and resulting connection state.
+        val syncedShotsCollected = mutableListOf<ShotEventEntity>()
         var latestOpponent: String? = null
         var latestOpponentElo: String? = null
         var latestRallyStreak = 0
         var latestBestRallyStreak = 0
         var finalState: ServerConnectionState = ServerConnectionState.NoLogsFound
 
-        // Step 4: Walk remote files in chronological order, skipping finalized history to tail only the active file.
+        // Step 4: Walk remote files in chronological order, skipping finalized history and unchanged files.
         val totalFiles = remoteFiles.size
         for ((index, remoteFile) in remoteFiles.withIndex()) {
             val isLatestFile = (index == totalFiles - 1)
@@ -216,7 +206,7 @@ class HttpLogSyncManager(
             // Step 4c: Skip downloading when the remote byte count matches our last ingested offset.
             if (sizeMatchesOffset) {
                 val wm = existingWatermark!!
-                // Older files with no new bytes can now be marked finalized so future polls skip them immediately.
+                // Older files with no new bytes can now be marked finalized so future syncs skip them immediately.
                 if (!isLatestFile && !wm.isFinalized) {
                     val finalizedWm = wm.copy(isFinalized = true, updatedAtMs = nowMs)
                     dao.upsertIngestedFile(finalizedWm)
@@ -231,7 +221,7 @@ class HttpLogSyncManager(
                 if (!isLatestFile) {
                     finalizedNonLatestFiles.add(remoteFile.fileName)
                 } else {
-                    finalState = ServerConnectionState.Tailing(
+                    finalState = ServerConnectionState.Synced(
                         activeFileName = remoteFile.fileName,
                         tableSide = carriedSide,
                         detectedHand = carriedHand
@@ -240,15 +230,13 @@ class HttpLogSyncManager(
                 continue
             }
 
-            // Step 4d: Notify the UI callback when backfilling an older file before starting its download.
-            if (!isLatestFile) {
-                val backfillState = ServerConnectionState.Backfilling(
-                    currentFile = remoteFile.fileName,
-                    fileIndex = index + 1,
-                    totalFiles = totalFiles
-                )
-                onProgressState(backfillState)
-            }
+            // Step 4d: Notify the UI callback before downloading each file during sync.
+            val syncProgressState = ServerConnectionState.Syncing(
+                currentFile = remoteFile.fileName,
+                fileIndex = index + 1,
+                totalFiles = totalFiles
+            )
+            onProgressState(syncProgressState)
 
             // Step 4e: Incrementally download, parse, and commit new log entries for this file.
             val fileResult = syncSingleFile(
@@ -259,56 +247,40 @@ class HttpLogSyncManager(
                 nowMs = nowMs
             )
 
-            // Step 4f: Update live-tail shots, opponent/rally HUD info, and connection state from the file result.
+            // Step 4f: Collect newly ingested shots, opponent/rally info, and update connection state.
             if (fileResult != null) {
+                syncedShotsCollected.addAll(fileResult.insertedShots)
                 if (!isLatestFile) {
                     finalizedNonLatestFiles.add(remoteFile.fileName)
                 }
                 if (isLatestFile) {
-                    if (hasCompletedInitialCatchup) {
-                        // After initial catch-up, treat every newly parsed shot in the active file as live.
-                        liveShotsCollected.addAll(fileResult.insertedShots)
-                    } else {
-                        // On the first pass, only surface recent shots (within LIVE_THRESHOLD_MS) as live audio cues.
-                        liveShotsCollected.addAll(
-                            fileResult.insertedShots.filter { nowMs - it.timestampMs <= LIVE_THRESHOLD_MS }
-                        )
-                    }
                     latestOpponent = fileResult.opponent
                     latestOpponentElo = fileResult.opponentElo
                     latestRallyStreak = fileResult.rallyStreak
                     latestBestRallyStreak = fileResult.bestRallyStreak
-                    finalState = ServerConnectionState.Tailing(
-                        activeFileName = remoteFile.fileName,
-                        tableSide = fileResult.tableSide,
-                        detectedHand = fileResult.detectedHand
-                    )
-                } else {
-                    finalState = ServerConnectionState.Backfilling(
-                        currentFile = remoteFile.fileName,
-                        fileIndex = index + 1,
-                        totalFiles = totalFiles
-                    )
                 }
+                finalState = ServerConnectionState.Synced(
+                    activeFileName = remoteFile.fileName,
+                    tableSide = fileResult.tableSide,
+                    detectedHand = fileResult.detectedHand
+                )
             }
         }
 
-        // Step 5: Fallback to Tailing on the newest file if no file step set a final state (e.g., transient download failure).
+        // Step 5: Fallback to Synced on the newest file if no file step set a final state (e.g., transient download failure).
         if (finalState is ServerConnectionState.NoLogsFound && remoteFiles.isNotEmpty()) {
             val latest = remoteFiles.last()
-            finalState = ServerConnectionState.Tailing(
+            finalState = ServerConnectionState.Synced(
                 activeFileName = latest.fileName,
                 tableSide = carriedSide,
                 detectedHand = carriedHand
             )
         }
 
-        // Step 6: Mark initial catch-up complete so subsequent polls treat new active-file shots as live, then return summary.
-        hasCompletedInitialCatchup = true
+        // Step 6: Return sync summary.
         return SyncCycleResult(
             connectionState = finalState,
-            newlyIngestedShots = liveShotsCollected,
-            isLiveTailEvents = liveShotsCollected.isNotEmpty(),
+            newlyIngestedShots = syncedShotsCollected,
             latestOpponent = latestOpponent,
             latestOpponentElo = latestOpponentElo,
             latestRallyStreak = latestRallyStreak,
@@ -570,14 +542,12 @@ class HttpLogSyncManager(
         }
     }
 
-    // Default HTTP configuration and live-tail threshold constants.
+    // Default HTTP configuration constants.
     companion object {
         // Default localhost base URL for ETT's FileShareManager HTTP server on Quest/Android.
         const val DEFAULT_BASE_URL = "http://127.0.0.1:8090"
-        // Maximum age in milliseconds for initial-catchup shots to still trigger live notifications.
-        private const val LIVE_THRESHOLD_MS = 15_000L
 
-        // Builds the default OkHttpClient with short connect and read timeouts for local polling.
+        // Builds the default OkHttpClient with short connect and read timeouts for local sync requests.
         fun defaultOkHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
                 .connectTimeout(2000, TimeUnit.MILLISECONDS)

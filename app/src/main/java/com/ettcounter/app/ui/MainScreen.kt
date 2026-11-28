@@ -29,10 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,11 +65,9 @@ import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.HandPreference
-import com.ettcounter.app.model.LiveSessionSnapshot
 import com.ettcounter.app.model.PeriodGranularity
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
-import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.model.Wing
 import com.ettcounter.app.ui.components.PeriodStackedBarChart
 import com.ettcounter.app.ui.components.SetupDiagnosticsCard
@@ -87,14 +80,13 @@ import java.util.Locale
 // Root Compose screen coordinating the top bar, diagnostics banners, tabs, and settings dialog.
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
-    val context = LocalContext.current
-    val live by viewModel.liveSnapshot.collectAsStateWithLifecycle()
+    val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val todayStats by viewModel.todayStats.collectAsStateWithLifecycle()
     val recentShots by viewModel.recentShots.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val history by viewModel.historyState.collectAsStateWithLifecycle()
-    val isSyncing by viewModel.isManualSyncing.collectAsStateWithLifecycle()
+    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
 
     var showSettings by remember { mutableStateOf(false) }
 
@@ -102,20 +94,19 @@ fun MainScreen(viewModel: MainViewModel) {
         containerColor = EttColors.Background,
         topBar = {
             TopHeaderBar(
-                live = live,
+                connectionState = connectionState,
                 selectedTab = selectedTab,
                 isSyncing = isSyncing,
                 onSelectTab = viewModel::selectTab,
-                onToggleMonitoring = { viewModel.toggleMonitoring(context) },
-                onSyncNow = viewModel::syncAndBackfillNow,
+                onSyncNow = viewModel::syncNow,
                 onOpenSettings = { showSettings = true }
             )
         }
     ) { innerPadding ->
         val statusBanner: @Composable () -> Unit = {
             ConnectionStatusBanner(
-                connectionState = live.connectionState,
-                onRetry = viewModel::syncAndBackfillNow
+                connectionState = connectionState,
+                onRetry = viewModel::syncNow
             )
         }
 
@@ -125,12 +116,10 @@ fun MainScreen(viewModel: MainViewModel) {
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                MainTab.LIVE_TODAY -> LiveTodayContent(
-                    live = live,
+                MainTab.TODAY -> TodayContent(
                     todayStats = todayStats,
                     recentShots = recentShots,
-                    statusBanner = statusBanner,
-                    onResetLive = viewModel::resetLiveCounter
+                    statusBanner = statusBanner
                 )
                 MainTab.HISTORY -> HistoryAndStatsContent(
                     history = history,
@@ -151,9 +140,6 @@ fun MainScreen(viewModel: MainViewModel) {
             onDismiss = { showSettings = false },
             onSetHand = viewModel::setHandPreference,
             onSetDeadzone = viewModel::setDeadzoneMeters,
-            onSetCountServesSeparately = viewModel::setCountServesSeparately,
-            onSetTtsInterval = viewModel::setTtsMilestoneInterval,
-            onTestAudio = { viewModel.testAudioFeedback(context) },
             onClearAll = {
                 viewModel.clearAllHistory()
                 showSettings = false
@@ -162,7 +148,7 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 }
 
-// Renders setup diagnostics or backfill progress banner at the top of scrollable tab content.
+// Renders setup diagnostics or sync progress banner at the top of scrollable tab content.
 @Composable
 private fun ConnectionStatusBanner(
     connectionState: ServerConnectionState,
@@ -176,7 +162,7 @@ private fun ConnectionStatusBanner(
                 onRetry = onRetry
             )
         }
-        is ServerConnectionState.Backfilling -> {
+        is ServerConnectionState.Syncing -> {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,7 +175,7 @@ private fun ConnectionStatusBanner(
             ) {
                 Text(
                     text = stringResource(
-                        R.string.banner_backfilling,
+                        R.string.banner_syncing,
                         connectionState.fileIndex,
                         connectionState.totalFiles,
                         connectionState.currentFile
@@ -204,14 +190,13 @@ private fun ConnectionStatusBanner(
     }
 }
 
-// Renders the header bar with app title, connection status pill, tab chips, and action buttons.
+// Renders the header bar with app title, connection status pill, tab chips, and sync/settings buttons.
 @Composable
 private fun TopHeaderBar(
-    live: LiveSessionSnapshot,
+    connectionState: ServerConnectionState,
     selectedTab: MainTab,
     isSyncing: Boolean,
     onSelectTab: (MainTab) -> Unit,
-    onToggleMonitoring: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -228,53 +213,45 @@ private fun TopHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = EttColors.TextPrimary
-            )
-            ConnectionStatusPill(live.connectionState)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MainTab.entries.forEach { tab ->
-                    FilterChip(
-                        selected = selectedTab == tab,
-                        onClick = { onSelectTab(tab) },
-                        label = { Text(stringResource(tab.labelRes), fontWeight = FontWeight.SemiBold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = EttColors.Middle.copy(alpha = 0.2f),
-                            selectedLabelColor = EttColors.Middle
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = EttColors.TextPrimary
+                )
+                ConnectionStatusPill(connectionState)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MainTab.entries.forEach { tab ->
+                        FilterChip(
+                            selected = selectedTab == tab,
+                            onClick = { onSelectTab(tab) },
+                            label = { Text(stringResource(tab.labelRes), fontWeight = FontWeight.SemiBold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EttColors.Middle.copy(alpha = 0.2f),
+                                selectedLabelColor = EttColors.Middle
+                            )
                         )
-                    )
+                    }
                 }
             }
-        }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
-                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(if (isSyncing) R.string.action_syncing else R.string.action_backfill))
-            }
-            Button(
-                onClick = onToggleMonitoring,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (live.isMonitoring) EttColors.Error else EttColors.Forehand,
-                    contentColor = if (live.isMonitoring) Color.White else Color(0xFF052E16)
-                )
-            ) {
-                Icon(
-                    imageVector = if (live.isMonitoring) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = stringResource(if (live.isMonitoring) R.string.action_stop else R.string.action_start),
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onSyncNow,
+                    enabled = !isSyncing,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EttColors.Forehand,
+                        contentColor = Color(0xFF052E16)
+                    )
+                ) {
+                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         Icons.Default.Settings,
@@ -287,20 +264,20 @@ private fun TopHeaderBar(
     }
 }
 
-// Renders a compact status pill indicating the current ETT log server connection state.
+// Renders a compact status pill indicating the current ETT log server sync state.
 @Composable
 private fun ConnectionStatusPill(state: ServerConnectionState) {
     val (label, dotColor) = when (state) {
-        is ServerConnectionState.Tailing ->
-            stringResource(R.string.status_live_side, localizedTableSide(state.tableSide)) to EttColors.Forehand
-        is ServerConnectionState.Backfilling ->
-            stringResource(R.string.status_backfill_progress, state.fileIndex, state.totalFiles) to EttColors.Middle
+        is ServerConnectionState.Synced ->
+            stringResource(R.string.status_synced) to EttColors.Forehand
+        is ServerConnectionState.Syncing ->
+            stringResource(R.string.status_sync_progress, state.fileIndex, state.totalFiles) to EttColors.Middle
         is ServerConnectionState.NoLogsFound ->
             stringResource(R.string.status_port_empty) to EttColors.Warning
         is ServerConnectionState.Unreachable ->
             stringResource(R.string.status_port_offline) to EttColors.Error
         ServerConnectionState.Idle ->
-            stringResource(R.string.status_paused) to EttColors.TextSecondary
+            stringResource(R.string.status_idle) to EttColors.TextSecondary
     }
     Row(
         modifier = Modifier
@@ -320,14 +297,12 @@ private fun ConnectionStatusPill(state: ServerConnectionState) {
     }
 }
 
-// Displays the Live & Today dashboard with hero counters, wing/spin bars, and recent shots.
+// Displays Today's dashboard with hero counters, wing/spin breakdown bars, and recent shots.
 @Composable
-private fun LiveTodayContent(
-    live: LiveSessionSnapshot,
+private fun TodayContent(
     todayStats: PeriodCountStats?,
     recentShots: List<ShotEventEntity>,
-    statusBanner: @Composable () -> Unit,
-    onResetLive: () -> Unit
+    statusBanner: @Composable () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -338,135 +313,91 @@ private fun LiveTodayContent(
     ) {
         statusBanner()
 
-        // Hero Live Counters Row
+        val ts = todayStats
+        val forehand = ts?.forehandCount ?: 0
+        val backhand = ts?.backhandCount ?: 0
+        val middle = ts?.middleCount ?: 0
+        val totalRally = ts?.totalRallyShots ?: 0
+        val serves = ts?.serveCount ?: 0
+        val sessions = ts?.sessionCount ?: 0
+        val denom = totalRally.coerceAtLeast(1)
+
+        // Hero Today Counters Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val total = live.totalRallyShots.coerceAtLeast(1)
             HeroCounterCard(
                 title = stringResource(R.string.card_forehand_title),
-                count = live.forehandCount,
+                count = forehand,
                 subtitle = stringResource(
-                    R.string.subtitle_pct_of_session,
-                    if (live.totalRallyShots > 0) live.forehandCount * 100f / total else 0f
+                    R.string.subtitle_pct_of_today,
+                    if (totalRally > 0) forehand * 100f / denom else 0f
                 ),
                 accent = EttColors.Forehand,
                 modifier = Modifier.weight(1f)
             )
             HeroCounterCard(
                 title = stringResource(R.string.card_backhand_title),
-                count = live.backhandCount,
+                count = backhand,
                 subtitle = stringResource(
-                    R.string.subtitle_pct_of_session,
-                    if (live.totalRallyShots > 0) live.backhandCount * 100f / total else 0f
+                    R.string.subtitle_pct_of_today,
+                    if (totalRally > 0) backhand * 100f / denom else 0f
                 ),
                 accent = EttColors.Backhand,
                 modifier = Modifier.weight(1f)
             )
             HeroCounterCard(
                 title = stringResource(R.string.card_total_rally_title),
-                count = live.totalRallyShots,
+                count = totalRally,
                 subtitle = stringResource(
-                    R.string.subtitle_serves_streak,
-                    live.serveCount,
-                    live.currentRallyStreak,
-                    live.bestRallyStreak
+                    R.string.subtitle_serves_sessions,
+                    serves,
+                    sessions
                 ),
                 accent = EttColors.Middle,
                 modifier = Modifier.weight(1.1f)
             )
         }
 
-        // Middle Row: Live Breakdown vs Today Persistent Totals
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        // Today's Wing & Spin Breakdown
+        SectionCard(
+            title = stringResource(R.string.section_today_breakdown),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            SectionCard(
-                title = stringResource(R.string.section_live_breakdown),
-                trailing = {
-                    TextButton(onClick = onResetLive) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.action_reset))
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            ) {
+            if (ts == null || (totalRally == 0 && serves == 0)) {
+                Text(
+                    text = stringResource(R.string.empty_today_shots),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
+            } else {
                 StackedRatioBar(
                     segments = listOf(
-                        Triple(stringResource(R.string.wing_fh_short), live.forehandCount, EttColors.Forehand),
-                        Triple(stringResource(R.string.wing_middle), live.middleCount, EttColors.Middle),
-                        Triple(stringResource(R.string.wing_bh_short), live.backhandCount, EttColors.Backhand)
+                        Triple(stringResource(R.string.wing_fh_short), forehand, EttColors.Forehand),
+                        Triple(stringResource(R.string.wing_middle), middle, EttColors.Middle),
+                        Triple(stringResource(R.string.wing_bh_short), backhand, EttColors.Backhand)
                     )
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 StackedRatioBar(
                     segments = listOf(
-                        Triple(stringResource(R.string.spin_topspin), live.topspinCount, EttColors.Topspin),
-                        Triple(stringResource(R.string.spin_chop_push), live.chopCount, EttColors.Chop),
-                        Triple(stringResource(R.string.spin_flat), live.flatCount, EttColors.Flat)
+                        Triple(stringResource(R.string.spin_topspin), ts.topspinCount, EttColors.Topspin),
+                        Triple(stringResource(R.string.spin_chop_push), ts.chopCount, EttColors.Chop),
+                        Triple(stringResource(R.string.spin_flat), ts.flatCount, EttColors.Flat)
                     )
                 )
-                if (live.currentOpponent != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (live.currentOpponentElo != null) {
-                            stringResource(R.string.active_match_with_elo, live.currentOpponent, live.currentOpponentElo)
-                        } else {
-                            stringResource(R.string.active_match_no_elo, live.currentOpponent)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = EttColors.Middle,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            SectionCard(
-                title = stringResource(R.string.section_today_totals),
-                modifier = Modifier.weight(1f)
-            ) {
-                val ts = todayStats
-                if (ts == null || (ts.totalRallyShots == 0 && ts.serveCount == 0)) {
-                    Text(
-                        text = stringResource(R.string.empty_today_shots),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = EttColors.TextSecondary
-                    )
-                } else {
-                    Text(
-                        text = stringResource(
-                            R.string.today_totals_summary,
-                            ts.totalRallyShots,
-                            ts.serveCount,
-                            ts.sessionCount
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = EttColors.TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    StackedRatioBar(
-                        segments = listOf(
-                            Triple(stringResource(R.string.wing_fh_short), ts.forehandCount, EttColors.Forehand),
-                            Triple(stringResource(R.string.wing_mid_short), ts.middleCount, EttColors.Middle),
-                            Triple(stringResource(R.string.wing_bh_short), ts.backhandCount, EttColors.Backhand)
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.stats_speed_spin,
-                            ts.avgSpeedMps,
-                            ts.maxSpeedMps,
-                            ts.maxTotalRevPerSec
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = EttColors.TextSecondary
-                    )
-                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        R.string.stats_speed_spin,
+                        ts.avgSpeedMps,
+                        ts.maxSpeedMps,
+                        ts.maxTotalRevPerSec
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
             }
         }
 
@@ -1029,7 +960,7 @@ private fun SectionCard(
     }
 }
 
-// Modal dialog allowing the user to configure classification, audio feedback, and data reset.
+// Modal dialog allowing the user to configure classification preferences and reset data.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsDialog(
@@ -1037,9 +968,6 @@ private fun SettingsDialog(
     onDismiss: () -> Unit,
     onSetHand: (HandPreference) -> Unit,
     onSetDeadzone: (Float) -> Unit,
-    onSetCountServesSeparately: (Boolean) -> Unit,
-    onSetTtsInterval: (Int) -> Unit,
-    onTestAudio: () -> Unit,
     onClearAll: () -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
@@ -1098,61 +1026,11 @@ private fun SettingsDialog(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                OutlinedButton(
+                    onClick = { confirmClear = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EttColors.Error)
                 ) {
-                    Text(
-                        stringResource(R.string.settings_count_serves_separately),
-                        color = EttColors.TextPrimary,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Switch(
-                        checked = prefs.countServesSeparately,
-                        onCheckedChange = onSetCountServesSeparately
-                    )
-                }
-
-                Text(
-                    stringResource(R.string.settings_tts_milestone),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = EttColors.TextPrimary
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(0, 10, 25, 50, 100).forEach { interval ->
-                        FilterChip(
-                            selected = prefs.ttsMilestoneInterval == interval,
-                            onClick = { onSetTtsInterval(interval) },
-                            label = {
-                                Text(
-                                    if (interval == 0) {
-                                        stringResource(R.string.settings_tts_off)
-                                    } else {
-                                        interval.toString()
-                                    }
-                                )
-                            }
-                        )
-                    }
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(onClick = onTestAudio) {
-                        Text(stringResource(R.string.action_test_audio))
-                    }
-                    OutlinedButton(
-                        onClick = { confirmClear = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EttColors.Error)
-                    ) {
-                        Text(stringResource(R.string.action_clear_history))
-                    }
+                    Text(stringResource(R.string.action_clear_history))
                 }
 
                 if (confirmClear) {
@@ -1192,16 +1070,6 @@ private fun SettingsDialog(
         }
     )
 }
-
-// Returns the localized display string for a TableSide value.
-@Composable
-private fun localizedTableSide(side: TableSide): String = stringResource(
-    when (side) {
-        TableSide.SIDE_A -> R.string.table_side_a
-        TableSide.SIDE_B -> R.string.table_side_b
-        TableSide.SPECTATOR -> R.string.table_side_spectator
-    }
-)
 
 // Returns the localized display string for a HandPreference option.
 @Composable

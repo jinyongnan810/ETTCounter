@@ -23,7 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.ZoneOffset
 
-// Unit tests for HttpLogSyncManager covering unreachable servers, backfill, and tailing.
+// Unit tests for HttpLogSyncManager covering unreachable servers, incremental sync, and progress updates.
 class HttpLogSyncManagerTest {
 
     // Local MockWebServer instance simulating ETT's HTTP file share endpoints.
@@ -67,9 +67,9 @@ class HttpLogSyncManagerTest {
         assertEquals(ServerConnectionState.NoLogsFound, result.connectionState)
     }
 
-    // Verifies chronological backfill, size-based fast skip, and partial-line buffering.
+    // Verifies chronological sync, size-based fast skip, and partial-line buffering.
     @Test
-    fun `backfills older files chronologically via FileShareManager JSON and skips unchanged files`() = runTest {
+    fun `syncs older files chronologically via FileShareManager JSON and skips unchanged files`() = runTest {
         val file1 = "ALL-11.24.2026.7.20.40.PM.log"
         val file2 = "ALL-11.26.2026.10.03.06.PM.log"
 
@@ -118,15 +118,25 @@ class HttpLogSyncManagerTest {
             }
         }
 
+        val progressStates = mutableListOf<ServerConnectionState>()
         val manager = HttpLogSyncManager(
             dao = fakeDao,
             baseUrl = server.url("/").toString(),
+            onProgressState = { progressStates.add(it) },
             zoneId = ZoneOffset.UTC
         )
 
-        // Sync #1: backfills both files (1 shot from file1, 1 shot from file2)
+        // Sync #1: syncs both files (1 shot from file1, 1 shot from file2)
         val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
-        assertTrue(res1.connectionState is ServerConnectionState.Tailing)
+        assertTrue(res1.connectionState is ServerConnectionState.Synced)
+        assertEquals(2, res1.newlyIngestedShots.size)
+        assertEquals(
+            listOf(
+                ServerConnectionState.Syncing(file1, 1, 2),
+                ServerConnectionState.Syncing(file2, 2, 2)
+            ),
+            progressStates
+        )
         assertEquals(2, fakeDao.shots.size)
         assertEquals(2, downloadRequestsCount)
         assertTrue(fakeDao.watermarks[file1]!!.isFinalized)
@@ -153,9 +163,9 @@ class HttpLogSyncManagerTest {
         assertEquals(1, res4.newlyIngestedShots.size)
     }
 
-    // Verifies steady-state syncs tail only the active file with zero Room watermark reads and switches when a new file appears.
+    // Verifies subsequent syncs only fetch the latest growing file with zero Room watermark reads and switch when a new file appears.
     @Test
-    fun `tails single active file after backfill and switches cleanly when new file is created`() = runTest {
+    fun `syncs single active file after initial sync and switches cleanly when new file is created`() = runTest {
         val file1 = "ALL-11.24.2026.7.20.40.PM.log"
         val file2 = "ALL-11.26.2026.10.03.06.PM.log"
         val file3 = "ALL-11.27.2026.9.00.00.AM.log"
@@ -218,13 +228,13 @@ class HttpLogSyncManagerTest {
             zoneId = ZoneOffset.UTC
         )
 
-        // Initial backfill downloads file1 and file2 and seeds watermarks once.
+        // Initial sync downloads file1 and file2 and seeds watermarks once.
         val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
-        assertTrue(res1.connectionState is ServerConnectionState.Tailing)
+        assertTrue(res1.connectionState is ServerConnectionState.Synced)
         assertEquals(listOf(file1, file2), downloadedFiles)
         assertEquals(1, fakeDao.watermarkReadAllCalls)
 
-        // Steady-state poll with growth in file2 only downloads file2 and triggers zero Room watermark reads.
+        // Subsequent sync with growth in file2 only downloads file2 and triggers zero Room watermark reads.
         downloadedFiles.clear()
         fakeDao.watermarkReadAllCalls = 0
         fakeDao.watermarkReadSingleCalls = 0
@@ -235,15 +245,15 @@ class HttpLogSyncManagerTest {
         assertEquals(0, fakeDao.watermarkReadSingleCalls)
         assertEquals(1, res2.newlyIngestedShots.size)
 
-        // Steady-state poll with no changes downloads nothing and performs zero Room reads.
+        // Subsequent sync with no changes downloads nothing and performs zero Room reads.
         downloadedFiles.clear()
         val res3 = manager.syncOnce(nowMs = 2_000_000_020_000L)
         assertTrue(downloadedFiles.isEmpty())
         assertEquals(0, fakeDao.watermarkReadAllCalls)
         assertEquals(0, fakeDao.watermarkReadSingleCalls)
-        assertEquals(ServerConnectionState.Tailing(file2, com.ettcounter.app.model.TableSide.SIDE_B, com.ettcounter.app.model.DominantHand.RIGHT), res3.connectionState)
+        assertEquals(ServerConnectionState.Synced(file2, com.ettcounter.app.model.TableSide.SIDE_B, com.ettcounter.app.model.DominantHand.RIGHT), res3.connectionState)
 
-        // When file3 appears, file2 is finalized without re-downloading file1, and file3 becomes the active tail.
+        // When file3 appears, file2 is finalized without re-downloading file1, and file3 becomes the latest synced file.
         content3 = """
             [11/27/2026 09:00:00]Beginning of log "ALL" Full filename: $file3 -- application version -- 0.444.2
             [11/27/2026 09:00:05][5000,100][RoomPosition]calling MoveUserIntoPosition(TableSideA)
@@ -253,7 +263,7 @@ class HttpLogSyncManagerTest {
         assertEquals(listOf(file3), downloadedFiles)
         assertTrue(fakeDao.watermarks[file2]!!.isFinalized)
         assertEquals(1, res4.newlyIngestedShots.size)
-        assertEquals(file3, (res4.connectionState as ServerConnectionState.Tailing).activeFileName)
+        assertEquals(file3, (res4.connectionState as ServerConnectionState.Synced).activeFileName)
     }
 
     // Verifies local player identity is preserved across manager restarts/resumes for MatchCreated and MatchFinished.

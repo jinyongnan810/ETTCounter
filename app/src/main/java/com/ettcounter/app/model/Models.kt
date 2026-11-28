@@ -105,9 +105,9 @@ enum class PeriodGranularity(
     ALL_TIME(R.string.granularity_all_time)
 }
 
-// Represents the current status of log polling from the ETT HTTP server.
+// Represents the current status of log syncing from the ETT HTTP server.
 sealed interface ServerConnectionState {
-    // Background monitoring is paused or not started.
+    // Sync has not run yet or was reset.
     data object Idle : ServerConnectionState
     // HTTP server could not be reached or returned an error.
     data class Unreachable(
@@ -116,8 +116,8 @@ sealed interface ServerConnectionState {
     ) : ServerConnectionState
     // Server responded but no ETT log files were present.
     data object NoLogsFound : ServerConnectionState
-    // Catching up on historical log files before tailing the active log.
-    data class Backfilling(
+    // Syncing historical and current log files from the server.
+    data class Syncing(
         // Name of the log file currently being ingested.
         val currentFile: String,
         // 1-based index of the file currently being processed.
@@ -126,9 +126,9 @@ sealed interface ServerConnectionState {
         val totalFiles: Int
     ) : ServerConnectionState
 
-    // Actively tailing the latest log file for live shot events.
-    data class Tailing(
-        // Name of the latest log file being tailed.
+    // Finished syncing available log files from the server.
+    data class Synced(
+        // Name of the latest log file synced from the server.
         val activeFileName: String,
         // Current table side occupied by the player.
         val tableSide: TableSide,
@@ -148,45 +148,4 @@ data class Vec3(
 ) {
     // Computes the Euclidean magnitude of the vector.
     fun magnitude(): Float = kotlin.math.sqrt(x * x + y * y + z * z)
-}
-
-// In-memory state of the active live monitoring session displayed on the Live tab.
-data class LiveSessionSnapshot(
-    // Whether the foreground monitoring service is currently polling.
-    val isMonitoring: Boolean = false,
-    // Current connection and ingestion status of the log server.
-    val connectionState: ServerConnectionState = ServerConnectionState.Idle,
-    // Number of forehand rally shots counted in the current live session.
-    val forehandCount: Int = 0,
-    // Number of backhand rally shots counted in the current live session.
-    val backhandCount: Int = 0,
-    // Number of middle-zone rally shots counted in the current live session.
-    val middleCount: Int = 0,
-    // Number of serves counted in the current live session.
-    val serveCount: Int = 0,
-    // Number of topspin rally shots counted in the current live session.
-    val topspinCount: Int = 0,
-    // Number of chop/push rally shots counted in the current live session.
-    val chopCount: Int = 0,
-    // Number of flat rally shots counted in the current live session.
-    val flatCount: Int = 0,
-    // Number of consecutive hits in the ongoing rally.
-    val currentRallyStreak: Int = 0,
-    // Longest rally streak achieved in the current live session.
-    val bestRallyStreak: Int = 0,
-    // Username of the opponent in the active match, if any.
-    val currentOpponent: String? = null,
-    // ELO rating string of the opponent in the active match, if known.
-    val currentOpponentElo: String? = null,
-    // Wing of the most recently recorded shot.
-    val lastShotWing: Wing? = null,
-    // Speed in meters per second of the most recently recorded shot.
-    val lastShotSpeedMps: Float? = null,
-    // Total spin in revolutions per second of the most recently recorded shot.
-    val lastShotSpinRevPerSec: Float? = null,
-    // Epoch millisecond timestamp when this snapshot was last updated.
-    val lastUpdatedMs: Long = 0L
-) {
-    // Total rally shots across forehand, backhand, and middle wings.
-    val totalRallyShots: Int get() = forehandCount + backhandCount + middleCount
 }

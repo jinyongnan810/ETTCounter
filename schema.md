@@ -102,7 +102,7 @@ erDiagram
 
 ### 1. `ingested_files` (`IngestedFileEntity`)
 
-Tracks incremental byte offsets and parser watermarks for each Eleven Table Tennis log file so live tailing and backfills can resume without reprocessing or duplicating shots.
+Tracks incremental byte offsets and parser watermarks for each Eleven Table Tennis log file so syncs can resume without reprocessing or duplicating shots.
 
 - **Primary Key:** `fileName`
 - **Foreign Keys:** None
