@@ -8,10 +8,9 @@ import com.ettcounter.app.data.db.MatchShotWinRateRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.prefs.UserPreferences
 import com.ettcounter.app.model.DominantHand
-import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
@@ -28,11 +27,6 @@ annotation class PreviewEnJp
 internal object PreviewSampleData {
 
     const val SELECTED_DATE = "2026-11-28"
-
-    val defaultPrefs = UserPreferences(
-        handPreference = HandPreference.RIGHT,
-        deadzoneMeters = 0.05f
-    )
 
     val syncedState = ServerConnectionState.Synced(
         activeFileName = "ALL-2026-11-28.log",
@@ -160,24 +154,27 @@ internal object PreviewSampleData {
 
     val matchWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.fromRows(
         rows = listOf(
-            // Serves across all 6 ServeType categories
-            MatchShotWinRateRow(true, ServeType.SIDE_BACKSPIN.name, Wing.MIDDLE.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 16, 16, 11),
-            MatchShotWinRateRow(true, ServeType.SIDE_TOPSPIN.name, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 10, 10, 6),
-            MatchShotWinRateRow(true, ServeType.BACKSPIN.name, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 8, 8, 5),
-            MatchShotWinRateRow(true, ServeType.SIDESPIN.name, Wing.FOREHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 5, 5, 3),
-            MatchShotWinRateRow(true, ServeType.TOPSPIN.name, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 4, 4, 2),
-            MatchShotWinRateRow(true, ServeType.FLAT.name, Wing.MIDDLE.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 3, 3, 1),
+            // Serves across all 9 ServeType categories and 3 ServeSpinTier intensity tiers
+            MatchShotWinRateRow(true, ServeType.PENDULUM_BACKSPIN.name, ServeSpinTier.HEAVY.name, Wing.MIDDLE.name, SpinType.CHOP.name, StrokeTier.HEAVY_CHOP.name, 10, 10, 7),
+            MatchShotWinRateRow(true, ServeType.PENDULUM_SIDESPIN.name, ServeSpinTier.LIGHT.name, Wing.FOREHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 6, 6, 4),
+            MatchShotWinRateRow(true, ServeType.PENDULUM_TOPSPIN.name, ServeSpinTier.LIGHT.name, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 5, 5, 3),
+            MatchShotWinRateRow(true, ServeType.REV_PENDULUM_BACKSPIN.name, ServeSpinTier.HEAVY.name, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 6, 6, 4),
+            MatchShotWinRateRow(true, ServeType.REV_PENDULUM_SIDESPIN.name, ServeSpinTier.LIGHT.name, Wing.BACKHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 4, 4, 2),
+            MatchShotWinRateRow(true, ServeType.REV_PENDULUM_TOPSPIN.name, ServeSpinTier.LIGHT.name, Wing.BACKHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 4, 4, 3),
+            MatchShotWinRateRow(true, ServeType.TOPSPIN.name, ServeSpinTier.LIGHT.name, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 3, 3, 1),
+            MatchShotWinRateRow(true, ServeType.BACKSPIN.name, ServeSpinTier.HEAVY.name, Wing.MIDDLE.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 5, 5, 3),
+            MatchShotWinRateRow(true, ServeType.FLAT.name, ServeSpinTier.FLAT.name, Wing.MIDDLE.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 3, 3, 1),
             // Rally shots across Wings, Spins, and StrokeTiers
-            MatchShotWinRateRow(false, null, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.HEAVY_LOOP.name, 68, 64, 41),
-            MatchShotWinRateRow(false, null, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 42, 40, 22),
-            MatchShotWinRateRow(false, null, Wing.FOREHAND.name, SpinType.FLAT.name, StrokeTier.FAST_DRIVE.name, 31, 30, 19),
-            MatchShotWinRateRow(false, null, Wing.FOREHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 20, 19, 8),
-            MatchShotWinRateRow(false, null, Wing.MIDDLE.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 22, 21, 10),
-            MatchShotWinRateRow(false, null, Wing.MIDDLE.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 12, 12, 5),
-            MatchShotWinRateRow(false, null, Wing.BACKHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 54, 52, 28),
-            MatchShotWinRateRow(false, null, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 46, 44, 18),
-            MatchShotWinRateRow(false, null, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.HEAVY_CHOP.name, 16, 15, 7),
-            MatchShotWinRateRow(false, null, Wing.BACKHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 25, 24, 11)
+            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.HEAVY_LOOP.name, 68, 64, 41),
+            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 42, 40, 22),
+            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.FLAT.name, StrokeTier.FAST_DRIVE.name, 31, 30, 19),
+            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 20, 19, 8),
+            MatchShotWinRateRow(false, null, null, Wing.MIDDLE.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 22, 21, 10),
+            MatchShotWinRateRow(false, null, null, Wing.MIDDLE.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 12, 12, 5),
+            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 54, 52, 28),
+            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 46, 44, 18),
+            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.HEAVY_CHOP.name, 16, 15, 7),
+            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 25, 24, 11)
         ),
         pointSummary = MatchPointSummaryRow(
             serveTotalPoints = 46,
@@ -323,7 +320,6 @@ fun TodayDashboardPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -338,7 +334,6 @@ fun TodaySetupDiagnosticsPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.unreachableState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = TodayUiState(localDate = PreviewSampleData.SELECTED_DATE),
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -353,7 +348,6 @@ fun HistoryDayHeatmapTopPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyDayUiState,
@@ -369,7 +363,6 @@ fun HistoryDaySessionsBottomPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyDayUiState,
@@ -385,7 +378,6 @@ fun HistoryWeekComparisonPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyWeekUiState,
@@ -401,7 +393,6 @@ fun HistoryMonthComparisonTopPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
@@ -417,7 +408,6 @@ fun HistoryWinRatesZoneSpinPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
@@ -435,7 +425,6 @@ fun HistoryWinRatesServeTypesPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
@@ -453,7 +442,6 @@ fun HistoryWinRatesStrokeTiersPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
@@ -471,7 +459,6 @@ fun HistoryWinRatesRallyLengthPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
@@ -489,7 +476,6 @@ fun HistoryMonthListsBottomPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
@@ -506,7 +492,6 @@ fun MatchDetailTopPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayMatchDetailUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -522,7 +507,6 @@ fun MatchDetailBottomWinRatesPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayMatchDetailUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -539,7 +523,6 @@ fun FreePracticeDetailPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayFreePracticeDetailUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -554,7 +537,6 @@ fun SettingsModalPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -570,7 +552,6 @@ fun SettingsConfirmDeleteModalPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
@@ -587,7 +568,6 @@ fun WinRateHelpModalTopPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyDayUiState,
@@ -604,7 +584,6 @@ fun WinRateHelpModalBottomPreview() {
     EttCounterTheme {
         MainScreenContent(
             connectionState = PreviewSampleData.syncedState,
-            prefs = PreviewSampleData.defaultPrefs,
             todayState = PreviewSampleData.todayUiState,
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyDayUiState,

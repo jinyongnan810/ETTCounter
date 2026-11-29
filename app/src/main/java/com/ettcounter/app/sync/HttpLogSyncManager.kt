@@ -4,7 +4,6 @@ import com.ettcounter.app.data.db.EttCounterDao
 import com.ettcounter.app.data.db.IngestedFileEntity
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.model.DominantHand
-import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.parser.EttLogParser
@@ -43,10 +42,6 @@ class HttpLogSyncManager(
     private val baseUrl: String = DEFAULT_BASE_URL,
     // OkHttp client used to execute directory listing and log download requests.
     private val client: OkHttpClient = defaultOkHttpClient(),
-    // Provider returning the current user hand preference override.
-    private val handPreference: () -> HandPreference = { HandPreference.AUTO },
-    // Provider returning the current center deadzone width in meters.
-    private val deadzoneMeters: () -> Float = { 0.05f },
     // Callback notified during multi-file syncs so the UI can show progress.
     private val onProgressState: (ServerConnectionState) -> Unit = {},
     // Time zone used when parsing log filenames and timestamps.
@@ -490,8 +485,6 @@ class HttpLogSyncManager(
                 initialActiveMatchId = initialActiveMatchId,
                 initialOpponent = initialOpponent,
                 initialOpponentElo = initialOpponentElo,
-                handPreference = handPreference,
-                deadzoneMeters = deadzoneMeters,
                 watermarkWallTimeMs = if (useTimestampWatermark) watermark?.lastWallTimeMs ?: 0L else 0L,
                 watermarkElapsedMs = if (useTimestampWatermark) watermark?.lastElapsedMs ?: -1L else -1L,
                 watermarkFrame = if (useTimestampWatermark) watermark?.lastFrame ?: -1L else -1L,

@@ -33,9 +33,7 @@ For ETTCounter to read your shots, turn on two built-in settings inside **Eleven
 2. Launch **Eleven Table Tennis** and play.
 3. **Open ETTCounter** (or switch back to it in the foreground)—it automatically syncs your logs, or tap **Sync** anytime to refresh manually.
 
-> **Tip:** Tap the **Settings** gear icon in the top-right corner to adjust:
-> - **Dominant Hand** (Auto-detect, Right, or Left)
-> - **Center Deadzone** (split shots cleanly between Forehand/Backhand, or include a Middle zone)
+> **Tip:** Your **Dominant Hand** is automatically detected from ETT logs, and shots within `±10 cm` of the table center line are counted as **Middle**. Tap the **Settings** gear icon in the top-right corner if you need to clear your local database.
 
 ---
 

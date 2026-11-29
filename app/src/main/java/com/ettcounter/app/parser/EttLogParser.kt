@@ -5,7 +5,7 @@ import com.ettcounter.app.data.db.MatchPointEntity
 import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.GameState
-import com.ettcounter.app.model.HandPreference
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.TableSide
 import com.ettcounter.app.model.Vec3
@@ -75,10 +75,6 @@ class EttLogParser(
     initialActiveMatchId: String? = null,
     initialOpponent: String? = null,
     initialOpponentElo: String? = null,
-    // Provider returning the current user hand preference override.
-    private val handPreference: () -> HandPreference = { HandPreference.AUTO },
-    // Provider returning the current center deadzone width in meters.
-    private val deadzoneMeters: () -> Float = { 0.05f },
     // Wall-clock timestamp watermark; events at or before this watermark are skipped.
     private val watermarkWallTimeMs: Long = 0L,
     // In-game elapsed time watermark used for deduplication on resume.
@@ -289,6 +285,10 @@ class EttLogParser(
                                 batchShots[idx] = existingShot.copy(
                                     isServe = true,
                                     serveType = ServeType.classify(
+                                        existingShot.topRevPerSec,
+                                        existingShot.sideRevPerSec
+                                    ).name,
+                                    serveSpinTier = ServeSpinTier.classify(
                                         existingShot.topRevPerSec,
                                         existingShot.sideRevPerSec
                                     ).name
@@ -563,12 +563,8 @@ class EttLogParser(
         frame: Long,
         afterWatermark: Boolean
     ): Boolean {
-        // Step 1: Resolve dominant hand using user preference override, falling back to detected hand or RIGHT.
-        val effectiveHand = when (handPreference()) {
-            HandPreference.AUTO -> detectedHand ?: DominantHand.RIGHT
-            HandPreference.RIGHT -> DominantHand.RIGHT
-            HandPreference.LEFT -> DominantHand.LEFT
-        }
+        // Step 1: Always auto-detect dominant hand from logs, falling back to RIGHT until observed.
+        val effectiveHand = detectedHand ?: DominantHand.RIGHT
 
         // Step 2: Classify kinematics into wing, serve status, spin type, and stroke tier; abort if filtered out.
         val isWarmupServe = (gameState == GameState.NULL_STATE || gameState == GameState.PRE_POINT) &&
@@ -582,7 +578,7 @@ class EttLogParser(
             tableSide = tableSide,
             dominantHand = effectiveHand,
             gameState = gameState,
-            deadzoneMeters = deadzoneMeters(),
+            deadzoneMeters = StrokeClassifier.DEFAULT_DEADZONE_METERS,
             isServeOverride = isWarmupServe
         ) ?: return false
 
@@ -625,6 +621,7 @@ class EttLogParser(
             wing = classified.wing.name,
             isServe = classified.isServe,
             serveType = classified.serveType?.name,
+            serveSpinTier = classified.serveSpinTier?.name,
             spinType = classified.spinType.name,
             strokeTier = classified.strokeTier.name,
             speedMps = classified.speedMps,

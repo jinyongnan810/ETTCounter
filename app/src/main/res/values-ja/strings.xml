@@ -21,10 +21,7 @@
     <string name="status_idle">待機中</string>
     <string name="banner_syncing">ETTログを同期中 (%1$d/%2$d): %3$s</string>
 
-    <!-- Hand / Contact Zone / Spin -->
-    <string name="hand_auto">自動</string>
-    <string name="hand_right">右</string>
-    <string name="hand_left">左</string>
+    <!-- Contact Zone / Spin -->
     <string name="wing_forehand">フォア側</string>
     <string name="wing_backhand">バック側</string>
     <string name="wing_middle">ミドル</string>
@@ -38,12 +35,20 @@
     <string name="spin_top_short">ドライブ</string>
 
     <!-- Serve Types -->
+    <string name="serve_type_pendulum_topspin">順横＋上回転</string>
+    <string name="serve_type_pendulum_sidespin">順横回転</string>
+    <string name="serve_type_pendulum_backspin">順横＋下回転</string>
+    <string name="serve_type_rev_pendulum_topspin">逆横＋上回転</string>
+    <string name="serve_type_rev_pendulum_sidespin">逆横回転</string>
+    <string name="serve_type_rev_pendulum_backspin">逆横＋下回転</string>
     <string name="serve_type_topspin">トップスピン</string>
-    <string name="serve_type_side_topspin">横上回転</string>
-    <string name="serve_type_sidespin">横回転</string>
-    <string name="serve_type_side_backspin">横下回転</string>
     <string name="serve_type_backspin">下回転</string>
     <string name="serve_type_flat">ナックル / フラット</string>
+
+    <!-- Serve Spin Intensity Tiers -->
+    <string name="serve_tier_heavy">強回転 (40+ rps)</string>
+    <string name="serve_tier_light">軽・中回転 (20〜40)</string>
+    <string name="serve_tier_flat">ナックル (&lt;20)</string>
 
     <!-- Stroke Tiers -->
     <string name="tier_heavy_loop">ループ / 強ドライブ</string>
@@ -151,6 +156,10 @@
     <string name="winrate_tab_length">ラリー</string>
     <string name="winrate_group_phase">サーブ・レシーブ＆ラリー</string>
     <string name="winrate_group_serve_type">サーブ種別</string>
+    <string name="winrate_subgroup_pendulum">ペンデュラム</string>
+    <string name="winrate_subgroup_rev_pendulum">逆ペンデュラム</string>
+    <string name="winrate_subgroup_straight">縦回転・フラット</string>
+    <string name="winrate_group_serve_tier">サーブ回転強度別</string>
     <string name="winrate_group_rally_length">エース＆打球数別勝率</string>
     <string name="winrate_group_wing">打球エリア別（ラリー）</string>
     <string name="winrate_group_spin">回転別（ラリー）</string>
@@ -176,8 +185,8 @@
     <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブは打球エリア・回転・打法別の集計には含まれません。</string>
     <string name="winrate_help_receive_title">レシーブ</string>
     <string name="winrate_help_receive_body" formatted="false">レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点も含まれます。</string>
-    <string name="winrate_help_serve_type_title">サーブ種別</string>
-    <string name="winrate_help_serve_type_body" formatted="false">サーブはボールの3D回転から「トップスピン」「横上回転」「横回転」「横下回転」「下回転」「ナックル / フラット」（しきい値 30 回転/秒）に分類されます。なお、ボール軌道のみのログからは順横・巻き込み等のフォーム名は判別できません。</string>
+    <string name="winrate_help_serve_type_title">サーブ種別＆回転強度</string>
+    <string name="winrate_help_serve_type_body" formatted="false">サーブは 20 回転/秒以上をしきい値として、ペンデュラム（順横）・逆ペンデュラム（逆横）・縦回転/フラットの 9 種類に分類し、各軸の最大回転数から回転強度（軽・中回転 20〜40 / 強回転 40+ 回転/秒）も集計します。なお、ボール回転のみのログではラケット角度が判別できないため、フック/YGサーブはペンデュラム、バック/トマホークサーブは逆ペンデュラムに含まれます。</string>
     <string name="winrate_help_rally_length_title">エース＆打球数別勝率</string>
     <string name="winrate_help_rally_length_body" formatted="false">サービスエース率は自分のサーブ権におけるノータッチエース率、被サービスエース率は相手サーブ権でのノータッチ被エース率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
 
@@ -190,16 +199,22 @@
     <string name="tooltip_within_5">双方の合計打球数が 1〜5 打で決着したポイントの勝率。</string>
     <string name="tooltip_5_to_9">双方の合計打球数が 5〜9 打だったラリーのポイント勝率。</string>
     <string name="tooltip_10_plus">双方の合計打球数が 10 打以上の長いラリーにおけるポイント勝率。</string>
-    <string name="tooltip_serve_type_topspin">前進回転が +30 回転/秒（1,800 RPM）以上で、横回転が控えめ（30 回転/秒未満）のサーブ。</string>
-    <string name="tooltip_serve_type_side_topspin">前進回転（+30 回転/秒以上）と横回転（30 回転/秒以上）を組み合わせたサーブ。</string>
-    <string name="tooltip_serve_type_sidespin">横回転が 30 回転/秒（1,800 RPM）以上で、上下回転が控えめ（-30〜+30 回転/秒）のサーブ。</string>
-    <string name="tooltip_serve_type_side_backspin">下回転（-30 回転/秒以下）と横回転（30 回転/秒以上）を組み合わせたサーブ。</string>
-    <string name="tooltip_serve_type_backspin">下回転が -30 回転/秒（1,800 RPM）以下で、横回転が控えめ（30 回転/秒未満）のサーブ。</string>
-    <string name="tooltip_serve_type_flat">上下回転（-30〜+30 回転/秒）と横回転（30 回転/秒未満）がともに控えめなナックル・フラットサーブ。</string>
+    <string name="tooltip_serve_type_pendulum_topspin">ペンデュラム方向の横回転（+20 回転/秒以上）と上回転（+20 回転/秒以上）を組み合わせたサーブ。フック/YG系の上回転もここに分類されます。</string>
+    <string name="tooltip_serve_type_pendulum_sidespin">ペンデュラム方向の横回転（+20 回転/秒以上）が主体で、上下回転が控えめ（-20〜+20 回転/秒）のサーブ。フック/YG系の横回転もここに分類されます。</string>
+    <string name="tooltip_serve_type_pendulum_backspin">ペンデュラム方向の横回転（+20 回転/秒以上）と下回転（-20 回転/秒以下）を組み合わせたサーブ。フック/YG系の下回転もここに分類されます。</string>
+    <string name="tooltip_serve_type_rev_pendulum_topspin">逆ペンデュラム方向の横回転（-20 回転/秒以下）と上回転（+20 回転/秒以上）を組み合わせたサーブ。バック/トマホーク系の上回転もここに分類されます。</string>
+    <string name="tooltip_serve_type_rev_pendulum_sidespin">逆ペンデュラム方向の横回転（-20 回転/秒以下）が主体で、上下回転が控えめ（-20〜+20 回転/秒）のサーブ。バック/トマホーク系の横回転もここに分類されます。</string>
+    <string name="tooltip_serve_type_rev_pendulum_backspin">逆ペンデュラム方向の横回転（-20 回転/秒以下）と下回転（-20 回転/秒以下）を組み合わせたサーブ。バック/トマホーク系の下回転もここに分類されます。</string>
+    <string name="tooltip_serve_type_topspin">前進回転が +20 回転/秒以上で、横回転が控えめ（20 回転/秒未満）の直線的なトップスピンサーブ。</string>
+    <string name="tooltip_serve_type_backspin">下回転が -20 回転/秒以下で、横回転が控えめ（20 回転/秒未満）の直線的な下回転サーブ。</string>
+    <string name="tooltip_serve_type_flat">上下回転・横回転ともに 20 回転/秒未満のナックル・フラットサーブ。</string>
+    <string name="tooltip_serve_tier_heavy">上下回転または横回転のいずれかの軸が 40 回転/秒（2,400+ RPM）以上の強回転サーブ。</string>
+    <string name="tooltip_serve_tier_light">いずれかの軸が 20〜40 回転/秒（1,200〜2,400 RPM）で、40 回転/秒未満の軽・中回転サーブ。</string>
+    <string name="tooltip_serve_tier_flat">上下回転・横回転ともに 20 回転/秒（1,200 RPM）未満のナックル・フラットサーブ。</string>
     <string name="tooltip_rally">サーブ以外のラリー打球（相手コート方向へ 1.0 m/s 以上で飛んだショット）。</string>
-    <string name="tooltip_wing_forehand">台のセンターラインより利き手側で打球したショット（3分割では中央から5 cm超、2分割では0 cm超）。ラケット面ではなく打球位置で判定します。</string>
-    <string name="tooltip_wing_middle">台のセンターライン付近（±5 cm の中央デッドゾーン内）で打球したショット（設定で「2分割 (0 cm)」を選ぶと0になります）。</string>
-    <string name="tooltip_wing_backhand">台のセンターラインより非利き手（バック）側で打球したショット（3分割では中央から5 cm超、2分割では0 cm超）。ラケット面ではなく打球位置で判定します。</string>
+    <string name="tooltip_wing_forehand">ログから自動判定された利き手側で打球したショット（台のセンターラインから 10 cm 超）。ラケット面ではなく打球位置で判定します。</string>
+    <string name="tooltip_wing_middle">台のセンターライン付近（±10 cm の中央デッドゾーン内）で打球したショット。</string>
+    <string name="tooltip_wing_backhand">非利き手（バック）側で打球したショット（台のセンターラインから 10 cm 超）。ラケット面ではなく打球位置で判定します。</string>
     <string name="tooltip_spin_topspin">打球方向に対して +30 回転/秒（1,800 RPM）以上の前進回転がかかったショット。</string>
     <string name="tooltip_spin_chop">下回転（カット・ツッツキ）が -15 回転/秒（900 RPM）以上かかったショット。</string>
     <string name="tooltip_spin_flat">回転が控えめ（-15〜+30 回転/秒）のフラット系・ブロック・ストップ打球。</string>
@@ -226,14 +241,6 @@
 
     <!-- Settings Dialog -->
     <string name="settings_title">ETTCounter 設定</string>
-    <string name="settings_dominant_hand">利き手</string>
-    <string name="settings_dominant_hand_desc">フォア側・バック側の左右向きを設定</string>
-    <string name="settings_center_deadzone">打球エリア判定（ミドル幅）</string>
-    <string name="settings_center_deadzone_desc">ラケット面ではなく台上の打球位置で判定</string>
-    <string name="settings_deadzone_binary">2分割 (0 cm)</string>
-    <string name="settings_deadzone_three_way">3分割 (±5 cm ミドル)</string>
-    <string name="settings_deadzone_binary_short">2分割 (0 cm)</string>
-    <string name="settings_deadzone_three_way_short">3分割 (±5 cm)</string>
     <string name="settings_data_title">保存データ</string>
     <string name="settings_data_desc">端末内の打球・試合履歴をリセット</string>
     <string name="action_clear_history">履歴を削除</string>

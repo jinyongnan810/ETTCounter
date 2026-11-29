@@ -6,8 +6,8 @@ ETTCounter persists parsed **Eleven Table Tennis** log data in a local SQLite da
 - **Room database class:** [`EttCounterDatabase`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDatabase.kt)
 - **Entities:** [`Entities.kt`](app/src/main/java/com/ettcounter/app/data/db/Entities.kt)
 - **DAO / Queries:** [`EttCounterDao.kt`](app/src/main/java/com/ettcounter/app/data/db/EttCounterDao.kt)
-- **Exported Room schema:** [`3.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/3.json)
-- **Current schema version:** `3`
+- **Exported Room schema:** [`4.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/4.json)
+- **Current schema version:** `4`
 
 ---
 
@@ -61,6 +61,7 @@ erDiagram
         TEXT wing
         INTEGER isServe "boolean (0/1)"
         TEXT serveType "nullable"
+        TEXT serveSpinTier "nullable"
         TEXT spinType
         TEXT strokeTier
         REAL speedMps
@@ -188,7 +189,8 @@ Stores each validated and classified local-player ball contact (serves and rally
 | `frame` | `INTEGER` | `Long` | `NOT NULL` | In-game simulation frame index at contact. |
 | `wing` | `TEXT` | `String` | `NOT NULL` | `Wing` enum name: `FOREHAND`, `BACKHAND`, or `MIDDLE`. |
 | `isServe` | `INTEGER` | `Boolean` | `NOT NULL` | `1` when struck in `POST_SERVICE_HIT` state (serve); `0` for rally shots. |
-| `serveType` | `TEXT` | `String?` | `NULL` | `ServeType` enum name (`TOPSPIN`, `SIDE_TOPSPIN`, `SIDESPIN`, `SIDE_BACKSPIN`, `BACKSPIN`, `FLAT`) when `isServe = 1`; `NULL` for rally shots. |
+| `serveType` | `TEXT` | `String?` | `NULL` | `ServeType` enum name (`PENDULUM_TOPSPIN`, `PENDULUM_SIDESPIN`, `PENDULUM_BACKSPIN`, `REV_PENDULUM_TOPSPIN`, `REV_PENDULUM_SIDESPIN`, `REV_PENDULUM_BACKSPIN`, `TOPSPIN`, `BACKSPIN`, `FLAT`) when `isServe = 1`; `NULL` for rally shots. |
+| `serveSpinTier` | `TEXT` | `String?` | `NULL` | `ServeSpinTier` enum name (`HEAVY`, `LIGHT`, `FLAT`) when `isServe = 1`; `NULL` for rally shots. |
 | `spinType` | `TEXT` | `String` | `NOT NULL` | `SpinType` enum name: `TOPSPIN`, `CHOP`, or `FLAT`. |
 | `strokeTier` | `TEXT` | `String` | `NOT NULL` | `StrokeTier` enum name: `HEAVY_LOOP`, `LIGHT_TOPSPIN`, `FAST_DRIVE`, `FLAT_BLOCK`, `PUSH_LIGHT_CHOP`, or `HEAVY_CHOP`. |
 | `speedMps` | `REAL` | `Float` | `NOT NULL` | Post-contact ball speed in meters per second (`m/s`). |

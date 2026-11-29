@@ -2,6 +2,7 @@ package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.GameState
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
@@ -19,6 +20,8 @@ data class ClassifiedShot(
     val isServe: Boolean,
     // Spin-based serve category when isServe is true, or null for rally shots.
     val serveType: ServeType?,
+    // Per-axis serve spin intensity tier when isServe is true, or null for rally shots.
+    val serveSpinTier: ServeSpinTier?,
     // Primary spin category (topspin, chop, or flat).
     val spinType: SpinType,
     // Fine-grained stroke classification combining spin and speed.
@@ -27,7 +30,7 @@ data class ClassifiedShot(
     val speedMps: Float,
     // Signed topspin/backspin rate in revolutions per second.
     val topRevPerSec: Float,
-    // Signed sidespin rate in revolutions per second.
+    // Signed sidespin rate in revolutions per second (+ = Pendulum, - = Reverse Pendulum).
     val sideRevPerSec: Float,
     // Total ball spin magnitude in revolutions per second.
     val totalRevPerSec: Float,
@@ -37,6 +40,8 @@ data class ClassifiedShot(
 
 // Stateless classifier converting raw ball physics vectors into table tennis shot metadata.
 object StrokeClassifier {
+    // Fixed half-width in meters (±10 cm around center X) mapped to Wing.MIDDLE.
+    const val DEFAULT_DEADZONE_METERS = 0.10f
     // Minimum contact height in meters to filter out floor bounces/spawns while allowing low scoops below table height (0.76m).
     private const val MIN_CONTACT_Y = 0.20f
     // Maximum lateral table-space X distance in meters (~1.74m outside 0.7625m sidelines) to allow wide saves/lobs while filtering adjacent tables.
@@ -77,7 +82,7 @@ object StrokeClassifier {
         tableSide: TableSide,
         dominantHand: DominantHand,
         gameState: GameState,
-        deadzoneMeters: Float = 0.05f,
+        deadzoneMeters: Float = DEFAULT_DEADZONE_METERS,
         isServeOverride: Boolean = false
     ): ClassifiedShot? {
         // Step 1: Height filter — discard low contacts (floor bounces, dropped balls, or spawns below table level).
@@ -139,7 +144,9 @@ object StrokeClassifier {
             0f to sideSign
         }
         val topRevPerSec = (rRateDegPerSec.x * hz - rRateDegPerSec.z * hx) / 360.0f
-        val sideRevPerSec = (rRateDegPerSec.y * sideSign) / 360.0f
+        // Rotating 180 deg around +Y between Side A and Side B preserves rRate.y sign for the same stroke,
+        // while left-handed mirroring flips it; multiply by handSign so +sideRevPerSec is always Pendulum.
+        val sideRevPerSec = (rRateDegPerSec.y * handSign) / 360.0f
         val totalRevPerSec = rRateDegPerSec.magnitude() / 360.0f
 
         // Step 9: Coarse spin category — bucket flight-aligned topspin/backspin into TOPSPIN, CHOP, or FLAT.
@@ -161,12 +168,14 @@ object StrokeClassifier {
         }
 
         val serveType = if (isServe) ServeType.classify(topRevPerSec, sideRevPerSec) else null
+        val serveSpinTier = if (isServe) ServeSpinTier.classify(topRevPerSec, sideRevPerSec) else null
 
         // Step 11: Assemble and return the classified shot record with all normalized physics metrics.
         return ClassifiedShot(
             wing = wing,
             isServe = isServe,
             serveType = serveType,
+            serveSpinTier = serveSpinTier,
             spinType = spinType,
             strokeTier = strokeTier,
             speedMps = speedMps,

@@ -1,5 +1,6 @@
 package com.ettcounter.app.data.db
 
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
@@ -143,6 +144,8 @@ data class MatchShotWinRateRow(
     val isServe: Boolean,
     // Spin-based ServeType enum name when isServe is true, or null for rally shots.
     val serveType: String? = null,
+    // Per-axis ServeSpinTier enum name when isServe is true, or null for rally shots.
+    val serveSpinTier: String? = null,
     // Classified wing name (FOREHAND, BACKHAND, or MIDDLE).
     val wing: String,
     // Classified spin type name (TOPSPIN, CHOP, or FLAT).
@@ -231,6 +234,8 @@ data class MatchShotWinRateSummary(
     val tenPlusShots: ShotTypeWinRate,
     // Serve winrates keyed by ServeType enum.
     val byServeType: Map<ServeType, ShotTypeWinRate>,
+    // Serve winrates keyed by ServeSpinTier enum.
+    val byServeSpinTier: Map<ServeSpinTier, ShotTypeWinRate> = ServeSpinTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
     // Rally winrates keyed by Wing enum.
     val byWing: Map<Wing, ShotTypeWinRate>,
     // Rally winrates keyed by SpinType enum.
@@ -257,6 +262,7 @@ data class MatchShotWinRateSummary(
             fiveToNineShots = ShotTypeWinRate(0, 0, 0),
             tenPlusShots = ShotTypeWinRate(0, 0, 0),
             byServeType = ServeType.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
+            byServeSpinTier = ServeSpinTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
             byWing = Wing.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
             bySpin = SpinType.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
             byStrokeTier = StrokeTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) }
@@ -294,6 +300,9 @@ data class MatchShotWinRateSummary(
                 tenPlusShots = ShotTypeWinRate(p.tenPlusTotal, p.tenPlusTotal, p.tenPlusWon),
                 byServeType = ServeType.entries.associateWith { st ->
                     serveRows.filter { it.serveType == st.name }.sumRate()
+                },
+                byServeSpinTier = ServeSpinTier.entries.associateWith { tier ->
+                    serveRows.filter { it.serveSpinTier == tier.name }.sumRate()
                 },
                 byWing = Wing.entries.associateWith { w ->
                     rallyRows.filter { it.wing == w.name }.sumRate()

@@ -109,6 +109,8 @@ data class ShotEventEntity(
     val isServe: Boolean,
     // Spin-based ServeType enum name when isServe is true, or null for rally shots.
     val serveType: String? = null,
+    // Per-axis ServeSpinTier enum name when isServe is true, or null for rally shots.
+    val serveSpinTier: String? = null,
     // Classified spin type name (TOPSPIN, CHOP, or FLAT).
     val spinType: String,
     // Classified stroke tier enum name.

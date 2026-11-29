@@ -10,8 +10,6 @@ import com.ettcounter.app.data.db.FreePracticeSummaryRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.prefs.UserPreferences
-import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.util.TimeBucketFormatter
@@ -103,13 +101,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as EttCounterApplication
     // Room DAO for observing persisted stats, matches, and recent shots.
     private val dao = app.database.dao()
-    // Repository for updating persisted user preferences.
-    private val prefsRepo = app.preferencesRepository
 
     // Current HTTP log sync connection status.
     val connectionState: StateFlow<ServerConnectionState> = app.connectionState
-    // Current user preferences state flow.
-    val preferences: StateFlow<UserPreferences> = app.preferencesState
 
     // Today's local date key (yyyy-MM-dd), refreshed on sync to handle midnight rollovers.
     private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
@@ -441,15 +435,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.syncManager.resetRuntimeState()
             app.updateConnectionState(ServerConnectionState.Idle)
         }
-    }
-
-    // Updates the stored dominant hand preference.
-    fun setHandPreference(pref: HandPreference) {
-        viewModelScope.launch { prefsRepo.setHandPreference(pref) }
-    }
-
-    // Updates the stored center deadzone width in meters.
-    fun setDeadzoneMeters(meters: Float) {
-        viewModelScope.launch { prefsRepo.setDeadzoneMeters(meters) }
     }
 }

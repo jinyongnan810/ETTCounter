@@ -63,9 +63,8 @@ import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
 import com.ettcounter.app.data.db.ShotTypeWinRate
-import com.ettcounter.app.data.prefs.UserPreferences
-import com.ettcounter.app.model.HandPreference
 import com.ettcounter.app.model.PeriodGranularity
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.ServerConnectionState
 import com.ettcounter.app.model.SpinType
@@ -121,7 +120,6 @@ private fun rememberPreviewableScrollState(scrollFraction: Float): ScrollState {
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
-    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val todayState by viewModel.todayState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val history by viewModel.historyState.collectAsStateWithLifecycle()
@@ -129,7 +127,6 @@ fun MainScreen(viewModel: MainViewModel) {
 
     MainScreenContent(
         connectionState = connectionState,
-        prefs = prefs,
         todayState = todayState,
         selectedTab = selectedTab,
         history = history,
@@ -142,8 +139,6 @@ fun MainScreen(viewModel: MainViewModel) {
         onNextPeriod = viewModel::selectNextPeriod,
         onSelectPeriodKey = viewModel::selectPeriodByKey,
         onSelectHistoryActivity = viewModel::selectActivity,
-        onSetHand = viewModel::setHandPreference,
-        onSetDeadzone = viewModel::setDeadzoneMeters,
         onClearAllHistory = viewModel::clearAllHistory
     )
 }
@@ -152,7 +147,6 @@ fun MainScreen(viewModel: MainViewModel) {
 @Composable
 internal fun MainScreenContent(
     connectionState: ServerConnectionState,
-    prefs: UserPreferences,
     todayState: TodayUiState,
     selectedTab: MainTab,
     history: HistoryUiState,
@@ -172,8 +166,6 @@ internal fun MainScreenContent(
     onNextPeriod: () -> Unit = {},
     onSelectPeriodKey: (String) -> Unit = {},
     onSelectHistoryActivity: (DayActivitySelection?) -> Unit = {},
-    onSetHand: (HandPreference) -> Unit = {},
-    onSetDeadzone: (Float) -> Unit = {},
     onClearAllHistory: () -> Unit = {}
 ) {
     var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
@@ -233,11 +225,8 @@ internal fun MainScreenContent(
 
         if (showSettings) {
             SettingsDialog(
-                prefs = prefs,
                 initialConfirmClear = initialConfirmClear,
                 onDismiss = { showSettings = false },
-                onSetHand = onSetHand,
-                onSetDeadzone = onSetDeadzone,
                 onClearAll = {
                     onClearAllHistory()
                     showSettings = false
@@ -1163,29 +1152,81 @@ private fun MatchShotWinRatesCard(
                                     }
                                 }
                                 WinRateDetailTab.SERVE_TYPES -> {
-                                    val allServeItems = ServeType.entries.map { serveType ->
-                                        WinRateItem(
-                                            label = stringResource(serveType.labelRes),
-                                            accent = serveTypeAccentColor(serveType),
-                                            stats = winRates.byServeType.getValue(serveType),
-                                            tooltip = stringResource(serveType.tooltipRes)
+                                    @Composable
+                                    fun serveItem(serveType: ServeType): WinRateItem = WinRateItem(
+                                        label = stringResource(serveType.labelRes),
+                                        accent = serveTypeAccentColor(serveType),
+                                        stats = winRates.byServeType.getValue(serveType),
+                                        tooltip = stringResource(serveType.tooltipRes)
+                                    )
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.winrate_group_serve_type),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EttColors.TextSecondary
                                         )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            WinRateGroup(
-                                                title = stringResource(R.string.winrate_group_serve_type),
-                                                rows = allServeItems.take(3)
-                                            )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                WinRateGroup(
+                                                    title = stringResource(R.string.winrate_subgroup_pendulum),
+                                                    rows = listOf(
+                                                        serveItem(ServeType.PENDULUM_TOPSPIN),
+                                                        serveItem(ServeType.PENDULUM_SIDESPIN),
+                                                        serveItem(ServeType.PENDULUM_BACKSPIN)
+                                                    )
+                                                )
+                                            }
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                WinRateGroup(
+                                                    title = stringResource(R.string.winrate_subgroup_rev_pendulum),
+                                                    rows = listOf(
+                                                        serveItem(ServeType.REV_PENDULUM_TOPSPIN),
+                                                        serveItem(ServeType.REV_PENDULUM_SIDESPIN),
+                                                        serveItem(ServeType.REV_PENDULUM_BACKSPIN)
+                                                    )
+                                                )
+                                            }
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                WinRateGroup(
+                                                    title = stringResource(R.string.winrate_subgroup_straight),
+                                                    rows = listOf(
+                                                        serveItem(ServeType.TOPSPIN),
+                                                        serveItem(ServeType.BACKSPIN),
+                                                        serveItem(ServeType.FLAT)
+                                                    )
+                                                )
+                                            }
                                         }
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            WinRateGroup(
-                                                title = "",
-                                                rows = allServeItems.drop(3)
-                                            )
+
+                                        HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
+
+                                        Text(
+                                            text = stringResource(R.string.winrate_group_serve_tier),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EttColors.TextSecondary
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            ServeSpinTier.entries.forEach { tier ->
+                                                Box(modifier = Modifier.weight(1f)) {
+                                                    WinRateRow(
+                                                        item = WinRateItem(
+                                                            label = stringResource(tier.labelRes),
+                                                            accent = serveSpinTierAccentColor(tier),
+                                                            stats = winRates.byServeSpinTier.getValue(tier),
+                                                            tooltip = stringResource(tier.tooltipRes)
+                                                        )
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1659,10 +1700,22 @@ private fun strokeTierAccentColor(tier: StrokeTier): Color = when (tier) {
 
 // Returns the theme accent color for a ServeType category.
 private fun serveTypeAccentColor(serveType: ServeType): Color = when (serveType) {
-    ServeType.TOPSPIN, ServeType.SIDE_TOPSPIN -> EttColors.Topspin
-    ServeType.SIDESPIN -> EttColors.Middle
-    ServeType.SIDE_BACKSPIN, ServeType.BACKSPIN -> EttColors.Chop
+    ServeType.PENDULUM_TOPSPIN,
+    ServeType.REV_PENDULUM_TOPSPIN,
+    ServeType.TOPSPIN -> EttColors.Topspin
+    ServeType.PENDULUM_SIDESPIN,
+    ServeType.REV_PENDULUM_SIDESPIN -> EttColors.Middle
+    ServeType.PENDULUM_BACKSPIN,
+    ServeType.REV_PENDULUM_BACKSPIN,
+    ServeType.BACKSPIN -> EttColors.Chop
     ServeType.FLAT -> EttColors.Flat
+}
+
+// Returns the theme accent color for a ServeSpinTier category.
+private fun serveSpinTierAccentColor(tier: ServeSpinTier): Color = when (tier) {
+    ServeSpinTier.HEAVY -> EttColors.Warning
+    ServeSpinTier.LIGHT -> EttColors.Middle
+    ServeSpinTier.FLAT -> EttColors.Flat
 }
 
 // Returns the localized display string for a SpinType enum.
@@ -2410,14 +2463,11 @@ private fun SectionCard(
     }
 }
 
-// Spatial Meta Quest settings modal with segmented pill switchers and pill-button confirmation.
+// Spatial Meta Quest settings modal with pill-button confirmation for clearing recorded data.
 @Composable
 private fun SettingsDialog(
-    prefs: UserPreferences,
     initialConfirmClear: Boolean = false,
     onDismiss: () -> Unit,
-    onSetHand: (HandPreference) -> Unit,
-    onSetDeadzone: (Float) -> Unit,
     onClearAll: () -> Unit
 ) {
     var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
@@ -2427,37 +2477,6 @@ private fun SettingsDialog(
         onDismiss = onDismiss,
         maxWidth = 560.dp
     ) {
-        // Dominant Hand setting row
-        SettingRowCard(
-            title = stringResource(R.string.settings_dominant_hand),
-            description = stringResource(R.string.settings_dominant_hand_desc)
-        ) {
-            QuestSegmentedControl(
-                options = HandPreference.entries,
-                selected = prefs.handPreference,
-                onSelect = onSetHand,
-                label = { localizedHandPreference(it) }
-            )
-        }
-
-        // Contact Zone Split setting row
-        val isThreeWay = prefs.deadzoneMeters > 0.001f
-        SettingRowCard(
-            title = stringResource(R.string.settings_center_deadzone),
-            description = stringResource(R.string.settings_center_deadzone_desc)
-        ) {
-            QuestSegmentedControl(
-                options = listOf(false, true),
-                selected = isThreeWay,
-                onSelect = { threeWay -> onSetDeadzone(if (threeWay) 0.05f else 0f) },
-                label = { threeWay ->
-                    stringResource(
-                        if (threeWay) R.string.settings_deadzone_three_way_short else R.string.settings_deadzone_binary_short
-                    )
-                }
-            )
-        }
-
         // Recorded Data clear row
         Column(
             modifier = Modifier
@@ -2519,53 +2538,6 @@ private fun SettingsDialog(
         }
     }
 }
-
-// Structured setting card row pairing a title + subtitle on the left with a control on the right.
-@Composable
-private fun SettingRowCard(
-    title: String,
-    description: String,
-    control: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(EttColors.Surface)
-            .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = EttColors.TextPrimary
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary
-            )
-        }
-        control()
-    }
-}
-
-// Returns the localized display string for a HandPreference option.
-@Composable
-private fun localizedHandPreference(pref: HandPreference): String = stringResource(
-    when (pref) {
-        HandPreference.AUTO -> R.string.hand_auto
-        HandPreference.RIGHT -> R.string.hand_right
-        HandPreference.LEFT -> R.string.hand_left
-    }
-)
 
 // Compact 4-tier heatmap legend + selected indicator for MonthCalendarChart header.
 @Composable

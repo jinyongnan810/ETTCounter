@@ -1,6 +1,7 @@
 package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.TableSide
@@ -299,11 +300,16 @@ class EttLogParserTest {
             """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
             """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
             """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
-            // Point 1 (Local Serve: Side + Backspin) -> Local wins
+            // Point 1 (Local Serve: Pendulum Backspin, Light: -35 top, +35 side) -> Local wins
             """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-12600,12600,0)""",
             """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit""",
             """[11/28/2026 11:41:52][56500,5150][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
+            // Point 2 (Local Serve: Heavy Reverse-Pendulum Topspin, +25 top, -45 side) -> Local wins
+            """[11/28/2026 11:41:55][59000,5400][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:41:56][59500,5450][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(9000,-16200,0)""",
+            """[11/28/2026 11:41:56][59500,5450][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:41:57][60500,5550][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
             // Point 2 (Receive: Untouched opponent ACE -> 0 local hits, localWon = false)
             """[11/28/2026 11:42:00][64000,6000][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:42:01][64500,6050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-6.0)  r:(0,0,0)""",
@@ -335,34 +341,44 @@ class EttLogParserTest {
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        // Shot 0 is the Side+Backspin serve; Shot 1 is the rally receive shot
-        assertEquals(2, out.newShots.size)
+        // Shot 0 is Pendulum Backspin (Light); Shot 1 is Rev-Pendulum Topspin (Heavy); Shot 2 is the rally receive shot
+        assertEquals(3, out.newShots.size)
         assertTrue(out.newShots[0].isServe)
-        assertEquals(ServeType.SIDE_BACKSPIN.name, out.newShots[0].serveType)
-        assertFalse(out.newShots[1].isServe)
-        assertNull(out.newShots[1].serveType)
+        assertEquals(ServeType.PENDULUM_BACKSPIN.name, out.newShots[0].serveType)
+        assertEquals(ServeSpinTier.LIGHT.name, out.newShots[0].serveSpinTier)
+        assertTrue(out.newShots[1].isServe)
+        assertEquals(ServeType.REV_PENDULUM_TOPSPIN.name, out.newShots[1].serveType)
+        assertEquals(ServeSpinTier.HEAVY.name, out.newShots[1].serveSpinTier)
+        assertFalse(out.newShots[2].isServe)
+        assertNull(out.newShots[2].serveType)
+        assertNull(out.newShots[2].serveSpinTier)
 
-        // All 4 points recorded: 1 serve ace (1 shot), 1 receive ace (1 shot), 1 opp fault (1 shot), 1 2-shot receive win
-        assertEquals(4, out.newPoints.size)
+        // All 5 points recorded: 2 serve aces (1 shot each), 1 receive ace (1 shot), 1 opp fault (1 shot), 1 2-shot receive win
+        assertEquals(5, out.newPoints.size)
         assertTrue(out.newPoints[0].isLocalServe)
         assertTrue(out.newPoints[0].localWon)
         assertEquals(1, out.newPoints[0].localHitCount)
         assertEquals(1, out.newPoints[0].totalShotCount)
 
-        assertFalse(out.newPoints[1].isLocalServe)
-        assertFalse(out.newPoints[1].localWon)
-        assertEquals(0, out.newPoints[1].localHitCount)
+        assertTrue(out.newPoints[1].isLocalServe)
+        assertTrue(out.newPoints[1].localWon)
+        assertEquals(1, out.newPoints[1].localHitCount)
         assertEquals(1, out.newPoints[1].totalShotCount)
 
         assertFalse(out.newPoints[2].isLocalServe)
-        assertTrue(out.newPoints[2].localWon)
+        assertFalse(out.newPoints[2].localWon)
         assertEquals(0, out.newPoints[2].localHitCount)
         assertEquals(1, out.newPoints[2].totalShotCount)
 
         assertFalse(out.newPoints[3].isLocalServe)
         assertTrue(out.newPoints[3].localWon)
-        assertEquals(1, out.newPoints[3].localHitCount)
-        assertEquals(2, out.newPoints[3].totalShotCount)
+        assertEquals(0, out.newPoints[3].localHitCount)
+        assertEquals(1, out.newPoints[3].totalShotCount)
+
+        assertFalse(out.newPoints[4].isLocalServe)
+        assertTrue(out.newPoints[4].localWon)
+        assertEquals(1, out.newPoints[4].localHitCount)
+        assertEquals(2, out.newPoints[4].totalShotCount)
     }
 
     // Verifies totalShotCount accurately counts both local and opponent hits across longer rallies (3rd, 5-9, 10+ shots).

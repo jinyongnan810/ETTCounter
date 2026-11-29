@@ -21,10 +21,7 @@
     <string name="status_idle">Ready</string>
     <string name="banner_syncing">Syncing ETT logs (%1$d/%2$d): %3$s</string>
 
-    <!-- Hand / Contact Zone / Spin -->
-    <string name="hand_auto">Auto</string>
-    <string name="hand_right">Right</string>
-    <string name="hand_left">Left</string>
+    <!-- Contact Zone / Spin -->
     <string name="wing_forehand">FH Side</string>
     <string name="wing_backhand">BH Side</string>
     <string name="wing_middle">Middle</string>
@@ -38,12 +35,20 @@
     <string name="spin_top_short">Top</string>
 
     <!-- Serve Types -->
+    <string name="serve_type_pendulum_topspin">Pendulum Topspin</string>
+    <string name="serve_type_pendulum_sidespin">Pendulum Sidespin</string>
+    <string name="serve_type_pendulum_backspin">Pendulum Backspin</string>
+    <string name="serve_type_rev_pendulum_topspin">Rev. Pendulum Top</string>
+    <string name="serve_type_rev_pendulum_sidespin">Rev. Pendulum Side</string>
+    <string name="serve_type_rev_pendulum_backspin">Rev. Pendulum Back</string>
     <string name="serve_type_topspin">Topspin</string>
-    <string name="serve_type_side_topspin">Side + Topspin</string>
-    <string name="serve_type_sidespin">Sidespin</string>
-    <string name="serve_type_side_backspin">Side + Backspin</string>
     <string name="serve_type_backspin">Backspin</string>
     <string name="serve_type_flat">Flat / No-Spin</string>
+
+    <!-- Serve Spin Intensity Tiers -->
+    <string name="serve_tier_heavy">Heavy Spin (40+ rps)</string>
+    <string name="serve_tier_light">Light Spin (20–40 rps)</string>
+    <string name="serve_tier_flat">Flat / No-Spin (&lt;20)</string>
 
     <!-- Stroke Tiers -->
     <string name="tier_heavy_loop">Loop / Heavy Topspin</string>
@@ -151,6 +156,10 @@
     <string name="winrate_tab_length">Rally</string>
     <string name="winrate_group_phase">Serve, Receive &amp; Rally</string>
     <string name="winrate_group_serve_type">By Serve Type</string>
+    <string name="winrate_subgroup_pendulum">Pendulum</string>
+    <string name="winrate_subgroup_rev_pendulum">Reverse Pendulum</string>
+    <string name="winrate_subgroup_straight">Straight / Flat</string>
+    <string name="winrate_group_serve_tier">By Spin Intensity</string>
     <string name="winrate_group_rally_length">Aces &amp; Rally Length</string>
     <string name="winrate_group_wing">By Contact Zone (Rally)</string>
     <string name="winrate_group_spin">By Spin (Rally)</string>
@@ -176,8 +185,8 @@
     <string name="winrate_help_serve_body" formatted="false">Since you hit one serve per point you serve, Serve % is your true point win rate on your own serve (aces, receive errors, and rallies won after serving). Serves are excluded from Contact Zone, Spin, and Stroke Tier counts.</string>
     <string name="winrate_help_receive_title">Receive</string>
     <string name="winrate_help_receive_body" formatted="false">Receive % is your true point win rate when your opponent serves—including rallies started by your return, missed receives, untouched aces, and opponent serve faults.</string>
-    <string name="winrate_help_serve_type_title">By Serve Type</string>
-    <string name="winrate_help_serve_type_body" formatted="false">Serves are classified by 3D ball spin into Topspin, Side + Topspin, Sidespin, Side + Backspin, Backspin, and Flat / No-Spin (30+ rev/s threshold). Motion names like pendulum vs. hook cannot be distinguished from ball-only logs.</string>
+    <string name="winrate_help_serve_type_title">By Serve Type &amp; Spin Intensity</string>
+    <string name="winrate_help_serve_type_body" formatted="false">Serves are grouped into Pendulum, Reverse Pendulum, and Straight / Flat across 9 categories using a 20+ rev/s spin threshold, plus Spin Intensity tiers (Light 20–40 vs. Heavy 40+ rev/s per axis). Because logs record ball spin rather than racket angle, Hook/Shovel serves group with Pendulum and Backhand/Tomahawk serves group with Reverse Pendulum.</string>
     <string name="winrate_help_rally_length_title">Aces &amp; Rally Length</string>
     <string name="winrate_help_rally_length_body" formatted="false">Serve Ace shows untouched aces won out of your serve points; Aced on Receive shows untouched aces conceded out of your receive points. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point.</string>
 
@@ -190,16 +199,22 @@
     <string name="tooltip_within_5">Point win rate on points ending in 1 to 5 total shots.</string>
     <string name="tooltip_5_to_9">Point win rate on medium rallies lasting 5 to 9 total shots.</string>
     <string name="tooltip_10_plus">Point win rate on extended rallies lasting 10 or more total shots.</string>
-    <string name="tooltip_serve_type_topspin">Serve with +30 rev/s or more forward topspin and minimal sidespin (&lt; 30 rev/s).</string>
-    <string name="tooltip_serve_type_side_topspin">Serve combining +30 rev/s or more topspin with 30 rev/s or more sidespin.</string>
-    <string name="tooltip_serve_type_sidespin">Serve with 30 rev/s or more sidespin and minimal topspin/backspin (-30 to +30 rev/s).</string>
-    <string name="tooltip_serve_type_side_backspin">Serve combining -30 rev/s or lower backspin with 30 rev/s or more sidespin.</string>
-    <string name="tooltip_serve_type_backspin">Serve with -30 rev/s or lower backspin (underspin) and minimal sidespin (&lt; 30 rev/s).</string>
-    <string name="tooltip_serve_type_flat">Low-spin serve with minimal topspin/backspin (-30 to +30 rev/s) and minimal sidespin (&lt; 30 rev/s).</string>
+    <string name="tooltip_serve_type_pendulum_topspin">Pendulum-direction sidespin (+20 rev/s or more) with forward topspin (+20 rev/s or more). Ball-only logs also group Hook/Shovel topspin serves here.</string>
+    <string name="tooltip_serve_type_pendulum_sidespin">Pendulum-direction sidespin (+20 rev/s or more) with minimal topspin/backspin (-20 to +20 rev/s). Ball-only logs also group Hook/Shovel sidespin serves here.</string>
+    <string name="tooltip_serve_type_pendulum_backspin">Pendulum-direction sidespin (+20 rev/s or more) with backspin (-20 rev/s or lower). Ball-only logs also group Hook/Shovel backspin serves here.</string>
+    <string name="tooltip_serve_type_rev_pendulum_topspin">Reverse-Pendulum sidespin (-20 rev/s or lower) with forward topspin (+20 rev/s or more). Ball-only logs also group Backhand/Tomahawk topspin serves here.</string>
+    <string name="tooltip_serve_type_rev_pendulum_sidespin">Reverse-Pendulum sidespin (-20 rev/s or lower) with minimal topspin/backspin (-20 to +20 rev/s). Ball-only logs also group Backhand/Tomahawk sidespin serves here.</string>
+    <string name="tooltip_serve_type_rev_pendulum_backspin">Reverse-Pendulum sidespin (-20 rev/s or lower) with backspin (-20 rev/s or lower). Ball-only logs also group Backhand/Tomahawk backspin serves here.</string>
+    <string name="tooltip_serve_type_topspin">Straight serve with +20 rev/s or more forward topspin and minimal sidespin (&lt; 20 rev/s).</string>
+    <string name="tooltip_serve_type_backspin">Straight serve with -20 rev/s or lower backspin (underspin) and minimal sidespin (&lt; 20 rev/s).</string>
+    <string name="tooltip_serve_type_flat">Low-spin flat or float serve with topspin/backspin and sidespin both under 20 rev/s.</string>
+    <string name="tooltip_serve_tier_heavy">Heavy-spin serve where topspin/backspin or sidespin reaches 40 rev/s (2,400+ RPM) or more on either axis.</string>
+    <string name="tooltip_serve_tier_light">Light-to-medium spin serve reaching 20–40 rev/s (1,200–2,400 RPM) on at least one axis, with neither reaching 40 rev/s.</string>
+    <string name="tooltip_serve_tier_flat">Low-spin flat or float serve where both topspin/backspin and sidespin stay below 20 rev/s (&lt; 1,200 RPM).</string>
     <string name="tooltip_rally">All non-serve strokes traveling forward toward the opponent at 1.0+ m/s.</string>
-    <string name="tooltip_wing_forehand">Ball struck on your dominant-hand side of the table center line (&gt; 5 cm from center in 3-Way mode, or &gt; 0 cm in Binary mode). Based on contact position, not paddle face.</string>
-    <string name="tooltip_wing_middle">Ball struck within the ±5 cm center deadzone around the table center line (disabled when Binary 0 cm mode is selected in Settings).</string>
-    <string name="tooltip_wing_backhand">Ball struck on your non-dominant side of the table center line (&gt; 5 cm from center in 3-Way mode, or &lt; 0 cm in Binary mode). Based on contact position, not paddle face.</string>
+    <string name="tooltip_wing_forehand">Ball struck on your auto-detected dominant-hand side of the table (&gt; 10 cm from center). Based on contact position, not paddle face.</string>
+    <string name="tooltip_wing_middle">Ball struck within the ±10 cm center deadzone around the table center line.</string>
+    <string name="tooltip_wing_backhand">Ball struck on your non-dominant side of the table (&gt; 10 cm from center). Based on contact position, not paddle face.</string>
     <string name="tooltip_spin_topspin">Forward topspin of +30 rev/s or more (1,800+ RPM) along the ball\'s flight path.</string>
     <string name="tooltip_spin_chop">Backspin (underspin) of -15 rev/s or lower (900+ RPM underspin).</string>
     <string name="tooltip_spin_flat">Low-spin shot between -15 and +30 rev/s (blocks, flat hits, and drop shots).</string>
@@ -226,14 +241,6 @@
 
     <!-- Settings Dialog -->
     <string name="settings_title">ETTCounter Settings</string>
-    <string name="settings_dominant_hand">Dominant Hand</string>
-    <string name="settings_dominant_hand_desc">Sets FH Side vs BH Side orientation</string>
-    <string name="settings_center_deadzone">Contact Zone Split</string>
-    <string name="settings_center_deadzone_desc">By ball contact position on table, not racket face</string>
-    <string name="settings_deadzone_binary">Binary (0 cm)</string>
-    <string name="settings_deadzone_three_way">3-Way (±5 cm Middle)</string>
-    <string name="settings_deadzone_binary_short">2-Way (0 cm)</string>
-    <string name="settings_deadzone_three_way_short">3-Way (±5 cm)</string>
     <string name="settings_data_title">Recorded Data</string>
     <string name="settings_data_desc">Reset local shot &amp; match database</string>
     <string name="action_clear_history">Clear History</string>

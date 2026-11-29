@@ -478,6 +478,7 @@ interface EttCounterDao {
         SELECT
             se.isServe,
             se.serveType,
+            se.serveSpinTier,
             se.wing,
             se.spinType,
             se.strokeTier,
@@ -493,7 +494,7 @@ interface EttCounterDao {
             OR (:granularity = 'WEEK' AND COALESCE(m.localWeek, se.localWeek) = :periodKey)
             OR (:granularity = 'MONTH' AND COALESCE(m.localMonth, se.localMonth) = :periodKey)
           )
-        GROUP BY se.isServe, se.serveType, se.wing, se.spinType, se.strokeTier
+        GROUP BY se.isServe, se.serveType, se.serveSpinTier, se.wing, se.spinType, se.strokeTier
         """
     )
     fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>>
@@ -504,6 +505,7 @@ interface EttCounterDao {
         SELECT
             isServe,
             serveType,
+            serveSpinTier,
             wing,
             spinType,
             strokeTier,
@@ -512,7 +514,7 @@ interface EttCounterDao {
             SUM(CASE WHEN pointWon = 1 THEN 1 ELSE 0 END) AS wonShots
         FROM shot_events
         WHERE matchId = :matchId
-        GROUP BY isServe, serveType, wing, spinType, strokeTier
+        GROUP BY isServe, serveType, serveSpinTier, wing, spinType, strokeTier
         """
     )
     fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>>

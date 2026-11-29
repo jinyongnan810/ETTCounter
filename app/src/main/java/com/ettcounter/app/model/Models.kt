@@ -11,16 +11,6 @@ enum class DominantHand {
     LEFT
 }
 
-// User preference for determining dominant hand during stroke classification.
-enum class HandPreference {
-    // Automatically use the hand detected from game logs.
-    AUTO,
-    // Force right-handed wing classification.
-    RIGHT,
-    // Force left-handed wing classification.
-    LEFT
-}
-
 // Side of the virtual table occupied by the local player.
 enum class TableSide {
     // Player positioned on Table Side A (negative Z).
@@ -57,37 +47,83 @@ enum class SpinType(
     FLAT(R.string.tooltip_spin_flat)
 }
 
-// Serve spin classification combining vertical topspin/backspin and lateral sidespin axes.
+// Serve spin classification combining vertical topspin/backspin and Pendulum vs. Reverse Pendulum sidespin axes.
 enum class ServeType(
     // Localized display label for the serve category.
     @StringRes val labelRes: Int,
     // Localized tooltip description explaining the spin thresholds for this serve type.
     @StringRes val tooltipRes: Int
 ) {
-    // Pure or dominant forward topspin serve.
+    // Pendulum-direction sidespin combined with forward topspin.
+    PENDULUM_TOPSPIN(R.string.serve_type_pendulum_topspin, R.string.tooltip_serve_type_pendulum_topspin),
+    // Pure or dominant Pendulum-direction sidespin with minimal vertical spin.
+    PENDULUM_SIDESPIN(R.string.serve_type_pendulum_sidespin, R.string.tooltip_serve_type_pendulum_sidespin),
+    // Pendulum-direction sidespin combined with backspin.
+    PENDULUM_BACKSPIN(R.string.serve_type_pendulum_backspin, R.string.tooltip_serve_type_pendulum_backspin),
+    // Reverse-Pendulum-direction sidespin combined with forward topspin.
+    REV_PENDULUM_TOPSPIN(R.string.serve_type_rev_pendulum_topspin, R.string.tooltip_serve_type_rev_pendulum_topspin),
+    // Pure or dominant Reverse-Pendulum-direction sidespin with minimal vertical spin.
+    REV_PENDULUM_SIDESPIN(R.string.serve_type_rev_pendulum_sidespin, R.string.tooltip_serve_type_rev_pendulum_sidespin),
+    // Reverse-Pendulum-direction sidespin combined with backspin.
+    REV_PENDULUM_BACKSPIN(R.string.serve_type_rev_pendulum_backspin, R.string.tooltip_serve_type_rev_pendulum_backspin),
+    // Pure or dominant forward topspin serve with minimal sidespin.
     TOPSPIN(R.string.serve_type_topspin, R.string.tooltip_serve_type_topspin),
-    // Serve combining forward topspin and significant sidespin.
-    SIDE_TOPSPIN(R.string.serve_type_side_topspin, R.string.tooltip_serve_type_side_topspin),
-    // Pure or dominant lateral sidespin serve with low topspin/backspin.
-    SIDESPIN(R.string.serve_type_sidespin, R.string.tooltip_serve_type_sidespin),
-    // Serve combining backspin and significant sidespin.
-    SIDE_BACKSPIN(R.string.serve_type_side_backspin, R.string.tooltip_serve_type_side_backspin),
-    // Pure or dominant backspin (underspin) serve.
+    // Pure or dominant backspin (underspin) serve with minimal sidespin.
     BACKSPIN(R.string.serve_type_backspin, R.string.tooltip_serve_type_backspin),
     // Low-spin flat or float (no-spin) serve.
     FLAT(R.string.serve_type_flat, R.string.tooltip_serve_type_flat);
 
     companion object {
-        // Symmetric 30 rev/s (1,800 RPM) threshold separating active serve spin from flat/float axes.
-        private const val SPIN_THRESHOLD_REV_PER_SEC = 30.0f
+        // Symmetric 20 rev/s (1,200 RPM) threshold separating active serve spin from flat/float axes.
+        const val SPIN_THRESHOLD_REV_PER_SEC = 20.0f
+        // Per-axis 40 rev/s (2,400 RPM) threshold separating heavy serve spin from light/medium spin.
+        const val HEAVY_SPIN_THRESHOLD_REV_PER_SEC = 40.0f
 
-        // Classifies a serve from its flight-aligned topspin/backspin and lateral sidespin rates.
+        // Classifies a serve from its flight-aligned topspin/backspin and handedness-normalized sidespin rates.
         fun classify(topRevPerSec: Float, sideRevPerSec: Float): ServeType {
-            val hasSide = kotlin.math.abs(sideRevPerSec) >= SPIN_THRESHOLD_REV_PER_SEC
+            val isPendulum = sideRevPerSec >= SPIN_THRESHOLD_REV_PER_SEC
+            val isRevPendulum = sideRevPerSec <= -SPIN_THRESHOLD_REV_PER_SEC
+            val isTopspin = topRevPerSec >= SPIN_THRESHOLD_REV_PER_SEC
+            val isBackspin = topRevPerSec <= -SPIN_THRESHOLD_REV_PER_SEC
             return when {
-                topRevPerSec >= SPIN_THRESHOLD_REV_PER_SEC -> if (hasSide) SIDE_TOPSPIN else TOPSPIN
-                topRevPerSec <= -SPIN_THRESHOLD_REV_PER_SEC -> if (hasSide) SIDE_BACKSPIN else BACKSPIN
-                hasSide -> SIDESPIN
+                isPendulum && isTopspin -> PENDULUM_TOPSPIN
+                isPendulum && isBackspin -> PENDULUM_BACKSPIN
+                isPendulum -> PENDULUM_SIDESPIN
+                isRevPendulum && isTopspin -> REV_PENDULUM_TOPSPIN
+                isRevPendulum && isBackspin -> REV_PENDULUM_BACKSPIN
+                isRevPendulum -> REV_PENDULUM_SIDESPIN
+                isTopspin -> TOPSPIN
+                isBackspin -> BACKSPIN
+                else -> FLAT
+            }
+        }
+    }
+}
+
+// Serve spin intensity tier evaluated per-axis against light (20 rev/s) and heavy (40 rev/s) thresholds.
+enum class ServeSpinTier(
+    // Localized display label for the serve spin intensity tier.
+    @StringRes val labelRes: Int,
+    // Localized tooltip description explaining the spin rate cutoffs for this tier.
+    @StringRes val tooltipRes: Int
+) {
+    // At least one spin axis (top/backspin or sidespin) reaches 40 rev/s (2,400 RPM) or more.
+    HEAVY(R.string.serve_tier_heavy, R.string.tooltip_serve_tier_heavy),
+    // At least one spin axis reaches 20 rev/s (1,200 RPM), with neither reaching 40 rev/s.
+    LIGHT(R.string.serve_tier_light, R.string.tooltip_serve_tier_light),
+    // Both vertical and lateral spin axes remain below 20 rev/s (1,200 RPM).
+    FLAT(R.string.serve_tier_flat, R.string.tooltip_serve_tier_flat);
+
+    companion object {
+        // Classifies a serve's spin intensity using per-axis magnitude thresholds.
+        fun classify(topRevPerSec: Float, sideRevPerSec: Float): ServeSpinTier {
+            val absTop = kotlin.math.abs(topRevPerSec)
+            val absSide = kotlin.math.abs(sideRevPerSec)
+            return when {
+                absTop >= ServeType.HEAVY_SPIN_THRESHOLD_REV_PER_SEC ||
+                    absSide >= ServeType.HEAVY_SPIN_THRESHOLD_REV_PER_SEC -> HEAVY
+                absTop >= ServeType.SPIN_THRESHOLD_REV_PER_SEC ||
+                    absSide >= ServeType.SPIN_THRESHOLD_REV_PER_SEC -> LIGHT
                 else -> FLAT
             }
         }

@@ -2,6 +2,7 @@ package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.GameState
+import com.ettcounter.app.model.ServeSpinTier
 import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.StrokeTier
@@ -84,9 +85,39 @@ class StrokeClassifierTest {
         assertEquals(SpinType.FLAT, leftFh.spinType)
     }
 
-    // Verifies zero deadzone disables middle shots and out-of-bounds contacts are rejected.
+    // Verifies default ±10 cm deadzone classifies middle/forehand/backhand, zero deadzone makes center binary, and out-of-bounds contacts are rejected.
     @Test
-    fun `deadzone 0 makes center shots binary and rejects floor or side-table outliers`() {
+    fun `default 10cm deadzone splits middle and wings while deadzone 0 is binary and outliers are rejected`() {
+        val middleDefault = StrokeClassifier.classify(
+            pos = Vec3(0.08f, 0.95f, -1.5f),
+            vel = Vec3(0f, 1.5f, 6.0f),
+            rRateDegPerSec = Vec3(0f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertEquals(Wing.MIDDLE, middleDefault?.wing)
+
+        val forehandDefault = StrokeClassifier.classify(
+            pos = Vec3(0.12f, 0.95f, -1.5f),
+            vel = Vec3(0f, 1.5f, 6.0f),
+            rRateDegPerSec = Vec3(0f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertEquals(Wing.FOREHAND, forehandDefault?.wing)
+
+        val backhandDefault = StrokeClassifier.classify(
+            pos = Vec3(-0.12f, 0.95f, -1.5f),
+            vel = Vec3(0f, 1.5f, 6.0f),
+            rRateDegPerSec = Vec3(0f, 0f, 0f),
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_HIT
+        )
+        assertEquals(Wing.BACKHAND, backhandDefault?.wing)
+
         val binaryCenter = StrokeClassifier.classify(
             pos = Vec3(0.02f, 0.95f, -1.5f),
             vel = Vec3(0f, 1.5f, 6.0f),
@@ -241,25 +272,66 @@ class StrokeClassifierTest {
         assertNull(heavyChop.serveType)
     }
 
-    // Verifies all six ServeType categories from 3D serve spin vectors.
+    // Verifies all 9 ServeType categories, 20/40 rev/s per-axis ServeSpinTier cutoffs, and Pendulum/Rev-Pendulum sign across sides & hands.
     @Test
-    fun `classifies serve types across topspin, sidespin, backspin, combinations, and flat`() {
-        assertEquals(ServeType.TOPSPIN, ServeType.classify(topRevPerSec = 35f, sideRevPerSec = 10f))
-        assertEquals(ServeType.SIDE_TOPSPIN, ServeType.classify(topRevPerSec = 35f, sideRevPerSec = 35f))
-        assertEquals(ServeType.SIDESPIN, ServeType.classify(topRevPerSec = 10f, sideRevPerSec = -35f))
-        assertEquals(ServeType.SIDE_BACKSPIN, ServeType.classify(topRevPerSec = -35f, sideRevPerSec = 35f))
-        assertEquals(ServeType.BACKSPIN, ServeType.classify(topRevPerSec = -35f, sideRevPerSec = -10f))
-        assertEquals(ServeType.FLAT, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = -20f))
+    fun `classifies 9 serve types, light vs heavy per-axis tiers, and pendulum signs across sides and hands`() {
+        // Pendulum (+side >= 20)
+        assertEquals(ServeType.PENDULUM_TOPSPIN, ServeType.classify(topRevPerSec = 20f, sideRevPerSec = 20f))
+        assertEquals(ServeType.PENDULUM_SIDESPIN, ServeType.classify(topRevPerSec = 10f, sideRevPerSec = 25f))
+        assertEquals(ServeType.PENDULUM_BACKSPIN, ServeType.classify(topRevPerSec = -20f, sideRevPerSec = 25f))
 
-        val sideBackspinServe = StrokeClassifier.classify(
+        // Reverse Pendulum (side <= -20)
+        assertEquals(ServeType.REV_PENDULUM_TOPSPIN, ServeType.classify(topRevPerSec = 25f, sideRevPerSec = -20f))
+        assertEquals(ServeType.REV_PENDULUM_SIDESPIN, ServeType.classify(topRevPerSec = -19f, sideRevPerSec = -25f))
+        assertEquals(ServeType.REV_PENDULUM_BACKSPIN, ServeType.classify(topRevPerSec = -25f, sideRevPerSec = -25f))
+
+        // Straight / Flat (|side| < 20)
+        assertEquals(ServeType.TOPSPIN, ServeType.classify(topRevPerSec = 20f, sideRevPerSec = 19f))
+        assertEquals(ServeType.BACKSPIN, ServeType.classify(topRevPerSec = -20f, sideRevPerSec = -19f))
+        assertEquals(ServeType.FLAT, ServeType.classify(topRevPerSec = 19.9f, sideRevPerSec = -19.9f))
+
+        // ServeSpinTier per-axis thresholds: 20 rev/s (Light) and 40 rev/s (Heavy)
+        assertEquals(ServeSpinTier.FLAT, ServeSpinTier.classify(topRevPerSec = 19.9f, sideRevPerSec = -19.9f))
+        assertEquals(ServeSpinTier.LIGHT, ServeSpinTier.classify(topRevPerSec = 20f, sideRevPerSec = 0f))
+        assertEquals(ServeSpinTier.LIGHT, ServeSpinTier.classify(topRevPerSec = -35f, sideRevPerSec = 35f))
+        assertEquals(ServeSpinTier.HEAVY, ServeSpinTier.classify(topRevPerSec = 40f, sideRevPerSec = 0f))
+        assertEquals(ServeSpinTier.HEAVY, ServeSpinTier.classify(topRevPerSec = -10f, sideRevPerSec = -40f))
+
+        // Side A Right-handed Pendulum Backspin (rRate.y > 0 -> +sideRevPerSec)
+        val sideARightPendulum = StrokeClassifier.classify(
             pos = Vec3(0.40f, 1.10f, -1.90f),
             vel = Vec3(0f, -0.5f, 5.0f),
-            rRateDegPerSec = Vec3(-12600f, 12600f, 0f), // -35 rev/s backspin, +35 rev/s sidespin
+            rRateDegPerSec = Vec3(-12600f, 12600f, 0f), // -35 top, +35 side
             tableSide = TableSide.SIDE_A,
             dominantHand = DominantHand.RIGHT,
             gameState = GameState.POST_SERVICE_HIT
         )!!
-        assertTrue(sideBackspinServe.isServe)
-        assertEquals(ServeType.SIDE_BACKSPIN, sideBackspinServe.serveType)
+        assertTrue(sideARightPendulum.isServe)
+        assertEquals(ServeType.PENDULUM_BACKSPIN, sideARightPendulum.serveType)
+        assertEquals(ServeSpinTier.LIGHT, sideARightPendulum.serveSpinTier)
+
+        // Side B Right-handed Pendulum Backspin keeps positive rRate.y (+12600 -> +35 side)
+        val sideBRightPendulum = StrokeClassifier.classify(
+            pos = Vec3(-0.40f, 1.10f, 1.90f),
+            vel = Vec3(0f, -0.5f, -5.0f),
+            rRateDegPerSec = Vec3(16200f, 16200f, 0f), // -45 top on Side B, +45 side
+            tableSide = TableSide.SIDE_B,
+            dominantHand = DominantHand.RIGHT,
+            gameState = GameState.POST_SERVICE_HIT
+        )!!
+        assertEquals(ServeType.PENDULUM_BACKSPIN, sideBRightPendulum.serveType)
+        assertEquals(ServeSpinTier.HEAVY, sideBRightPendulum.serveSpinTier)
+
+        // Left-handed player flips rRate.y sign for Pendulum vs Reverse Pendulum
+        val sideALeftPendulum = StrokeClassifier.classify(
+            pos = Vec3(-0.40f, 1.10f, -1.90f),
+            vel = Vec3(0f, -0.5f, 5.0f),
+            rRateDegPerSec = Vec3(-9000f, -14400f, 0f), // -25 top, +40 side for lefty
+            tableSide = TableSide.SIDE_A,
+            dominantHand = DominantHand.LEFT,
+            gameState = GameState.POST_SERVICE_HIT
+        )!!
+        assertEquals(ServeType.PENDULUM_BACKSPIN, sideALeftPendulum.serveType)
+        assertEquals(ServeSpinTier.HEAVY, sideALeftPendulum.serveSpinTier)
     }
 }
