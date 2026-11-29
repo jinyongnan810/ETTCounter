@@ -105,6 +105,9 @@
     <string name="period_summary_rally_headline">%1$d Rally Shots</string>
     <string name="period_summary_total_headline">%1$d Serves &amp; Rallies</string>
     <string name="period_summary_badges">Serves %1$d · Rallies %2$d · Matches %3$d</string>
+    <string name="period_badge_serves">Serves</string>
+    <string name="period_badge_rallies">Rallies</string>
+    <string name="period_badge_matches">Matches</string>
     <string name="period_summary_days_badge">%1$d active days</string>
     <string name="period_summary_details">Days: %1$d · Matches: %2$d · Peak %3$.1f m/s</string>
     <string name="chart_title_day">Activity Heatmap</string>

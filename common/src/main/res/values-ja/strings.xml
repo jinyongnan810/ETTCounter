@@ -105,6 +105,9 @@
     <string name="period_summary_rally_headline">ラリー %1$d球</string>
     <string name="period_summary_total_headline">サーブ＆ラリー %1$d球</string>
     <string name="period_summary_badges">サーブ %1$d · ラリー %2$d · 試合 %3$d</string>
+    <string name="period_badge_serves">サーブ</string>
+    <string name="period_badge_rallies">ラリー</string>
+    <string name="period_badge_matches">試合</string>
     <string name="period_summary_days_badge">プレイ日数 %1$d日</string>
     <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
     <string name="chart_title_day">アクティビティ</string>

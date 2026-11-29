@@ -67,6 +67,7 @@ import com.ettcounter.common.ui.MatchCardRow
 import com.ettcounter.common.ui.MatchDetailView
 import com.ettcounter.common.ui.MatchPov
 import com.ettcounter.common.ui.MatchShotWinRatesCard
+import com.ettcounter.common.ui.PeriodSummaryCardContent
 import com.ettcounter.common.ui.PeriodSummaryRow
 import com.ettcounter.common.ui.SectionCard
 import com.ettcounter.common.ui.SettingsInfoSection
@@ -610,46 +611,7 @@ private fun HistoryAndStatsContent(
                         color = EttColors.TextSecondary
                     )
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.period_summary_total_headline,
-                                    stats.serveCount + stats.totalRallyShots
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = EttColors.TextPrimary
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.period_summary_badges,
-                                    stats.serveCount,
-                                    stats.totalRallyShots,
-                                    stats.matchCount
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EttColors.TextSecondary
-                            )
-                        }
-                        ShotProfileContent(
-                            forehandCount = stats.forehandCount,
-                            middleCount = stats.middleCount,
-                            backhandCount = stats.backhandCount,
-                            topspinCount = stats.topspinCount,
-                            chopCount = stats.chopCount,
-                            flatCount = stats.flatCount,
-                            avgSpeedMps = stats.avgSpeedMps,
-                            maxSpeedMps = stats.maxSpeedMps,
-                            maxTopRevPerSec = stats.maxTopRevPerSec,
-                            maxBackRevPerSec = stats.maxBackRevPerSec,
-                            maxSideRevPerSec = stats.maxSideRevPerSec
-                        )
-                    }
+                    PeriodSummaryCardContent(stats)
                 }
             }
         }

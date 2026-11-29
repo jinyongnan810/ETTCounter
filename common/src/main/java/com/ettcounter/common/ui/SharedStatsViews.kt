@@ -551,6 +551,84 @@ fun HeroZoneSummaryRow(
     }
 }
 
+// Renders the period summary headline, styled serve/rally/match count chips, and shot profile bars.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PeriodSummaryCardContent(stats: PeriodCountStats) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(
+                R.string.period_summary_total_headline,
+                stats.serveCount + stats.totalRallyShots
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = EttColors.TextPrimary
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            PeriodCountChip(
+                label = stringResource(R.string.period_badge_serves),
+                count = stats.serveCount
+            )
+            PeriodCountChip(
+                label = stringResource(R.string.period_badge_rallies),
+                count = stats.totalRallyShots
+            )
+            PeriodCountChip(
+                label = stringResource(R.string.period_badge_matches),
+                count = stats.matchCount
+            )
+        }
+
+        ShotProfileContent(
+            forehandCount = stats.forehandCount,
+            middleCount = stats.middleCount,
+            backhandCount = stats.backhandCount,
+            topspinCount = stats.topspinCount,
+            chopCount = stats.chopCount,
+            flatCount = stats.flatCount,
+            avgSpeedMps = stats.avgSpeedMps,
+            maxSpeedMps = stats.maxSpeedMps,
+            maxTopRevPerSec = stats.maxTopRevPerSec,
+            maxBackRevPerSec = stats.maxBackRevPerSec,
+            maxSideRevPerSec = stats.maxSideRevPerSec
+        )
+    }
+}
+
+@Composable
+private fun PeriodCountChip(label: String, count: Int) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(EttColors.SurfaceVariant.copy(alpha = 0.8f))
+            .border(1.dp, EttColors.Border, CircleShape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = EttColors.TextSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = EttColors.TextPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
 // Renders Contact Zone bar, Spin bar, and compact Speed & Peak Spin tiles.
 @Composable
 fun ShotProfileContent(
