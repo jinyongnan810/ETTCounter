@@ -176,7 +176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Mutable state backing the active history granularity filter.
     private val _granularity = MutableStateFlow(PeriodGranularity.DAY)
-    // Mutable state backing the selected period key in the history view (null defaults to newest).
+    // Mutable state backing the selected period key in the history view (null defaults to today in Day mode or newest otherwise).
     private val _selectedPeriodKey = MutableStateFlow<String?>(null)
     // Mutable state backing the currently drilled-down day activity (free practice or match).
     private val _selectedActivity = MutableStateFlow<DayActivitySelection?>(null)
@@ -208,9 +208,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedPeriodKeyFlow: Flow<Pair<PeriodGranularity, String?>> = combine(
         _granularity,
         periodStatsListFlow,
-        _selectedPeriodKey
-    ) { gran, list, requestedKey ->
-        gran to resolveActivePeriodKey(gran, list, requestedKey)
+        _selectedPeriodKey,
+        _todayDateKey
+    ) { gran, list, requestedKey, todayKey ->
+        gran to HistoryPeriodSelector.resolveActivePeriodKey(gran, list, requestedKey, todayKey)
     }
 
     // Streams the daily, weekly, monthly, or yearly comparison bars displayed in the history chart.
@@ -269,6 +270,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val granularity: PeriodGranularity,
         val periodStatsList: List<PeriodCountStats>,
         val requestedPeriodKey: String?,
+        val todayKey: String,
         val chartBreakdown: List<PeriodCountStats>,
         val matchShotWinRates: MatchShotWinRateSummary
     )
@@ -281,14 +283,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selectedActivity: DayActivitySelection?
     )
 
+    private val periodSelectionFlow = combine(_selectedPeriodKey, _todayDateKey, ::Pair)
+
     private val periodHeaderStateFlow: Flow<PeriodHeaderState> = combine(
         _granularity,
         periodStatsListFlow,
-        _selectedPeriodKey,
+        periodSelectionFlow,
         chartBreakdownFlow,
         matchShotWinRatesFlow
-    ) { gran, list, requestedKey, chartData, matchWinRates ->
-        PeriodHeaderState(gran, list, requestedKey, chartData, matchWinRates)
+    ) { gran, list, (requestedKey, todayKey), chartData, matchWinRates ->
+        PeriodHeaderState(gran, list, requestedKey, todayKey, chartData, matchWinRates)
     }
 
     private val dayActivityStateFlow: Flow<DayActivityState> = combine(
@@ -305,14 +309,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         periodHeaderStateFlow,
         dayActivityStateFlow
     ) { header, dayState ->
-        val activeKey = resolveActivePeriodKey(header.granularity, header.periodStatsList, header.requestedPeriodKey)
+        val activeKey = HistoryPeriodSelector.resolveActivePeriodKey(
+            granularity = header.granularity,
+            list = header.periodStatsList,
+            requestedKey = header.requestedPeriodKey,
+            todayKey = header.todayKey
+        )
         val matchedIdx = if (activeKey != null) {
             header.periodStatsList.indexOfFirst { it.periodKey == activeKey }
         } else {
             -1
         }
         val selectedStats = if (matchedIdx >= 0) header.periodStatsList[matchedIdx] else null
-        val (canPrev, canNext) = computeStepBounds(header.granularity, header.periodStatsList, activeKey, matchedIdx)
+        val (canPrev, canNext) = HistoryPeriodSelector.computeStepBounds(
+            granularity = header.granularity,
+            list = header.periodStatsList,
+            activeKey = activeKey,
+            todayKey = header.todayKey
+        )
         val selectedMatch = (dayState.selectedActivity as? DayActivitySelection.Match)?.let { sel ->
             dayState.matches.firstOrNull { it.matchId == sel.matchId }
         }
@@ -335,48 +349,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HistoryUiState())
 
-    private fun resolveActivePeriodKey(
-        granularity: PeriodGranularity,
-        list: List<PeriodCountStats>,
-        requestedKey: String?
-    ): String? {
-        return if (granularity == PeriodGranularity.DAY) {
-            if (requestedKey != null && list.any { it.periodKey == requestedKey }) {
-                requestedKey
-            } else {
-                list.firstOrNull()?.periodKey
-            }
-        } else {
-            requestedKey ?: list.firstOrNull()?.periodKey ?: TimeBucketFormatter.currentPeriodKey(granularity)
-        }
-    }
-
-    private fun computeStepBounds(
-        granularity: PeriodGranularity,
-        list: List<PeriodCountStats>,
-        activeKey: String?,
-        matchedIdx: Int
-    ): Pair<Boolean, Boolean> {
-        if (activeKey == null) return false to false
-        if (granularity == PeriodGranularity.DAY) {
-            val canPrev = matchedIdx >= 0 && matchedIdx + 1 < list.size
-            val canNext = matchedIdx > 0
-            return canPrev to canNext
-        }
-        val minBase = when (granularity) {
-            PeriodGranularity.WEEK -> "2020-W01"
-            PeriodGranularity.MONTH -> "2020-01"
-            PeriodGranularity.YEAR -> "2020"
-            PeriodGranularity.DAY -> ""
-        }
-        val earliestData = list.lastOrNull()?.periodKey
-        val minKey = if (earliestData != null && earliestData < minBase) earliestData else minBase
-        val currentKey = TimeBucketFormatter.currentPeriodKey(granularity)
-        val latestData = list.firstOrNull()?.periodKey
-        val maxKey = if (latestData != null && latestData > currentKey) latestData else currentKey
-        return (activeKey > minKey) to (activeKey < maxKey)
-    }
-
     // Switches the active top-level UI tab.
     fun selectTab(tab: MainTab) {
         _selectedTab.value = tab
@@ -393,11 +365,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectPreviousPeriod() {
         val state = historyState.value
         if (!state.canGoPreviousPeriod) return
-        val targetKey = if (state.granularity == PeriodGranularity.DAY) {
-            state.periodStatsList.getOrNull(state.selectedPeriodIndex + 1)?.periodKey
-        } else {
-            state.selectedPeriodKey?.let { TimeBucketFormatter.stepPeriodKey(state.granularity, it, -1) }
-        }
+        val targetKey = HistoryPeriodSelector.stepPreviousPeriodKey(
+            granularity = state.granularity,
+            list = state.periodStatsList,
+            activeKey = state.selectedPeriodKey
+        )
         if (targetKey != null) {
             _selectedPeriodKey.value = targetKey
             _selectedActivity.value = null
@@ -408,11 +380,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectNextPeriod() {
         val state = historyState.value
         if (!state.canGoNextPeriod) return
-        val targetKey = if (state.granularity == PeriodGranularity.DAY) {
-            state.periodStatsList.getOrNull(state.selectedPeriodIndex - 1)?.periodKey
-        } else {
-            state.selectedPeriodKey?.let { TimeBucketFormatter.stepPeriodKey(state.granularity, it, +1) }
-        }
+        val targetKey = HistoryPeriodSelector.stepNextPeriodKey(
+            granularity = state.granularity,
+            list = state.periodStatsList,
+            activeKey = state.selectedPeriodKey,
+            todayKey = _todayDateKey.value
+        )
         if (targetKey != null) {
             _selectedPeriodKey.value = targetKey
             _selectedActivity.value = null
@@ -509,6 +482,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Clears all persisted database records, sync parser caches, and connection state.
     fun clearAllHistory() {
         _todaySelectedActivity.value = null
+        _selectedPeriodKey.value = null
         _selectedActivity.value = null
         viewModelScope.launch(Dispatchers.IO) {
             app.database.dao().clearAllData()
@@ -520,5 +494,92 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             app.updateConnectionState(resetState)
         }
+    }
+}
+
+/** Pure period-resolution and navigation helpers for [MainViewModel] history state. */
+internal object HistoryPeriodSelector {
+    /** Resolves the active period key, defaulting to today in DAY mode and newest recorded period otherwise. */
+    fun resolveActivePeriodKey(
+        granularity: PeriodGranularity,
+        list: List<PeriodCountStats>,
+        requestedKey: String?,
+        todayKey: String
+    ): String? {
+        return if (granularity == PeriodGranularity.DAY) {
+            if (requestedKey != null && (requestedKey == todayKey || list.any { it.periodKey == requestedKey })) {
+                requestedKey
+            } else {
+                todayKey
+            }
+        } else {
+            requestedKey ?: list.firstOrNull()?.periodKey ?: currentPeriodKeyFor(granularity, todayKey)
+        }
+    }
+
+    /** Computes whether previous and next period navigation buttons are enabled for the active period. */
+    fun computeStepBounds(
+        granularity: PeriodGranularity,
+        list: List<PeriodCountStats>,
+        activeKey: String?,
+        todayKey: String
+    ): Pair<Boolean, Boolean> {
+        if (activeKey == null) return false to false
+        if (granularity == PeriodGranularity.DAY) {
+            val canPrev = stepPreviousPeriodKey(granularity, list, activeKey) != null
+            val canNext = stepNextPeriodKey(granularity, list, activeKey, todayKey) != null
+            return canPrev to canNext
+        }
+        val minBase = when (granularity) {
+            PeriodGranularity.WEEK -> "2020-W01"
+            PeriodGranularity.MONTH -> "2020-01"
+            PeriodGranularity.YEAR -> "2020"
+            PeriodGranularity.DAY -> ""
+        }
+        val earliestData = list.lastOrNull()?.periodKey
+        val minKey = if (earliestData != null && earliestData < minBase) earliestData else minBase
+        val currentKey = currentPeriodKeyFor(granularity, todayKey)
+        val latestData = list.firstOrNull()?.periodKey
+        val maxKey = if (latestData != null && latestData > currentKey) latestData else currentKey
+        return (activeKey > minKey) to (activeKey < maxKey)
+    }
+
+    /** Returns the target period key when stepping backward to an older period, or null if at the lower bound. */
+    fun stepPreviousPeriodKey(
+        granularity: PeriodGranularity,
+        list: List<PeriodCountStats>,
+        activeKey: String?
+    ): String? {
+        if (activeKey == null) return null
+        return if (granularity == PeriodGranularity.DAY) {
+            list.asSequence().map { it.periodKey }.filter { it < activeKey }.maxOrNull()
+        } else {
+            TimeBucketFormatter.stepPeriodKey(granularity, activeKey, -1)
+        }
+    }
+
+    /** Returns the target period key when stepping forward to a newer period, or null if at the upper bound. */
+    fun stepNextPeriodKey(
+        granularity: PeriodGranularity,
+        list: List<PeriodCountStats>,
+        activeKey: String?,
+        todayKey: String
+    ): String? {
+        if (activeKey == null) return null
+        return if (granularity == PeriodGranularity.DAY) {
+            val nextActive = list.asSequence().map { it.periodKey }.filter { it > activeKey }.minOrNull()
+            when {
+                nextActive != null && (activeKey >= todayKey || nextActive <= todayKey) -> nextActive
+                activeKey < todayKey -> todayKey
+                else -> null
+            }
+        } else {
+            TimeBucketFormatter.stepPeriodKey(granularity, activeKey, +1)
+        }
+    }
+
+    private fun currentPeriodKeyFor(granularity: PeriodGranularity, todayKey: String): String {
+        val today = runCatching { LocalDate.parse(todayKey) }.getOrElse { LocalDate.now() }
+        return TimeBucketFormatter.currentPeriodKey(granularity, today)
     }
 }

@@ -3293,8 +3293,8 @@ fun CalendarLegend() {
                 modifier = Modifier
                     .size(9.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(EttColors.Middle)
-                    .border(1.dp, EttColors.TextPrimary.copy(alpha = 0.9f), RoundedCornerShape(2.dp))
+                    .background(EttColors.SurfaceVariant)
+                    .border(1.dp, Color.White, RoundedCornerShape(2.dp))
             )
             Text(
                 text = stringResource(R.string.calendar_legend_selected),

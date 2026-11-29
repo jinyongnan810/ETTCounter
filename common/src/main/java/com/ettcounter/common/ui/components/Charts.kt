@@ -836,8 +836,12 @@ fun MonthCalendarChart(
                                 heatLevel = heatLevel,
                                 isSelected = isSelected,
                                 isToday = isToday,
-                                onClick = if (dayStats != null) {
-                                    { onSelectPeriod(dayStats.periodKey) }
+                                onClick = if (dayStats != null || isToday) {
+                                    {
+                                        onSelectPeriod(
+                                            dayStats?.periodKey ?: TimeBucketFormatter.fromLocalDate(date).localDate
+                                        )
+                                    }
                                 } else {
                                     null
                                 },
@@ -862,14 +866,13 @@ private fun CalendarDayCell(
     modifier: Modifier = Modifier
 ) {
     val bgColor = when {
-        isSelected -> EttColors.Middle
         heatLevel == 1 -> EttColors.Forehand.copy(alpha = 0.20f)
         heatLevel == 2 -> EttColors.Forehand.copy(alpha = 0.42f)
         heatLevel >= 3 -> EttColors.Forehand.copy(alpha = 0.68f)
         else -> Color.Transparent
     }
     val borderColor = when {
-        isSelected -> EttColors.TextPrimary.copy(alpha = 0.9f)
+        isSelected -> Color.White
         heatLevel == 1 -> EttColors.Forehand.copy(alpha = 0.35f)
         heatLevel == 2 -> EttColors.Forehand.copy(alpha = 0.55f)
         heatLevel >= 3 -> EttColors.Forehand.copy(alpha = 0.85f)
@@ -877,8 +880,7 @@ private fun CalendarDayCell(
         else -> null
     }
     val textColor = when {
-        isSelected -> EttColors.Background
-        heatLevel > 0 || isToday -> EttColors.TextPrimary
+        isSelected || heatLevel > 0 || isToday -> EttColors.TextPrimary
         else -> EttColors.TextSecondary.copy(alpha = 0.5f)
     }
 
