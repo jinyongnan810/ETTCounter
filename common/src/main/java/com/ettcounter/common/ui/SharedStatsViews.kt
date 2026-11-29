@@ -3201,7 +3201,7 @@ fun HeroCounterCard(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = EttColors.TextSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

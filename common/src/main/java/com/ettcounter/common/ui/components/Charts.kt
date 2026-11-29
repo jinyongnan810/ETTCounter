@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -504,7 +505,11 @@ fun PeriodStackedBarChart(
     selectedKey: String?,
     onSelectPeriod: (String) -> Unit,
     modifier: Modifier = Modifier,
-    referenceDate: LocalDate = LocalDate.now()
+    referenceDate: LocalDate = if (LocalInspectionMode.current || LocalInlineModalOverlay.current) {
+        LocalDate.of(2026, 11, 28)
+    } else {
+        LocalDate.now()
+    }
 ) {
     val pages = remember(granularity, items, selectedKey, referenceDate) {
         buildSevenBarPages(
