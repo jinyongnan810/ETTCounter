@@ -292,6 +292,19 @@
     <string name="action_confirm_delete">削除する</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_done">完了</string>
+    <string name="cd_connection_help">接続ヘルプ</string>
+    <string name="connection_help_title">接続方法</string>
+    <string name="connection_help_body_local">Questで Eleven Table Tennis を開き、次の2つの設定を有効にしてください。下にスワイプすると端末内の http://127.0.0.1:8090 からログを同期します。</string>
+    <string name="connection_help_body_remote">スマホ/タブレットと Quest が同じWi-Fiにあること、Questで Eleven Table Tennis を起動中であること、次の2つの設定が有効であることを確認してください（接続先: %1$s）。</string>
+    <string name="settings_about_button">このアプリについて</string>
+    <string name="settings_privacy_policy">プライバシーポリシー</string>
+    <string name="privacy_policy_url">https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy-jp.md</string>
+    <string name="settings_version_format">バージョン %1$s</string>
+    <string name="about_app_title">このアプリについて</string>
+    <string name="about_app_desc_title">アプリの概要</string>
+    <string name="about_app_desc_body">ETTCounter は、Eleven Table Tennis のローカルログを読み取り、サーブ＆ラリー打球数、打球エリア、打球速度・回転数、フリー練習内訳、試合勝率をすべて端末内で集計・可視化するコンパニオンアプリです。</string>
+    <string name="about_app_disclaimer_title">非公式・非営利プロジェクト</string>
+    <string name="about_app_disclaimer_body">ETTCounter は非公式かつ非営利のオープンソースプロジェクトであり、For Fun Labs、Eleven Table Tennis、または Meta とは一切関係ありません。</string>
 
     <!-- Setup Diagnostics -->
     <string name="diag_title_unreachable">ETTファイルサーバーに接続できません (ポート 8090)</string>

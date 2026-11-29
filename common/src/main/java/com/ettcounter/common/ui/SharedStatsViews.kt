@@ -39,8 +39,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,12 +64,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1276,6 +1280,122 @@ private fun WinRateHelpSection(title: String, body: String) {
             text = body,
             style = MaterialTheme.typography.bodySmall,
             color = EttColors.TextSecondary
+        )
+    }
+}
+
+// Modal showing the same connection instructions as the diagnostics panel, accessible from Settings (?).
+@Composable
+fun ConnectionHelpDialog(
+    isRemoteQuest: Boolean,
+    remoteEndpoint: String?,
+    onDismiss: () -> Unit
+) {
+    val bodyText = if (isRemoteQuest) {
+        val target = remoteEndpoint ?: stringResource(R.string.ip_input_placeholder)
+        stringResource(R.string.connection_help_body_remote, target)
+    } else {
+        stringResource(R.string.connection_help_body_local)
+    }
+    QuestModalDialog(
+        title = stringResource(R.string.connection_help_title),
+        onDismiss = onDismiss,
+        maxWidth = 540.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = bodyText,
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextPrimary
+            )
+            StepPill(
+                label = stringResource(R.string.diag_step_logging_label),
+                path = stringResource(R.string.diag_step_logging_path),
+                modifier = Modifier.fillMaxWidth()
+            )
+            StepPill(
+                label = stringResource(R.string.diag_step_sharing_label),
+                path = stringResource(R.string.diag_step_sharing_path),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+// Modal explaining what ETTCounter does and declaring that it is an unofficial, non-profit project.
+@Composable
+fun AboutAppDialog(
+    versionName: String,
+    onDismiss: () -> Unit
+) {
+    QuestModalDialog(
+        title = stringResource(R.string.about_app_title),
+        onDismiss = onDismiss,
+        maxWidth = 540.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            WinRateHelpSection(
+                title = stringResource(R.string.about_app_desc_title),
+                body = stringResource(R.string.about_app_desc_body)
+            )
+            WinRateHelpSection(
+                title = stringResource(R.string.about_app_disclaimer_title),
+                body = stringResource(R.string.about_app_disclaimer_body)
+            )
+            Text(
+                text = stringResource(R.string.settings_version_format, versionName),
+                style = MaterialTheme.typography.labelSmall,
+                color = EttColors.TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
+        }
+    }
+}
+
+// Shared bottom section for Settings dialogs: About This App, Privacy Policy GitHub link, and Version footer.
+@Composable
+fun SettingsInfoSection(
+    versionName: String,
+    onOpenAbout: () -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    val privacyUrl = stringResource(R.string.privacy_policy_url)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        QuestPillButton(
+            text = stringResource(R.string.settings_about_button),
+            icon = Icons.Outlined.Info,
+            onClick = onOpenAbout,
+            variant = QuestButtonVariant.Secondary,
+            modifier = Modifier.fillMaxWidth()
+        )
+        QuestPillButton(
+            text = stringResource(R.string.settings_privacy_policy),
+            icon = Icons.AutoMirrored.Filled.OpenInNew,
+            onClick = { runCatching { uriHandler.openUri(privacyUrl) } },
+            variant = QuestButtonVariant.Secondary,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = stringResource(R.string.settings_version_format, versionName),
+            style = MaterialTheme.typography.labelSmall,
+            color = EttColors.TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
         )
     }
 }

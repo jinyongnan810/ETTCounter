@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
@@ -67,12 +68,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ettcounter.app.BuildConfig
 import com.ettcounter.common.R
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.sync.QuestEndpointFormatter
+import com.ettcounter.common.ui.AboutAppDialog
 import com.ettcounter.common.ui.COLLAPSED_LIST_LIMIT
 import com.ettcounter.common.ui.CalendarLegend
+import com.ettcounter.common.ui.ConnectionHelpDialog
 import com.ettcounter.common.ui.ConnectionStatusBanner
 import com.ettcounter.common.ui.ConnectionStatusPill
 import com.ettcounter.common.ui.DayActivitySelection
@@ -89,6 +93,7 @@ import com.ettcounter.common.ui.MatchPov
 import com.ettcounter.common.ui.MatchShotWinRatesCard
 import com.ettcounter.common.ui.PeriodSummaryRow
 import com.ettcounter.common.ui.SectionCard
+import com.ettcounter.common.ui.SettingsInfoSection
 import com.ettcounter.common.ui.ShotProfileContent
 import com.ettcounter.common.ui.SyncPullToRefreshBox
 import com.ettcounter.common.ui.TodayUiState
@@ -180,6 +185,8 @@ internal fun AndroidMainScreenContent(
 ) {
     var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
     var showWinRateHelp by remember(initialShowWinRateHelp) { mutableStateOf(initialShowWinRateHelp) }
+    var showConnectionHelp by remember { mutableStateOf(false) }
+    var showAboutApp by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -363,8 +370,11 @@ internal fun AndroidMainScreenContent(
         if (showSettings) {
             AndroidSettingsDialog(
                 savedHostInput = questHostInput,
+                versionName = BuildConfig.VERSION_NAME,
                 initialConfirmClear = initialConfirmClear,
                 onDismiss = { showSettings = false },
+                onOpenConnectionHelp = { showConnectionHelp = true },
+                onOpenAbout = { showAboutApp = true },
                 onSaveHost = { raw ->
                     val ok = onSaveQuestHost(raw)
                     if (ok) showSettings = false
@@ -374,6 +384,21 @@ internal fun AndroidMainScreenContent(
                     onClearAllHistory()
                     showSettings = false
                 }
+            )
+        }
+
+        if (showConnectionHelp) {
+            ConnectionHelpDialog(
+                isRemoteQuest = true,
+                remoteEndpoint = resolvedEndpointDisplay,
+                onDismiss = { showConnectionHelp = false }
+            )
+        }
+
+        if (showAboutApp) {
+            AboutAppDialog(
+                versionName = BuildConfig.VERSION_NAME,
+                onDismiss = { showAboutApp = false }
             )
         }
 
@@ -1050,8 +1075,11 @@ private fun ActivityDetailHost(
 @Composable
 private fun AndroidSettingsDialog(
     savedHostInput: String,
+    versionName: String,
     initialConfirmClear: Boolean = false,
     onDismiss: () -> Unit,
+    onOpenConnectionHelp: () -> Unit,
+    onOpenAbout: () -> Unit,
     onSaveHost: (String) -> Boolean,
     onClearAll: () -> Unit
 ) {
@@ -1067,7 +1095,16 @@ private fun AndroidSettingsDialog(
     QuestModalDialog(
         title = stringResource(R.string.settings_title),
         onDismiss = onDismiss,
-        maxWidth = 560.dp
+        maxWidth = 560.dp,
+        titleAccessory = {
+            QuestIconButton(
+                icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                contentDescription = stringResource(R.string.cd_connection_help),
+                onClick = onOpenConnectionHelp,
+                size = 30.dp,
+                tint = EttColors.TextSecondary
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1202,6 +1239,11 @@ private fun AndroidSettingsDialog(
                     }
                 }
             }
+
+            SettingsInfoSection(
+                versionName = versionName,
+                onOpenAbout = onOpenAbout
+            )
         }
     }
 }

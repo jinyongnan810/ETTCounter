@@ -292,6 +292,19 @@
     <string name="action_confirm_delete">Delete All</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_done">Done</string>
+    <string name="cd_connection_help">Connection help</string>
+    <string name="connection_help_title">How to Connect</string>
+    <string name="connection_help_body_local">Open Eleven Table Tennis on your Meta Quest and enable both settings below. ETTCounter syncs locally from http://127.0.0.1:8090 when you swipe down.</string>
+    <string name="connection_help_body_remote">Make sure your phone/tablet and Meta Quest are on the same Wi-Fi network, Eleven Table Tennis is open on Quest, and both settings below are enabled (target: %1$s).</string>
+    <string name="settings_about_button">About This App</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="privacy_policy_url">https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy.md</string>
+    <string name="settings_version_format">Version %1$s</string>
+    <string name="about_app_title">About ETTCounter</string>
+    <string name="about_app_desc_title">What It Does</string>
+    <string name="about_app_desc_body">ETTCounter reads local gameplay logs from Eleven Table Tennis to count your serves and rally shots, analyze contact zones, ball speed, spin, practice breakdowns, and match win rates entirely on your device.</string>
+    <string name="about_app_disclaimer_title">Unofficial &amp; Non-Profit Project</string>
+    <string name="about_app_disclaimer_body">ETTCounter is an unofficial, non-profit open-source companion app. It is not affiliated with, endorsed by, or associated with For Fun Labs, Eleven Table Tennis, or Meta.</string>
 
     <!-- Setup Diagnostics -->
     <string name="diag_title_unreachable">ETT File Server Not Reachable (Port 8090)</string>

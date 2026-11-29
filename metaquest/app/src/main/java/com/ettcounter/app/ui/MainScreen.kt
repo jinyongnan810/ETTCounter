@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -43,11 +45,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ettcounter.app.BuildConfig
 import com.ettcounter.common.R
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
+import com.ettcounter.common.ui.AboutAppDialog
 import com.ettcounter.common.ui.COLLAPSED_LIST_LIMIT
 import com.ettcounter.common.ui.CalendarLegend
+import com.ettcounter.common.ui.ConnectionHelpDialog
 import com.ettcounter.common.ui.ConnectionStatusBanner
 import com.ettcounter.common.ui.ConnectionStatusPill
 import com.ettcounter.common.ui.DayActivitySelection
@@ -64,6 +69,7 @@ import com.ettcounter.common.ui.MatchPov
 import com.ettcounter.common.ui.MatchShotWinRatesCard
 import com.ettcounter.common.ui.PeriodSummaryRow
 import com.ettcounter.common.ui.SectionCard
+import com.ettcounter.common.ui.SettingsInfoSection
 import com.ettcounter.common.ui.ShotProfileContent
 import com.ettcounter.common.ui.SyncPullToRefreshBox
 import com.ettcounter.common.ui.TodayUiState
@@ -140,6 +146,8 @@ internal fun MainScreenContent(
 ) {
     var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
     var showWinRateHelp by remember(initialShowWinRateHelp) { mutableStateOf(initialShowWinRateHelp) }
+    var showConnectionHelp by remember { mutableStateOf(false) }
+    var showAboutApp by remember { mutableStateOf(false) }
     val activeActivity = if (selectedTab == MainTab.TODAY) todayState.selectedActivity else history.selectedActivity
     val underlyingScrollFraction = if (activeActivity == null) scrollFraction else 0f
 
@@ -253,12 +261,30 @@ internal fun MainScreenContent(
 
         if (showSettings) {
             SettingsDialog(
+                versionName = BuildConfig.VERSION_NAME,
                 initialConfirmClear = initialConfirmClear,
                 onDismiss = { showSettings = false },
+                onOpenConnectionHelp = { showConnectionHelp = true },
+                onOpenAbout = { showAboutApp = true },
                 onClearAll = {
                     onClearAllHistory()
                     showSettings = false
                 }
+            )
+        }
+
+        if (showConnectionHelp) {
+            ConnectionHelpDialog(
+                isRemoteQuest = false,
+                remoteEndpoint = null,
+                onDismiss = { showConnectionHelp = false }
+            )
+        }
+
+        if (showAboutApp) {
+            AboutAppDialog(
+                versionName = BuildConfig.VERSION_NAME,
+                onDismiss = { showAboutApp = false }
             )
         }
 
@@ -748,8 +774,11 @@ private fun HistoryAndStatsContent(
 // Spatial Meta Quest settings modal with pill-button confirmation for clearing recorded data.
 @Composable
 private fun SettingsDialog(
+    versionName: String,
     initialConfirmClear: Boolean = false,
     onDismiss: () -> Unit,
+    onOpenConnectionHelp: () -> Unit,
+    onOpenAbout: () -> Unit,
     onClearAll: () -> Unit
 ) {
     var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
@@ -757,65 +786,86 @@ private fun SettingsDialog(
     QuestModalDialog(
         title = stringResource(R.string.settings_title),
         onDismiss = onDismiss,
-        maxWidth = 560.dp
+        maxWidth = 560.dp,
+        titleAccessory = {
+            QuestIconButton(
+                icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                contentDescription = stringResource(R.string.cd_connection_help),
+                onClick = onOpenConnectionHelp,
+                size = 30.dp,
+                tint = EttColors.TextSecondary
+            )
+        }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(EttColors.Surface)
-                .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(EttColors.Surface)
+                    .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_data_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = EttColors.TextPrimary
-                    )
-                    Text(
-                        text = stringResource(
-                            if (confirmClear) R.string.confirm_clear_history else R.string.settings_data_desc
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (confirmClear) EttColors.Error else EttColors.TextSecondary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_data_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.TextPrimary
+                        )
+                        Text(
+                            text = stringResource(
+                                if (confirmClear) R.string.confirm_clear_history else R.string.settings_data_desc
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (confirmClear) EttColors.Error else EttColors.TextSecondary
+                        )
+                    }
+                    if (!confirmClear) {
+                        QuestPillButton(
+                            text = stringResource(R.string.action_clear_history),
+                            onClick = { confirmClear = true },
+                            variant = QuestButtonVariant.DestructiveTonal
+                        )
+                    }
                 }
-                if (!confirmClear) {
-                    QuestPillButton(
-                        text = stringResource(R.string.action_clear_history),
-                        onClick = { confirmClear = true },
-                        variant = QuestButtonVariant.DestructiveTonal
-                    )
+
+                AnimatedVisibility(visible = confirmClear) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuestPillButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = { confirmClear = false },
+                            variant = QuestButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuestPillButton(
+                            text = stringResource(R.string.action_confirm_delete),
+                            onClick = onClearAll,
+                            variant = QuestButtonVariant.DestructiveSolid,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
-            AnimatedVisibility(visible = confirmClear) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuestPillButton(
-                        text = stringResource(R.string.action_cancel),
-                        onClick = { confirmClear = false },
-                        variant = QuestButtonVariant.Secondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuestPillButton(
-                        text = stringResource(R.string.action_confirm_delete),
-                        onClick = onClearAll,
-                        variant = QuestButtonVariant.DestructiveSolid,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            SettingsInfoSection(
+                versionName = versionName,
+                onOpenAbout = onOpenAbout
+            )
         }
     }
 }

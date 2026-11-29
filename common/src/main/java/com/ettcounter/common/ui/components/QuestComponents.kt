@@ -223,6 +223,7 @@ fun QuestModalDialog(
     title: String,
     onDismiss: () -> Unit,
     maxWidth: Dp = 540.dp,
+    titleAccessory: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val renderInline = LocalInspectionMode.current || LocalInlineModalOverlay.current
@@ -238,6 +239,7 @@ fun QuestModalDialog(
                 title = title,
                 onDismiss = onDismiss,
                 maxWidth = maxWidth,
+                titleAccessory = titleAccessory,
                 modifier = Modifier.clickable(enabled = false) {},
                 content = content
             )
@@ -251,6 +253,7 @@ fun QuestModalDialog(
                 title = title,
                 onDismiss = onDismiss,
                 maxWidth = maxWidth,
+                titleAccessory = titleAccessory,
                 content = content
             )
         }
@@ -262,6 +265,7 @@ private fun QuestModalCard(
     title: String,
     onDismiss: () -> Unit,
     maxWidth: Dp,
+    titleAccessory: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -280,13 +284,20 @@ private fun QuestModalCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = EttColors.TextPrimary,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).padding(end = 12.dp)
-            )
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = EttColors.TextPrimary,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                titleAccessory?.invoke()
+            }
             QuestIconButton(
                 icon = Icons.Default.Close,
                 contentDescription = stringResource(R.string.cd_close),
