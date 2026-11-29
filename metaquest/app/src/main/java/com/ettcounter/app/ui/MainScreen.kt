@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -60,6 +59,7 @@ import com.ettcounter.common.ui.MatchShotWinRatesCard
 import com.ettcounter.common.ui.PeriodSummaryRow
 import com.ettcounter.common.ui.SectionCard
 import com.ettcounter.common.ui.ShotProfileContent
+import com.ettcounter.common.ui.SyncPullToRefreshBox
 import com.ettcounter.common.ui.TodayUiState
 import com.ettcounter.common.ui.WinRateDetailTab
 import com.ettcounter.common.ui.WinRateHelpDialog
@@ -81,6 +81,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val history by viewModel.historyState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+    val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
 
     MainScreenContent(
         connectionState = connectionState,
@@ -88,8 +89,10 @@ fun MainScreen(viewModel: MainViewModel) {
         selectedTab = selectedTab,
         history = history,
         isSyncing = isSyncing,
+        diagnosticsDismissed = diagnosticsDismissed,
         onSelectTab = viewModel::selectTab,
         onSyncNow = viewModel::syncNow,
+        onDismissDiagnostics = viewModel::dismissDiagnosticsPanel,
         onSelectTodayActivity = viewModel::selectTodayActivity,
         onSelectGranularity = viewModel::selectGranularity,
         onPrevPeriod = viewModel::selectPreviousPeriod,
@@ -108,6 +111,7 @@ internal fun MainScreenContent(
     selectedTab: MainTab,
     history: HistoryUiState,
     isSyncing: Boolean,
+    diagnosticsDismissed: Boolean = false,
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
     initialShowWinRateHelp: Boolean = false,
@@ -117,6 +121,7 @@ internal fun MainScreenContent(
     modalScrollFraction: Float = 0f,
     onSelectTab: (MainTab) -> Unit = {},
     onSyncNow: () -> Unit = {},
+    onDismissDiagnostics: () -> Unit = {},
     onSelectTodayActivity: (DayActivitySelection?) -> Unit = {},
     onSelectGranularity: (PeriodGranularity) -> Unit = {},
     onPrevPeriod: () -> Unit = {},
@@ -135,9 +140,7 @@ internal fun MainScreenContent(
                 TopHeaderBar(
                     connectionState = connectionState,
                     selectedTab = selectedTab,
-                    isSyncing = isSyncing,
                     onSelectTab = onSelectTab,
-                    onSyncNow = onSyncNow,
                     onOpenSettings = { showSettings = true }
                 )
             }
@@ -145,11 +148,15 @@ internal fun MainScreenContent(
             val statusBanner: @Composable () -> Unit = {
                 ConnectionStatusBanner(
                     connectionState = connectionState,
-                    onRetry = onSyncNow
+                    onRetry = onSyncNow,
+                    diagnosticsDismissed = diagnosticsDismissed,
+                    onDismissDiagnostics = onDismissDiagnostics
                 )
             }
 
-            Box(
+            SyncPullToRefreshBox(
+                isRefreshing = isSyncing,
+                onRefresh = onSyncNow,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -201,14 +208,12 @@ internal fun MainScreenContent(
     }
 }
 
-// Renders a 3-zone Quest header bar with branding/status, segmented tab switcher, and sync/settings controls.
+// Renders a 3-zone Quest header bar with branding/status, segmented tab switcher, and settings control.
 @Composable
 private fun TopHeaderBar(
     connectionState: ServerConnectionState,
     selectedTab: MainTab,
-    isSyncing: Boolean,
     onSelectTab: (MainTab) -> Unit,
-    onSyncNow: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Column(
@@ -227,7 +232,7 @@ private fun TopHeaderBar(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.app_name),
@@ -235,7 +240,10 @@ private fun TopHeaderBar(
                         fontWeight = FontWeight.ExtraBold,
                         color = EttColors.TextPrimary
                     )
-                    ConnectionStatusPill(connectionState)
+                    ConnectionStatusPill(
+                        state = connectionState,
+                        onClick = onOpenSettings
+                    )
                 }
 
                 QuestSegmentedControl(
@@ -245,24 +253,12 @@ private fun TopHeaderBar(
                     label = { stringResource(it.labelRes) }
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuestPillButton(
-                        text = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
-                        icon = Icons.Default.Sync,
-                        onClick = onSyncNow,
-                        enabled = !isSyncing,
-                        variant = QuestButtonVariant.Primary
-                    )
-                    QuestIconButton(
-                        icon = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.cd_settings),
-                        onClick = onOpenSettings,
-                        size = 40.dp
-                    )
-                }
+                QuestIconButton(
+                    icon = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.cd_settings),
+                    onClick = onOpenSettings,
+                    size = 40.dp
+                )
             }
         }
         HorizontalDivider(thickness = 1.dp, color = EttColors.Border)

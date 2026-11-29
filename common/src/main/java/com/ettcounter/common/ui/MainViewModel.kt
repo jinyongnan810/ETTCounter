@@ -114,6 +114,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Current HTTP log sync connection status.
     val connectionState: StateFlow<ServerConnectionState> = app.connectionState
+    // Whether the user has permanently dismissed the connection-failed diagnostics panel.
+    val diagnosticsDismissed: StateFlow<Boolean> = app.diagnosticsDismissed
 
     // Today's local date key (yyyy-MM-dd), refreshed on sync to handle midnight rollovers.
     private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
@@ -394,14 +396,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Triggers a foreground sync once initial persisted endpoint configuration has loaded.
     fun onForeground() {
         viewModelScope.launch {
-            if (requiresRemoteQuestHost) {
-                val loadedHost = app.awaitInitialEndpointLoaded()
-                if (QuestEndpointFormatter.parse(loadedHost) !is QuestEndpointFormatter.EndpointParseResult.Valid) {
-                    app.updateConnectionState(ServerConnectionState.HostNotConfigured)
-                    return@launch
-                }
+            val loadedHost = app.awaitInitialEndpointLoaded()
+            if (requiresRemoteQuestHost &&
+                QuestEndpointFormatter.parse(loadedHost) !is QuestEndpointFormatter.EndpointParseResult.Valid
+            ) {
+                app.updateConnectionState(ServerConnectionState.HostNotConfigured)
+                return@launch
             }
             syncNow()
+        }
+    }
+
+    // Permanently hides the connection diagnostics panel after the user closes it.
+    fun dismissDiagnosticsPanel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.dismissDiagnosticsPanel()
         }
     }
 

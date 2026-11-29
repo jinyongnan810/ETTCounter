@@ -77,7 +77,7 @@
     <string name="section_today_breakdown">ショット傾向</string>
     <string name="section_contact_zone">打球エリア</string>
     <string name="section_spin_profile">回転タイプ</string>
-    <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから「同期」を押してください。</string>
+    <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから下にスワイプして同期してください。</string>
     <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
     <string name="metric_speed_label">打球速度 (m/s)</string>
     <string name="metric_speed_value">平均 %1$.1f · 最高 %2$.1f</string>

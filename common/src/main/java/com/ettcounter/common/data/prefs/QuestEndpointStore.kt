@@ -1,6 +1,7 @@
 package com.ettcounter.common.data.prefs
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -9,14 +10,20 @@ import kotlinx.coroutines.flow.map
 
 private val Context.questSettingsDataStore by preferencesDataStore(name = "ettcounter_settings")
 
-// Persists the user-configured Meta Quest host/IP input using Jetpack DataStore Preferences.
+// Persists the user-configured Meta Quest host/IP input and UI dismissal preferences using DataStore.
 class QuestEndpointStore(private val context: Context) {
 
     private val questHostKey = stringPreferencesKey("quest_host_input")
+    private val diagnosticsDismissedKey = booleanPreferencesKey("diagnostics_dismissed")
 
     // Emits the stored raw Quest IP/host input, or empty string when not configured.
     val rawHostFlow: Flow<String> = context.questSettingsDataStore.data.map { prefs ->
         prefs[questHostKey].orEmpty()
+    }
+
+    // Emits whether the user has permanently dismissed the connection-failed diagnostics panel.
+    val diagnosticsDismissedFlow: Flow<Boolean> = context.questSettingsDataStore.data.map { prefs ->
+        prefs[diagnosticsDismissedKey] ?: false
     }
 
     // Saves or clears the stored Quest IP/host input.
@@ -28,6 +35,13 @@ class QuestEndpointStore(private val context: Context) {
             } else {
                 prefs[questHostKey] = trimmed
             }
+        }
+    }
+
+    // Persists whether the connection diagnostics panel has been closed by the user.
+    suspend fun setDiagnosticsDismissed(dismissed: Boolean) {
+        context.questSettingsDataStore.edit { prefs ->
+            prefs[diagnosticsDismissedKey] = dismissed
         }
     }
 }

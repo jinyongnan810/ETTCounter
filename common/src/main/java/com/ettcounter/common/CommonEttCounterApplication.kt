@@ -34,6 +34,10 @@ open class CommonEttCounterApplication(
     private val _questHostInput = MutableStateFlow("")
     val questHostInput: StateFlow<String> = _questHostInput.asStateFlow()
 
+    // Persisted flag tracking whether the connection diagnostics banner was dismissed by the user.
+    private val _diagnosticsDismissed = MutableStateFlow(false)
+    val diagnosticsDismissed: StateFlow<Boolean> = _diagnosticsDismissed.asStateFlow()
+
     // DataStore wrapper persisting the remote Meta Quest host IP.
     val endpointStore: QuestEndpointStore by lazy { QuestEndpointStore(this) }
 
@@ -51,8 +55,9 @@ open class CommonEttCounterApplication(
 
     override fun onCreate() {
         super.onCreate()
-        if (requiresRemoteQuestHost) {
-            appScope.launch {
+        appScope.launch {
+            _diagnosticsDismissed.value = endpointStore.diagnosticsDismissedFlow.first()
+            if (requiresRemoteQuestHost) {
                 val initial = endpointStore.rawHostFlow.first()
                 _questHostInput.value = initial
                 if (_connectionState.value is ServerConnectionState.Idle &&
@@ -61,9 +66,9 @@ open class CommonEttCounterApplication(
                     _connectionState.value = ServerConnectionState.HostNotConfigured
                 }
                 initialEndpointReady.complete(initial)
+            } else {
+                initialEndpointReady.complete("127.0.0.1")
             }
-        } else {
-            initialEndpointReady.complete("127.0.0.1")
         }
     }
 
@@ -97,5 +102,11 @@ open class CommonEttCounterApplication(
     // Updates the shared connection state after a sync cycle or history reset.
     fun updateConnectionState(state: ServerConnectionState) {
         _connectionState.value = state
+    }
+
+    // Marks the connection diagnostics panel as permanently dismissed by the user.
+    suspend fun dismissDiagnosticsPanel() {
+        _diagnosticsDismissed.value = true
+        endpointStore.setDiagnosticsDismissed(true)
     }
 }

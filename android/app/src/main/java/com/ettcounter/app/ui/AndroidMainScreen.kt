@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,6 +84,7 @@ import com.ettcounter.common.ui.MatchShotWinRatesCard
 import com.ettcounter.common.ui.PeriodSummaryRow
 import com.ettcounter.common.ui.SectionCard
 import com.ettcounter.common.ui.ShotProfileContent
+import com.ettcounter.common.ui.SyncPullToRefreshBox
 import com.ettcounter.common.ui.TodayUiState
 import com.ettcounter.common.ui.WinRateDetailTab
 import com.ettcounter.common.ui.WinRateHelpDialog
@@ -115,6 +115,7 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val questHostInput by viewModel.questHostInput.collectAsStateWithLifecycle()
     val resolvedEndpointDisplay by viewModel.resolvedEndpointDisplay.collectAsStateWithLifecycle()
+    val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
 
     AndroidMainScreenContent(
         connectionState = connectionState,
@@ -124,9 +125,11 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
         isSyncing = isSyncing,
         questHostInput = questHostInput,
         resolvedEndpointDisplay = resolvedEndpointDisplay,
+        diagnosticsDismissed = diagnosticsDismissed,
         onSelectTab = viewModel::selectTab,
         onSyncNow = viewModel::syncNow,
         onSaveQuestHost = viewModel::saveQuestHost,
+        onDismissDiagnostics = viewModel::dismissDiagnosticsPanel,
         onSelectTodayActivity = viewModel::selectTodayActivity,
         onSelectGranularity = viewModel::selectGranularity,
         onPrevPeriod = viewModel::selectPreviousPeriod,
@@ -147,6 +150,7 @@ internal fun AndroidMainScreenContent(
     isSyncing: Boolean,
     questHostInput: String = "",
     resolvedEndpointDisplay: String? = null,
+    diagnosticsDismissed: Boolean = false,
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
     initialShowWinRateHelp: Boolean = false,
@@ -157,6 +161,7 @@ internal fun AndroidMainScreenContent(
     onSelectTab: (MainTab) -> Unit = {},
     onSyncNow: () -> Unit = {},
     onSaveQuestHost: (String) -> Boolean = { true },
+    onDismissDiagnostics: () -> Unit = {},
     onSelectTodayActivity: (DayActivitySelection?) -> Unit = {},
     onSelectGranularity: (PeriodGranularity) -> Unit = {},
     onPrevPeriod: () -> Unit = {},
@@ -188,47 +193,55 @@ internal fun AndroidMainScreenContent(
                 remoteEndpointDisplay = resolvedEndpointDisplay,
                 savedHostInput = questHostInput,
                 onSaveHost = onSaveQuestHost,
-                onEditIp = { showSettings = true }
+                onEditIp = { showSettings = true },
+                diagnosticsDismissed = diagnosticsDismissed,
+                onDismissDiagnostics = onDismissDiagnostics
             )
         }
 
         val screenBody: @Composable (Modifier) -> Unit = { contentModifier ->
-            Box(
-                modifier = contentModifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter
+            SyncPullToRefreshBox(
+                isRefreshing = isSyncing,
+                onRefresh = onSyncNow,
+                modifier = contentModifier.fillMaxSize()
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 1200.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    when (selectedTab) {
-                        MainTab.TODAY -> AndroidTodayContent(
-                            today = todayState,
-                            layoutTier = layoutTier,
-                            useMasterDetail = useMasterDetail,
-                            statusBanner = statusBanner,
-                            initialWinRateTab = initialWinRateTab,
-                            initialMatchPov = initialMatchPov,
-                            scrollFraction = scrollFraction,
-                            onSelectActivity = onSelectTodayActivity,
-                            onShowWinRateHelp = { showWinRateHelp = true }
-                        )
-                        MainTab.HISTORY -> AndroidHistoryContent(
-                            history = history,
-                            layoutTier = layoutTier,
-                            useMasterDetail = useMasterDetail,
-                            statusBanner = statusBanner,
-                            initialWinRateTab = initialWinRateTab,
-                            initialMatchPov = initialMatchPov,
-                            scrollFraction = scrollFraction,
-                            onSelectGranularity = onSelectGranularity,
-                            onPrevPeriod = onPrevPeriod,
-                            onNextPeriod = onNextPeriod,
-                            onSelectPeriodKey = onSelectPeriodKey,
-                            onSelectActivity = onSelectHistoryActivity,
-                            onShowWinRateHelp = { showWinRateHelp = true }
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 1200.dp)
+                    ) {
+                        when (selectedTab) {
+                            MainTab.TODAY -> AndroidTodayContent(
+                                today = todayState,
+                                layoutTier = layoutTier,
+                                useMasterDetail = useMasterDetail,
+                                statusBanner = statusBanner,
+                                initialWinRateTab = initialWinRateTab,
+                                initialMatchPov = initialMatchPov,
+                                scrollFraction = scrollFraction,
+                                onSelectActivity = onSelectTodayActivity,
+                                onShowWinRateHelp = { showWinRateHelp = true }
+                            )
+                            MainTab.HISTORY -> AndroidHistoryContent(
+                                history = history,
+                                layoutTier = layoutTier,
+                                useMasterDetail = useMasterDetail,
+                                statusBanner = statusBanner,
+                                initialWinRateTab = initialWinRateTab,
+                                initialMatchPov = initialMatchPov,
+                                scrollFraction = scrollFraction,
+                                onSelectGranularity = onSelectGranularity,
+                                onPrevPeriod = onPrevPeriod,
+                                onNextPeriod = onNextPeriod,
+                                onSelectPeriodKey = onSelectPeriodKey,
+                                onSelectActivity = onSelectHistoryActivity,
+                                onShowWinRateHelp = { showWinRateHelp = true }
+                            )
+                        }
                     }
                 }
             }
@@ -249,9 +262,6 @@ internal fun AndroidMainScreenContent(
                             connectionState = connectionState,
                             endpointDisplay = resolvedEndpointDisplay,
                             isCompact = false,
-                            isSyncing = isSyncing,
-                            syncEnabled = resolvedEndpointDisplay != null,
-                            onSyncNow = onSyncNow,
                             onOpenSettings = { showSettings = true }
                         )
                     },
@@ -273,9 +283,6 @@ internal fun AndroidMainScreenContent(
                         connectionState = connectionState,
                         endpointDisplay = resolvedEndpointDisplay,
                         isCompact = true,
-                        isSyncing = isSyncing,
-                        syncEnabled = resolvedEndpointDisplay != null,
-                        onSyncNow = onSyncNow,
                         onOpenSettings = { showSettings = true }
                     )
                 },
@@ -321,9 +328,6 @@ private fun AndroidTopBar(
     connectionState: ServerConnectionState,
     endpointDisplay: String?,
     isCompact: Boolean,
-    isSyncing: Boolean,
-    syncEnabled: Boolean,
-    onSyncNow: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Column(
@@ -341,7 +345,7 @@ private fun AndroidTopBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).padding(end = 8.dp)
             ) {
                 Text(
@@ -359,35 +363,12 @@ private fun AndroidTopBar(
                 )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (isCompact) {
-                    QuestIconButton(
-                        icon = Icons.Default.Sync,
-                        contentDescription = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
-                        onClick = onSyncNow,
-                        enabled = syncEnabled && !isSyncing,
-                        size = 38.dp,
-                        tint = if (syncEnabled && !isSyncing) EttColors.Forehand else EttColors.TextSecondary
-                    )
-                } else {
-                    QuestPillButton(
-                        text = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
-                        icon = Icons.Default.Sync,
-                        onClick = onSyncNow,
-                        enabled = syncEnabled && !isSyncing,
-                        variant = QuestButtonVariant.Primary
-                    )
-                }
-                QuestIconButton(
-                    icon = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.cd_settings),
-                    onClick = onOpenSettings,
-                    size = if (isCompact) 38.dp else 40.dp
-                )
-            }
+            QuestIconButton(
+                icon = Icons.Default.Settings,
+                contentDescription = stringResource(R.string.cd_settings),
+                onClick = onOpenSettings,
+                size = if (isCompact) 38.dp else 40.dp
+            )
         }
         HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
     }

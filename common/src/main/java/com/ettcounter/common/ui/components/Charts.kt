@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -74,7 +75,8 @@ fun SetupDiagnosticsCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     remoteEndpoint: String? = null,
-    onEditIp: (() -> Unit)? = null
+    onEditIp: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null
 ) {
     val isUnreachable = connectionState is ServerConnectionState.Unreachable
     val title = if (remoteEndpoint != null) {
@@ -112,21 +114,35 @@ fun SetupDiagnosticsCard(
             if (isCompact) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = EttColors.Warning,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = EttColors.Warning
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = EttColors.Warning,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.Warning
+                        )
+                    }
+                    if (onDismiss != null) {
+                        QuestIconButton(
+                            icon = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            onClick = onDismiss,
+                            size = 30.dp
+                        )
+                    }
                 }
             } else {
                 Row(
@@ -134,7 +150,7 @@ fun SetupDiagnosticsCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = null,
@@ -170,6 +186,14 @@ fun SetupDiagnosticsCard(
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
+                        }
+                        if (onDismiss != null) {
+                            QuestIconButton(
+                                icon = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cd_close),
+                                onClick = onDismiss,
+                                size = 30.dp
+                            )
                         }
                     }
                 }

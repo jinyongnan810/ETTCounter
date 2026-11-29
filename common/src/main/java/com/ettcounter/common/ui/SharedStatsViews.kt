@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -36,12 +37,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -126,6 +133,34 @@ fun rememberPreviewableScrollState(scrollFraction: Float): ScrollState {
     return state
 }
 
+// Wraps scrollable screen content with Material 3 swipe-down pull-to-refresh for manual log sync.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SyncPullToRefreshBox(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        state = state,
+        modifier = modifier,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = EttColors.SurfaceVariant,
+                color = EttColors.Forehand
+            )
+        },
+        content = content
+    )
+}
+
 // Renders setup diagnostics, Quest IP onboarding card, or sync progress banner.
 @Composable
 fun ConnectionStatusBanner(
@@ -134,7 +169,9 @@ fun ConnectionStatusBanner(
     remoteEndpointDisplay: String? = null,
     savedHostInput: String = "",
     onSaveHost: ((String) -> Boolean)? = null,
-    onEditIp: (() -> Unit)? = null
+    onEditIp: (() -> Unit)? = null,
+    diagnosticsDismissed: Boolean = false,
+    onDismissDiagnostics: (() -> Unit)? = null
 ) {
     when (connectionState) {
         ServerConnectionState.HostNotConfigured -> {
@@ -147,12 +184,15 @@ fun ConnectionStatusBanner(
         }
         is ServerConnectionState.Unreachable,
         is ServerConnectionState.NoLogsFound -> {
-            SetupDiagnosticsCard(
-                connectionState = connectionState,
-                onRetry = onRetry,
-                remoteEndpoint = remoteEndpointDisplay,
-                onEditIp = onEditIp
-            )
+            if (!diagnosticsDismissed) {
+                SetupDiagnosticsCard(
+                    connectionState = connectionState,
+                    onRetry = onRetry,
+                    remoteEndpoint = remoteEndpointDisplay,
+                    onEditIp = onEditIp,
+                    onDismiss = onDismissDiagnostics
+                )
+            }
         }
         is ServerConnectionState.Syncing -> {
             Row(
@@ -326,7 +366,7 @@ fun QuestIpSetupCard(
     }
 }
 
-// Renders a compact status pill indicating the current ETT log server sync state.
+// Renders a compact clickable status dot indicating the current ETT log server sync state.
 @Composable
 fun ConnectionStatusPill(
     state: ServerConnectionState,
@@ -363,30 +403,28 @@ fun ConnectionStatusPill(
         ServerConnectionState.Idle ->
             stringResource(R.string.status_idle) to EttColors.TextSecondary
     }
-    Row(
+    Box(
         modifier = Modifier
+            .size(28.dp)
             .clip(CircleShape)
-            .background(EttColors.SurfaceVariant)
-            .border(1.dp, EttColors.Border, CircleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(18.dp)
                 .clip(CircleShape)
-                .background(dotColor)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = EttColors.TextPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
+                .background(dotColor.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+        }
     }
 }
 
