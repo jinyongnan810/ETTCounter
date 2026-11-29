@@ -70,8 +70,13 @@
     <string name="card_middle_title">MIDDLE</string>
     <string name="card_backhand_title">BH SIDE</string>
     <string name="card_total_rally_title">TOTAL RALLY</string>
+    <string name="card_serves_rallies_title">SERVES &amp; RALLIES</string>
+    <string name="tooltip_serves_rallies">Combined total of serves and forward rally strokes.</string>
     <string name="subtitle_pct_of_today">%1$.0f%% of today</string>
     <string name="subtitle_pct_of_shots">%1$.0f%% of rally</string>
+    <string name="subtitle_serves_rallies">Serves %1$d · Rallies %2$d</string>
+    <string name="subtitle_serves_rallies_matches">Serves %1$d · Rallies %2$d · Matches %3$d</string>
+    <string name="subtitle_serves_rallies_matches_record">Serves %1$d · Rallies %2$d · Matches %3$d (%4$dW-%5$dL)</string>
     <string name="subtitle_serves_matches">Serves %1$d · Matches %2$d</string>
     <string name="subtitle_serves_matches_record">Serves %1$d · Matches %2$d (%3$dW-%4$dL)</string>
     <string name="section_today_breakdown">Shot Profile</string>
@@ -98,7 +103,8 @@
     <string name="empty_recorded_data">No recorded data yet.</string>
     <string name="period_summary_counts">%1$d Rally Shots · %2$d Serves</string>
     <string name="period_summary_rally_headline">%1$d Rally Shots</string>
-    <string name="period_summary_badges">Serves %1$d · Matches %2$d · Peak %3$.1f m/s</string>
+    <string name="period_summary_total_headline">%1$d Serves &amp; Rallies</string>
+    <string name="period_summary_badges">Serves %1$d · Rallies %2$d · Matches %3$d</string>
     <string name="period_summary_days_badge">%1$d active days</string>
     <string name="period_summary_details">Days: %1$d · Matches: %2$d · Peak %3$.1f m/s</string>
     <string name="chart_title_day">Activity Heatmap</string>
@@ -265,6 +271,9 @@
     <string name="match_result_win_sets">WIN %1$d–%2$d</string>
     <string name="match_result_loss_sets">LOSS %1$d–%2$d</string>
     <string name="match_result_incomplete">INCOMPLETE</string>
+    <string name="match_score_dialog_title">Match Score</string>
+    <string name="match_score_set_label">Set %1$d</string>
+    <string name="match_score_empty">Detailed set scores were not recorded for this match.</string>
     <string name="match_pov_you">You</string>
     <string name="match_pov_opponent">Opponent: %1$s</string>
     <string name="match_pov_opponent_hand">Opponent: %1$s (%2$s)</string>

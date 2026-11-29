@@ -1,6 +1,10 @@
 package com.ettcounter.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +69,7 @@ import com.ettcounter.common.ui.SyncPullToRefreshBox
 import com.ettcounter.common.ui.TodayUiState
 import com.ettcounter.common.ui.WinRateDetailTab
 import com.ettcounter.common.ui.WinRateHelpDialog
+import com.ettcounter.common.ui.components.LocalInlineModalOverlay
 import com.ettcounter.common.ui.components.MonthCalendarChart
 import com.ettcounter.common.ui.components.PeriodStackedBarChart
 import com.ettcounter.common.ui.components.QuestButtonVariant
@@ -132,8 +139,19 @@ internal fun MainScreenContent(
 ) {
     var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
     var showWinRateHelp by remember(initialShowWinRateHelp) { mutableStateOf(initialShowWinRateHelp) }
+    val activeActivity = if (selectedTab == MainTab.TODAY) todayState.selectedActivity else history.selectedActivity
+    val underlyingScrollFraction = if (activeActivity == null) scrollFraction else 0f
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val statusBanner: @Composable () -> Unit = {
+            ConnectionStatusBanner(
+                connectionState = connectionState,
+                onRetry = onSyncNow,
+                diagnosticsDismissed = diagnosticsDismissed,
+                onDismissDiagnostics = onDismissDiagnostics
+            )
+        }
+
         Scaffold(
             containerColor = EttColors.Background,
             topBar = {
@@ -145,15 +163,6 @@ internal fun MainScreenContent(
                 )
             }
         ) { innerPadding ->
-            val statusBanner: @Composable () -> Unit = {
-                ConnectionStatusBanner(
-                    connectionState = connectionState,
-                    onRetry = onSyncNow,
-                    diagnosticsDismissed = diagnosticsDismissed,
-                    onDismissDiagnostics = onDismissDiagnostics
-                )
-            }
-
             SyncPullToRefreshBox(
                 isRefreshing = isSyncing,
                 onRefresh = onSyncNow,
@@ -165,18 +174,14 @@ internal fun MainScreenContent(
                     MainTab.TODAY -> TodayContent(
                         today = todayState,
                         statusBanner = statusBanner,
-                        initialWinRateTab = initialWinRateTab,
-                        initialMatchPov = initialMatchPov,
-                        scrollFraction = scrollFraction,
-                        onSelectActivity = onSelectTodayActivity,
-                        onShowWinRateHelp = { showWinRateHelp = true }
+                        scrollFraction = underlyingScrollFraction,
+                        onSelectActivity = onSelectTodayActivity
                     )
                     MainTab.HISTORY -> HistoryAndStatsContent(
                         history = history,
                         statusBanner = statusBanner,
                         initialWinRateTab = initialWinRateTab,
-                        initialMatchPov = initialMatchPov,
-                        scrollFraction = scrollFraction,
+                        scrollFraction = underlyingScrollFraction,
                         onSelectGranularity = onSelectGranularity,
                         onPrevPeriod = onPrevPeriod,
                         onNextPeriod = onNextPeriod,
@@ -185,6 +190,63 @@ internal fun MainScreenContent(
                         onShowWinRateHelp = { showWinRateHelp = true }
                     )
                 }
+            }
+        }
+
+        var lastActiveActivity by remember { mutableStateOf(activeActivity) }
+        var lastActivityTab by remember { mutableStateOf(selectedTab) }
+        if (activeActivity != null) {
+            lastActiveActivity = activeActivity
+            lastActivityTab = selectedTab
+        }
+        val renderDetailOverlay: @Composable (DayActivitySelection, MainTab) -> Unit = { selected, sourceTab ->
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = EttColors.Background
+            ) {
+                val freePractice = if (sourceTab == MainTab.TODAY) todayState.freePractice else history.freePracticeForSelectedDay
+                val match = if (sourceTab == MainTab.TODAY) todayState.selectedMatchSummary else history.selectedMatchSummary
+                val winRates = if (sourceTab == MainTab.TODAY) todayState.selectedMatchWinRates else history.selectedMatchWinRates
+                val clearSelection = {
+                    if (sourceTab == MainTab.TODAY) onSelectTodayActivity(null) else onSelectHistoryActivity(null)
+                }
+                when (selected) {
+                    is DayActivitySelection.FreePractice -> FreePracticeDetailView(
+                        localDate = selected.localDate,
+                        freePractice = freePractice,
+                        statusBanner = statusBanner,
+                        isSyncing = isSyncing,
+                        onSyncNow = onSyncNow,
+                        initialTab = initialWinRateTab,
+                        scrollFraction = scrollFraction,
+                        onBack = clearSelection
+                    )
+                    is DayActivitySelection.Match -> MatchDetailView(
+                        match = match,
+                        winRates = winRates,
+                        statusBanner = statusBanner,
+                        isSyncing = isSyncing,
+                        onSyncNow = onSyncNow,
+                        initialWinRateTab = initialWinRateTab,
+                        initialMatchPov = initialMatchPov,
+                        scrollFraction = scrollFraction,
+                        onBack = clearSelection,
+                        onShowWinRateHelp = { showWinRateHelp = true }
+                    )
+                }
+            }
+        }
+        if (LocalInspectionMode.current || LocalInlineModalOverlay.current) {
+            if (activeActivity != null) {
+                renderDetailOverlay(activeActivity, selectedTab)
+            }
+        } else {
+            AnimatedVisibility(
+                visible = activeActivity != null,
+                enter = slideInHorizontally { it / 3 } + fadeIn(),
+                exit = slideOutHorizontally { it / 3 } + fadeOut()
+            ) {
+                lastActiveActivity?.let { renderDetailOverlay(it, lastActivityTab) }
             }
         }
 
@@ -270,40 +332,9 @@ private fun TopHeaderBar(
 private fun TodayContent(
     today: TodayUiState,
     statusBanner: @Composable () -> Unit,
-    initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
-    initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
-    onSelectActivity: (DayActivitySelection?) -> Unit,
-    onShowWinRateHelp: () -> Unit
+    onSelectActivity: (DayActivitySelection?) -> Unit
 ) {
-    when (val selected = today.selectedActivity) {
-        is DayActivitySelection.FreePractice -> {
-            FreePracticeDetailView(
-                localDate = selected.localDate,
-                freePractice = today.freePractice,
-                statusBanner = statusBanner,
-                initialTab = initialWinRateTab,
-                scrollFraction = scrollFraction,
-                onBack = { onSelectActivity(null) }
-            )
-            return
-        }
-        is DayActivitySelection.Match -> {
-            MatchDetailView(
-                match = today.selectedMatchSummary,
-                winRates = today.selectedMatchWinRates,
-                statusBanner = statusBanner,
-                initialWinRateTab = initialWinRateTab,
-                initialMatchPov = initialMatchPov,
-                scrollFraction = scrollFraction,
-                onBack = { onSelectActivity(null) },
-                onShowWinRateHelp = onShowWinRateHelp
-            )
-            return
-        }
-        null -> Unit
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -324,13 +355,14 @@ private fun TodayContent(
         val losses = today.matches.count { it.isWinner == false }
 
         val totalSubtitle = if (wins + losses > 0) {
-            stringResource(R.string.subtitle_serves_matches_record, serves, matchesCount, wins, losses)
+            stringResource(R.string.subtitle_serves_rallies_matches_record, serves, totalRally, matchesCount, wins, losses)
         } else {
-            stringResource(R.string.subtitle_serves_matches, serves, matchesCount)
+            stringResource(R.string.subtitle_serves_rallies_matches, serves, totalRally, matchesCount)
         }
 
         HeroZoneSummaryRow(
             totalRally = totalRally,
+            serves = serves,
             forehand = forehand,
             middle = middle,
             backhand = backhand,
@@ -407,7 +439,6 @@ private fun HistoryAndStatsContent(
     history: HistoryUiState,
     statusBanner: @Composable () -> Unit,
     initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
-    initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
     onSelectGranularity: (PeriodGranularity) -> Unit,
     onPrevPeriod: () -> Unit,
@@ -416,34 +447,6 @@ private fun HistoryAndStatsContent(
     onSelectActivity: (DayActivitySelection?) -> Unit,
     onShowWinRateHelp: () -> Unit
 ) {
-    when (val selected = history.selectedActivity) {
-        is DayActivitySelection.FreePractice -> {
-            FreePracticeDetailView(
-                localDate = selected.localDate,
-                freePractice = history.freePracticeForSelectedDay,
-                statusBanner = statusBanner,
-                initialTab = initialWinRateTab,
-                scrollFraction = scrollFraction,
-                onBack = { onSelectActivity(null) }
-            )
-            return
-        }
-        is DayActivitySelection.Match -> {
-            MatchDetailView(
-                match = history.selectedMatchSummary,
-                winRates = history.selectedMatchWinRates,
-                statusBanner = statusBanner,
-                initialWinRateTab = initialWinRateTab,
-                initialMatchPov = initialMatchPov,
-                scrollFraction = scrollFraction,
-                onBack = { onSelectActivity(null) },
-                onShowWinRateHelp = onShowWinRateHelp
-            )
-            return
-        }
-        null -> Unit
-    }
-
     var showAllPeriods by remember(history.granularity) { mutableStateOf(false) }
     var showAllActiveDays by remember(history.granularity, history.selectedPeriodStats?.periodKey) {
         mutableStateOf(false)
@@ -541,7 +544,10 @@ private fun HistoryAndStatsContent(
                             verticalAlignment = Alignment.Bottom
                         ) {
                             Text(
-                                text = stringResource(R.string.period_summary_rally_headline, stats.totalRallyShots),
+                                text = stringResource(
+                                    R.string.period_summary_total_headline,
+                                    stats.serveCount + stats.totalRallyShots
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = EttColors.TextPrimary
@@ -550,8 +556,8 @@ private fun HistoryAndStatsContent(
                                 text = stringResource(
                                     R.string.period_summary_badges,
                                     stats.serveCount,
-                                    stats.matchCount,
-                                    stats.maxSpeedMps
+                                    stats.totalRallyShots,
+                                    stats.matchCount
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EttColors.TextSecondary

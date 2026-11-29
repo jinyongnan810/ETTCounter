@@ -18,14 +18,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -432,12 +437,14 @@ fun ConnectionStatusPill(
 @Composable
 fun HeroZoneSummaryRow(
     totalRally: Int,
+    serves: Int,
     forehand: Int,
     middle: Int,
     backhand: Int,
     totalSubtitle: String
 ) {
     val denom = totalRally.coerceAtLeast(1)
+    val totalShots = serves + totalRally
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= 560.dp) {
             Row(
@@ -447,11 +454,11 @@ fun HeroZoneSummaryRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HeroCounterCard(
-                    title = stringResource(R.string.card_total_rally_title),
-                    count = totalRally,
+                    title = stringResource(R.string.card_serves_rallies_title),
+                    count = totalShots,
                     subtitle = totalSubtitle,
                     accent = EttColors.TextPrimary,
-                    tooltip = stringResource(R.string.tooltip_rally),
+                    tooltip = stringResource(R.string.tooltip_serves_rallies),
                     progress = null,
                     modifier = Modifier.weight(1.2f)
                 )
@@ -492,11 +499,11 @@ fun HeroZoneSummaryRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     HeroCounterCard(
-                        title = stringResource(R.string.card_total_rally_title),
-                        count = totalRally,
+                        title = stringResource(R.string.card_serves_rallies_title),
+                        count = totalShots,
                         subtitle = totalSubtitle,
                         accent = EttColors.TextPrimary,
-                        tooltip = stringResource(R.string.tooltip_rally),
+                        tooltip = stringResource(R.string.tooltip_serves_rallies),
                         progress = null,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
@@ -1571,9 +1578,9 @@ fun FreePracticeCardRow(
             }
             Text(
                 text = stringResource(
-                    R.string.free_practice_row_compact,
+                    R.string.subtitle_serves_rallies,
                     practice.serveCount,
-                    practice.maxSpeedMps
+                    practice.totalRallyShots
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary,
@@ -1797,6 +1804,8 @@ fun FreePracticeDetailView(
     localDate: String,
     freePractice: FreePracticeSummaryRow?,
     statusBanner: @Composable () -> Unit,
+    isSyncing: Boolean = false,
+    onSyncNow: () -> Unit = {},
     initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     scrollFraction: Float = 0f,
     showBackButton: Boolean = true,
@@ -1804,85 +1813,130 @@ fun FreePracticeDetailView(
 ) {
     BackHandler(onBack = onBack)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        statusBanner()
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (showBackButton) {
-                QuestIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    onClick = onBack,
-                    size = 36.dp
-                )
-            }
-            Text(
-                text = stringResource(R.string.free_practice_detail_header, localDate),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = EttColors.TextPrimary
-            )
-        }
-
-        if (freePractice == null || !freePractice.hasShots) {
-            SectionCard(
-                title = stringResource(R.string.free_practice_title),
-                modifier = Modifier.fillMaxWidth()
+    Scaffold(
+        containerColor = EttColors.Background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EttColors.Surface)
+                    .statusBarsPadding()
             ) {
-                Text(
-                    text = stringResource(R.string.empty_day_activity),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EttColors.TextSecondary
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (showBackButton) {
+                        QuestIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            onClick = onBack,
+                            size = 36.dp
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.free_practice_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = localDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EttColors.TextSecondary
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
             }
-            return
         }
-
-        HeroZoneSummaryRow(
-            totalRally = freePractice.totalRallyShots,
-            forehand = freePractice.forehandCount,
-            middle = freePractice.middleCount,
-            backhand = freePractice.backhandCount,
-            totalSubtitle = stringResource(R.string.free_practice_row_compact, freePractice.serveCount, freePractice.maxSpeedMps)
-        )
-
-        SectionCard(
-            title = stringResource(
-                R.string.activity_breakdown_title,
-                freePractice.totalRallyShots,
-                freePractice.serveCount
-            ),
-            modifier = Modifier.fillMaxWidth()
+    ) { innerPadding ->
+        SyncPullToRefreshBox(
+            isRefreshing = isSyncing,
+            onRefresh = onSyncNow,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
         ) {
-            ShotProfileContent(
-                forehandCount = freePractice.forehandCount,
-                middleCount = freePractice.middleCount,
-                backhandCount = freePractice.backhandCount,
-                topspinCount = freePractice.topspinCount,
-                chopCount = freePractice.chopCount,
-                flatCount = freePractice.flatCount,
-                avgSpeedMps = freePractice.avgSpeedMps,
-                maxSpeedMps = freePractice.maxSpeedMps,
-                maxTopRevPerSec = freePractice.maxTopRevPerSec,
-                maxBackRevPerSec = freePractice.maxBackRevPerSec,
-                maxSideRevPerSec = freePractice.maxSideRevPerSec,
-                showContactZoneBar = false
-            )
-        }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 1200.dp)
+                        .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    statusBanner()
 
-        FreePracticeBreakdownCard(
-            distribution = freePractice.distribution,
-            initialTab = initialTab
-        )
+                    if (freePractice == null || !freePractice.hasShots) {
+                        SectionCard(
+                            title = stringResource(R.string.free_practice_title),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.empty_day_activity),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EttColors.TextSecondary
+                            )
+                        }
+                    } else {
+                        HeroZoneSummaryRow(
+                            totalRally = freePractice.totalRallyShots,
+                            serves = freePractice.serveCount,
+                            forehand = freePractice.forehandCount,
+                            middle = freePractice.middleCount,
+                            backhand = freePractice.backhandCount,
+                            totalSubtitle = stringResource(
+                                R.string.subtitle_serves_rallies,
+                                freePractice.serveCount,
+                                freePractice.totalRallyShots
+                            )
+                        )
+
+                        SectionCard(
+                            title = stringResource(
+                                R.string.activity_breakdown_title,
+                                freePractice.totalRallyShots,
+                                freePractice.serveCount
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            ShotProfileContent(
+                                forehandCount = freePractice.forehandCount,
+                                middleCount = freePractice.middleCount,
+                                backhandCount = freePractice.backhandCount,
+                                topspinCount = freePractice.topspinCount,
+                                chopCount = freePractice.chopCount,
+                                flatCount = freePractice.flatCount,
+                                avgSpeedMps = freePractice.avgSpeedMps,
+                                maxSpeedMps = freePractice.maxSpeedMps,
+                                maxTopRevPerSec = freePractice.maxTopRevPerSec,
+                                maxBackRevPerSec = freePractice.maxBackRevPerSec,
+                                maxSideRevPerSec = freePractice.maxSideRevPerSec,
+                                showContactZoneBar = false
+                            )
+                        }
+
+                        FreePracticeBreakdownCard(
+                            distribution = freePractice.distribution,
+                            initialTab = initialTab
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2498,6 +2552,8 @@ fun MatchDetailView(
     match: MatchSummaryRow?,
     winRates: MatchShotWinRateSummary,
     statusBanner: @Composable () -> Unit,
+    isSyncing: Boolean = false,
+    onSyncNow: () -> Unit = {},
     initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
@@ -2511,174 +2567,327 @@ fun MatchDetailView(
     val locale = Locale.getDefault()
     val fmt = remember(datePattern, locale) { SimpleDateFormat(datePattern, locale) }
     var selectedPov by remember(match?.matchId, initialMatchPov) { mutableStateOf(initialMatchPov) }
+    var showScoreDialog by remember(match?.matchId) { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        statusBanner()
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+    Scaffold(
+        containerColor = EttColors.Background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EttColors.Surface)
+                    .statusBarsPadding()
             ) {
-                if (showBackButton) {
-                    QuestIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        onClick = onBack,
-                        size = 36.dp
-                    )
-                }
-                if (match != null) {
-                    val modeBadge = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
-                    val scoreSuffix = match.roundScores?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
-                    Column {
-                        Text(
-                            text = if (match.opponentElo != null) {
-                                stringResource(R.string.match_vs_with_elo, match.opponentName, match.opponentElo)
-                            } else {
-                                stringResource(R.string.match_vs_no_elo, match.opponentName)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = EttColors.TextPrimary
-                        )
-                        Text(
-                            text = "${fmt.format(Date(match.startedAtMs))} · $modeBadge$scoreSuffix",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = EttColors.TextSecondary
-                        )
-                    }
-                }
-            }
-            if (match != null) {
-                val hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
-                val resultTag = when (match.isWinner) {
-                    true -> if (hasSets) {
-                        stringResource(R.string.match_result_win_sets, match.localSetsWon, match.opponentSetsWon)
-                    } else {
-                        stringResource(R.string.match_result_win)
-                    }
-                    false -> if (hasSets) {
-                        stringResource(R.string.match_result_loss_sets, match.localSetsWon, match.opponentSetsWon)
-                    } else {
-                        stringResource(R.string.match_result_loss)
-                    }
-                    null -> stringResource(R.string.match_result_incomplete)
-                }
-                val resultColor = when (match.isWinner) {
-                    true -> EttColors.Forehand
-                    false -> EttColors.Error
-                    null -> EttColors.Warning
-                }
-                Box(
+                Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(resultColor.copy(alpha = 0.16f))
-                        .border(1.dp, resultColor.copy(alpha = 0.5f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = resultTag,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = resultColor
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    ) {
+                        if (showBackButton) {
+                            QuestIconButton(
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                                onClick = onBack,
+                                size = 36.dp
+                            )
+                        }
+                        if (match != null) {
+                            val modeBadge = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
+                            Column {
+                                Text(
+                                    text = if (match.opponentElo != null) {
+                                        stringResource(R.string.match_vs_with_elo, match.opponentName, match.opponentElo)
+                                    } else {
+                                        stringResource(R.string.match_vs_no_elo, match.opponentName)
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EttColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${fmt.format(Date(match.startedAtMs))} · $modeBadge",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = EttColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (match != null) {
+                        MatchResultCapsule(
+                            match = match,
+                            onClick = { showScoreDialog = true }
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
+            }
+        }
+    ) { innerPadding ->
+        SyncPullToRefreshBox(
+            isRefreshing = isSyncing,
+            onRefresh = onSyncNow,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 1200.dp)
+                        .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    statusBanner()
+
+                    if (match == null) {
+                        SectionCard(
+                            title = stringResource(R.string.label_no_data),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.empty_day_activity),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EttColors.TextSecondary
+                            )
+                        }
+                    } else {
+                        val handBadge = when (match.opponentHand) {
+                            DominantHand.RIGHT.name -> stringResource(R.string.hand_right_short)
+                            DominantHand.LEFT.name -> stringResource(R.string.hand_left_short)
+                            else -> null
+                        }
+                        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            QuestSegmentedControl(
+                                options = MatchPov.entries,
+                                selected = selectedPov,
+                                onSelect = { selectedPov = it },
+                                label = { pov ->
+                                    when (pov) {
+                                        MatchPov.YOU -> stringResource(R.string.match_pov_you)
+                                        MatchPov.OPPONENT -> if (handBadge != null) {
+                                            stringResource(R.string.match_pov_opponent_hand, match.opponentName, handBadge)
+                                        } else {
+                                            stringResource(R.string.match_pov_opponent, match.opponentName)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+
+                        val activeStats = if (selectedPov == MatchPov.YOU) match.stats else match.opponentStats
+                        val activeWinRates = if (selectedPov == MatchPov.YOU) {
+                            if (winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0) winRates else match.localWinRates
+                        } else {
+                            match.opponentWinRates
+                        }
+
+                        HeroZoneSummaryRow(
+                            totalRally = activeStats.totalRallyShots,
+                            serves = activeStats.serveCount,
+                            forehand = activeStats.forehandCount,
+                            middle = activeStats.middleCount,
+                            backhand = activeStats.backhandCount,
+                            totalSubtitle = stringResource(
+                                R.string.subtitle_serves_rallies,
+                                activeStats.serveCount,
+                                activeStats.totalRallyShots
+                            )
+                        )
+
+                        SectionCard(
+                            title = stringResource(
+                                R.string.activity_breakdown_title,
+                                activeStats.totalRallyShots,
+                                activeStats.serveCount
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            ShotProfileContent(
+                                forehandCount = activeStats.forehandCount,
+                                middleCount = activeStats.middleCount,
+                                backhandCount = activeStats.backhandCount,
+                                topspinCount = activeStats.topspinCount,
+                                chopCount = activeStats.chopCount,
+                                flatCount = activeStats.flatCount,
+                                avgSpeedMps = activeStats.avgSpeedMps,
+                                maxSpeedMps = activeStats.maxSpeedMps,
+                                maxTopRevPerSec = activeStats.maxTopRevPerSec,
+                                maxBackRevPerSec = activeStats.maxBackRevPerSec,
+                                maxSideRevPerSec = activeStats.maxSideRevPerSec,
+                                showContactZoneBar = false
+                            )
+                        }
+
+                        MatchShotWinRatesCard(
+                            winRates = activeWinRates,
+                            initialTab = initialWinRateTab,
+                            onShowHelp = onShowWinRateHelp
+                        )
+                    }
                 }
             }
         }
+    }
 
-        if (match == null) {
-            SectionCard(
-                title = stringResource(R.string.label_no_data),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+    if (showScoreDialog && match != null) {
+        MatchScoreDialog(
+            match = match,
+            onDismiss = { showScoreDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun MatchResultCapsule(
+    match: MatchSummaryRow,
+    onClick: (() -> Unit)? = null
+) {
+    val hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
+    val resultTag = when (match.isWinner) {
+        true -> if (hasSets) {
+            stringResource(R.string.match_result_win_sets, match.localSetsWon, match.opponentSetsWon)
+        } else {
+            stringResource(R.string.match_result_win)
+        }
+        false -> if (hasSets) {
+            stringResource(R.string.match_result_loss_sets, match.localSetsWon, match.opponentSetsWon)
+        } else {
+            stringResource(R.string.match_result_loss)
+        }
+        null -> stringResource(R.string.match_result_incomplete)
+    }
+    val resultColor = when (match.isWinner) {
+        true -> EttColors.Forehand
+        false -> EttColors.Error
+        null -> EttColors.Warning
+    }
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(resultColor.copy(alpha = 0.16f))
+            .border(1.dp, resultColor.copy(alpha = 0.5f), CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = resultTag,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = resultColor,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+// Modal dialog displaying per-set scores when tapping the Win/Loss capsule in MatchDetailView.
+@Composable
+fun MatchScoreDialog(
+    match: MatchSummaryRow,
+    onDismiss: () -> Unit
+) {
+    val sets = remember(match.roundScores) {
+        match.roundScores
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+    }
+    val modeBadge = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
+
+    QuestModalDialog(
+        title = stringResource(R.string.match_score_dialog_title),
+        onDismiss = onDismiss,
+        maxWidth = 420.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                 Text(
-                    text = stringResource(R.string.empty_day_activity),
+                    text = if (match.opponentElo != null) {
+                        stringResource(R.string.match_vs_with_elo, match.opponentName, match.opponentElo)
+                    } else {
+                        stringResource(R.string.match_vs_no_elo, match.opponentName)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = modeBadge,
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
             }
-            return
+            MatchResultCapsule(match = match)
         }
 
-        val handBadge = when (match.opponentHand) {
-            DominantHand.RIGHT.name -> stringResource(R.string.hand_right_short)
-            DominantHand.LEFT.name -> stringResource(R.string.hand_left_short)
-            else -> null
-        }
-        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            QuestSegmentedControl(
-                options = MatchPov.entries,
-                selected = selectedPov,
-                onSelect = { selectedPov = it },
-                label = { pov ->
-                    when (pov) {
-                        MatchPov.YOU -> stringResource(R.string.match_pov_you)
-                        MatchPov.OPPONENT -> if (handBadge != null) {
-                            stringResource(R.string.match_pov_opponent_hand, match.opponentName, handBadge)
-                        } else {
-                            stringResource(R.string.match_pov_opponent, match.opponentName)
-                        }
+        if (sets.isEmpty()) {
+            Text(
+                text = stringResource(R.string.match_score_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                sets.forEachIndexed { index, setScore ->
+                    val parts = setScore.split("-", "–")
+                    val localPts = parts.getOrNull(0)?.trim()?.toIntOrNull()
+                    val oppPts = parts.getOrNull(1)?.trim()?.toIntOrNull()
+                    val scoreColor = when {
+                        localPts != null && oppPts != null && localPts > oppPts -> EttColors.Forehand
+                        localPts != null && oppPts != null && localPts < oppPts -> EttColors.Error
+                        else -> EttColors.TextPrimary
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EttColors.Surface)
+                            .border(1.dp, EttColors.Border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.match_score_set_label, index + 1),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EttColors.TextSecondary
+                        )
+                        Text(
+                            text = setScore,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = scoreColor
+                        )
                     }
                 }
-            )
+            }
         }
-
-        val activeStats = if (selectedPov == MatchPov.YOU) match.stats else match.opponentStats
-        val activeWinRates = if (selectedPov == MatchPov.YOU) {
-            if (winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0) winRates else match.localWinRates
-        } else {
-            match.opponentWinRates
-        }
-
-        HeroZoneSummaryRow(
-            totalRally = activeStats.totalRallyShots,
-            forehand = activeStats.forehandCount,
-            middle = activeStats.middleCount,
-            backhand = activeStats.backhandCount,
-            totalSubtitle = stringResource(R.string.free_practice_row_compact, activeStats.serveCount, activeStats.maxSpeedMps)
-        )
-
-        SectionCard(
-            title = stringResource(
-                R.string.activity_breakdown_title,
-                activeStats.totalRallyShots,
-                activeStats.serveCount
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            ShotProfileContent(
-                forehandCount = activeStats.forehandCount,
-                middleCount = activeStats.middleCount,
-                backhandCount = activeStats.backhandCount,
-                topspinCount = activeStats.topspinCount,
-                chopCount = activeStats.chopCount,
-                flatCount = activeStats.flatCount,
-                avgSpeedMps = activeStats.avgSpeedMps,
-                maxSpeedMps = activeStats.maxSpeedMps,
-                maxTopRevPerSec = activeStats.maxTopRevPerSec,
-                maxBackRevPerSec = activeStats.maxBackRevPerSec,
-                maxSideRevPerSec = activeStats.maxSideRevPerSec,
-                showContactZoneBar = false
-            )
-        }
-
-        MatchShotWinRatesCard(
-            winRates = activeWinRates,
-            initialTab = initialWinRateTab,
-            onShowHelp = onShowWinRateHelp
-        )
     }
 }
 

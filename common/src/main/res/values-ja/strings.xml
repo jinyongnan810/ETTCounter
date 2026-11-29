@@ -70,8 +70,13 @@
     <string name="card_middle_title">ミドル</string>
     <string name="card_backhand_title">バック側</string>
     <string name="card_total_rally_title">合計ラリー</string>
+    <string name="card_serves_rallies_title">サーブ＆ラリー</string>
+    <string name="tooltip_serves_rallies">サーブ打球とラリー打球の合計打球数です。</string>
     <string name="subtitle_pct_of_today">今日の %1$.0f%%</string>
     <string name="subtitle_pct_of_shots">ラリーの %1$.0f%%</string>
+    <string name="subtitle_serves_rallies">サーブ %1$d · ラリー %2$d</string>
+    <string name="subtitle_serves_rallies_matches">サーブ %1$d · ラリー %2$d · 試合 %3$d</string>
+    <string name="subtitle_serves_rallies_matches_record">サーブ %1$d · ラリー %2$d · 試合 %3$d (%4$d勝%5$d敗)</string>
     <string name="subtitle_serves_matches">サーブ %1$d · 試合 %2$d</string>
     <string name="subtitle_serves_matches_record">サーブ %1$d · 試合 %2$d (%3$d勝%4$d敗)</string>
     <string name="section_today_breakdown">ショット傾向</string>
@@ -98,7 +103,8 @@
     <string name="empty_recorded_data">記録されたデータはまだありません。</string>
     <string name="period_summary_counts">ラリー %1$d球 · サーブ %2$d球</string>
     <string name="period_summary_rally_headline">ラリー %1$d球</string>
-    <string name="period_summary_badges">サーブ %1$d · 試合 %2$d · 最高 %3$.1f m/s</string>
+    <string name="period_summary_total_headline">サーブ＆ラリー %1$d球</string>
+    <string name="period_summary_badges">サーブ %1$d · ラリー %2$d · 試合 %3$d</string>
     <string name="period_summary_days_badge">プレイ日数 %1$d日</string>
     <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
     <string name="chart_title_day">アクティビティ</string>
@@ -265,6 +271,9 @@
     <string name="match_result_win_sets">勝利 %1$d–%2$d</string>
     <string name="match_result_loss_sets">敗北 %1$d–%2$d</string>
     <string name="match_result_incomplete">未完了</string>
+    <string name="match_score_dialog_title">試合スコア</string>
+    <string name="match_score_set_label">第%1$dセット</string>
+    <string name="match_score_empty">この試合の各セットスコアは記録されていません。</string>
     <string name="match_pov_you">自分</string>
     <string name="match_pov_opponent">相手: %1$s</string>
     <string name="match_pov_opponent_hand">相手: %1$s (%2$s)</string>

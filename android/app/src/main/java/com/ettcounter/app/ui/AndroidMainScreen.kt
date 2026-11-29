@@ -1,6 +1,10 @@
 package com.ettcounter.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -44,6 +48,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -54,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -95,6 +101,7 @@ import com.ettcounter.common.ui.components.QuestIconButton
 import com.ettcounter.common.ui.components.QuestModalDialog
 import com.ettcounter.common.ui.components.QuestPillButton
 import com.ettcounter.common.ui.components.QuestSegmentedControl
+import com.ettcounter.common.ui.components.LocalInlineModalOverlay
 import com.ettcounter.common.ui.rememberPreviewableScrollState
 import com.ettcounter.common.ui.theme.EttColors
 
@@ -184,7 +191,8 @@ internal fun AndroidMainScreenContent(
             else -> WindowLayoutTier.EXPANDED
         }
         val useNavigationRail = layoutTier != WindowLayoutTier.COMPACT
-        val useMasterDetail = maxWidth >= 900.dp
+        val activeActivity = if (selectedTab == MainTab.TODAY) todayState.selectedActivity else history.selectedActivity
+        val underlyingScrollFraction = if (activeActivity == null) scrollFraction else 0f
 
         val statusBanner: @Composable () -> Unit = {
             ConnectionStatusBanner(
@@ -218,22 +226,16 @@ internal fun AndroidMainScreenContent(
                             MainTab.TODAY -> AndroidTodayContent(
                                 today = todayState,
                                 layoutTier = layoutTier,
-                                useMasterDetail = useMasterDetail,
                                 statusBanner = statusBanner,
-                                initialWinRateTab = initialWinRateTab,
-                                initialMatchPov = initialMatchPov,
-                                scrollFraction = scrollFraction,
-                                onSelectActivity = onSelectTodayActivity,
-                                onShowWinRateHelp = { showWinRateHelp = true }
+                                scrollFraction = underlyingScrollFraction,
+                                onSelectActivity = onSelectTodayActivity
                             )
                             MainTab.HISTORY -> AndroidHistoryContent(
                                 history = history,
                                 layoutTier = layoutTier,
-                                useMasterDetail = useMasterDetail,
                                 statusBanner = statusBanner,
                                 initialWinRateTab = initialWinRateTab,
-                                initialMatchPov = initialMatchPov,
-                                scrollFraction = scrollFraction,
+                                scrollFraction = underlyingScrollFraction,
                                 onSelectGranularity = onSelectGranularity,
                                 onPrevPeriod = onPrevPeriod,
                                 onNextPeriod = onNextPeriod,
@@ -294,6 +296,66 @@ internal fun AndroidMainScreenContent(
                 }
             ) { innerPadding ->
                 screenBody(Modifier.padding(innerPadding))
+            }
+        }
+
+        var lastActiveActivity by remember { mutableStateOf(activeActivity) }
+        var lastActivityTab by remember { mutableStateOf(selectedTab) }
+        if (activeActivity != null) {
+            lastActiveActivity = activeActivity
+            lastActivityTab = selectedTab
+        }
+        val renderDetailOverlay: @Composable (DayActivitySelection, MainTab) -> Unit = { selected, sourceTab ->
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = EttColors.Background
+            ) {
+                if (sourceTab == MainTab.TODAY) {
+                    ActivityDetailHost(
+                        selected = selected,
+                        freePractice = todayState.freePractice,
+                        match = todayState.selectedMatchSummary,
+                        winRates = todayState.selectedMatchWinRates,
+                        statusBanner = statusBanner,
+                        isSyncing = isSyncing,
+                        onSyncNow = onSyncNow,
+                        initialWinRateTab = initialWinRateTab,
+                        initialMatchPov = initialMatchPov,
+                        scrollFraction = scrollFraction,
+                        showBackButton = true,
+                        onBack = { onSelectTodayActivity(null) },
+                        onShowWinRateHelp = { showWinRateHelp = true }
+                    )
+                } else {
+                    ActivityDetailHost(
+                        selected = selected,
+                        freePractice = history.freePracticeForSelectedDay,
+                        match = history.selectedMatchSummary,
+                        winRates = history.selectedMatchWinRates,
+                        statusBanner = statusBanner,
+                        isSyncing = isSyncing,
+                        onSyncNow = onSyncNow,
+                        initialWinRateTab = initialWinRateTab,
+                        initialMatchPov = initialMatchPov,
+                        scrollFraction = scrollFraction,
+                        showBackButton = true,
+                        onBack = { onSelectHistoryActivity(null) },
+                        onShowWinRateHelp = { showWinRateHelp = true }
+                    )
+                }
+            }
+        }
+        if (LocalInspectionMode.current || LocalInlineModalOverlay.current) {
+            if (activeActivity != null) {
+                renderDetailOverlay(activeActivity, selectedTab)
+            }
+        } else {
+            AnimatedVisibility(
+                visible = activeActivity != null,
+                enter = slideInHorizontally { it / 3 } + fadeIn(),
+                exit = slideOutHorizontally { it / 3 } + fadeOut()
+            ) {
+                lastActiveActivity?.let { renderDetailOverlay(it, lastActivityTab) }
             }
         }
 
@@ -466,69 +528,10 @@ private fun AndroidNavigationRail(
 private fun AndroidTodayContent(
     today: TodayUiState,
     layoutTier: WindowLayoutTier,
-    useMasterDetail: Boolean,
     statusBanner: @Composable () -> Unit,
-    initialWinRateTab: WinRateDetailTab,
-    initialMatchPov: MatchPov,
     scrollFraction: Float,
-    onSelectActivity: (DayActivitySelection?) -> Unit,
-    onShowWinRateHelp: () -> Unit
+    onSelectActivity: (DayActivitySelection?) -> Unit
 ) {
-    val selected = today.selectedActivity
-    if (selected != null) {
-        if (useMasterDetail) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .width(360.dp)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    DayActivityListCard(
-                        freePractice = today.freePractice,
-                        matches = today.matches,
-                        emptyText = stringResource(R.string.empty_today_activity),
-                        selectedActivity = selected,
-                        onSelectActivity = onSelectActivity
-                    )
-                }
-                VerticalDivider(thickness = 1.dp, color = EttColors.Border)
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    ActivityDetailHost(
-                        selected = selected,
-                        freePractice = today.freePractice,
-                        match = today.selectedMatchSummary,
-                        winRates = today.selectedMatchWinRates,
-                        statusBanner = statusBanner,
-                        initialWinRateTab = initialWinRateTab,
-                        initialMatchPov = initialMatchPov,
-                        scrollFraction = scrollFraction,
-                        showBackButton = true,
-                        onBack = { onSelectActivity(null) },
-                        onShowWinRateHelp = onShowWinRateHelp
-                    )
-                }
-            }
-        } else {
-            ActivityDetailHost(
-                selected = selected,
-                freePractice = today.freePractice,
-                match = today.selectedMatchSummary,
-                winRates = today.selectedMatchWinRates,
-                statusBanner = statusBanner,
-                initialWinRateTab = initialWinRateTab,
-                initialMatchPov = initialMatchPov,
-                scrollFraction = scrollFraction,
-                showBackButton = true,
-                onBack = { onSelectActivity(null) },
-                onShowWinRateHelp = onShowWinRateHelp
-            )
-        }
-        return
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -549,13 +552,14 @@ private fun AndroidTodayContent(
         val losses = today.matches.count { it.isWinner == false }
 
         val totalSubtitle = if (wins + losses > 0) {
-            stringResource(R.string.subtitle_serves_matches_record, serves, matchesCount, wins, losses)
+            stringResource(R.string.subtitle_serves_rallies_matches_record, serves, totalRally, matchesCount, wins, losses)
         } else {
-            stringResource(R.string.subtitle_serves_matches, serves, matchesCount)
+            stringResource(R.string.subtitle_serves_rallies_matches, serves, totalRally, matchesCount)
         }
 
         HeroZoneSummaryRow(
             totalRally = totalRally,
+            serves = serves,
             forehand = forehand,
             middle = middle,
             backhand = backhand,
@@ -621,10 +625,8 @@ private fun AndroidTodayContent(
 private fun AndroidHistoryContent(
     history: HistoryUiState,
     layoutTier: WindowLayoutTier,
-    useMasterDetail: Boolean,
     statusBanner: @Composable () -> Unit,
     initialWinRateTab: WinRateDetailTab,
-    initialMatchPov: MatchPov,
     scrollFraction: Float,
     onSelectGranularity: (PeriodGranularity) -> Unit,
     onPrevPeriod: () -> Unit,
@@ -633,61 +635,6 @@ private fun AndroidHistoryContent(
     onSelectActivity: (DayActivitySelection?) -> Unit,
     onShowWinRateHelp: () -> Unit
 ) {
-    val selected = history.selectedActivity
-    if (selected != null) {
-        if (useMasterDetail && history.granularity == PeriodGranularity.DAY) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .width(360.dp)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    DayActivityListCard(
-                        freePractice = history.freePracticeForSelectedDay,
-                        matches = history.matchesForSelectedDay,
-                        emptyText = stringResource(R.string.empty_day_activity),
-                        selectedActivity = selected,
-                        onSelectActivity = onSelectActivity
-                    )
-                }
-                VerticalDivider(thickness = 1.dp, color = EttColors.Border)
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    ActivityDetailHost(
-                        selected = selected,
-                        freePractice = history.freePracticeForSelectedDay,
-                        match = history.selectedMatchSummary,
-                        winRates = history.selectedMatchWinRates,
-                        statusBanner = statusBanner,
-                        initialWinRateTab = initialWinRateTab,
-                        initialMatchPov = initialMatchPov,
-                        scrollFraction = scrollFraction,
-                        showBackButton = true,
-                        onBack = { onSelectActivity(null) },
-                        onShowWinRateHelp = onShowWinRateHelp
-                    )
-                }
-            }
-        } else {
-            ActivityDetailHost(
-                selected = selected,
-                freePractice = history.freePracticeForSelectedDay,
-                match = history.selectedMatchSummary,
-                winRates = history.selectedMatchWinRates,
-                statusBanner = statusBanner,
-                initialWinRateTab = initialWinRateTab,
-                initialMatchPov = initialMatchPov,
-                scrollFraction = scrollFraction,
-                showBackButton = true,
-                onBack = { onSelectActivity(null) },
-                onShowWinRateHelp = onShowWinRateHelp
-            )
-        }
-        return
-    }
-
     var showAllPeriods by remember(history.granularity) { mutableStateOf(false) }
     var showAllActiveDays by remember(history.granularity, history.selectedPeriodStats?.periodKey) {
         mutableStateOf(false)
@@ -805,7 +752,10 @@ private fun AndroidHistoryContent(
                             verticalAlignment = Alignment.Bottom
                         ) {
                             Text(
-                                text = stringResource(R.string.period_summary_rally_headline, stats.totalRallyShots),
+                                text = stringResource(
+                                    R.string.period_summary_total_headline,
+                                    stats.serveCount + stats.totalRallyShots
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = EttColors.TextPrimary
@@ -814,8 +764,8 @@ private fun AndroidHistoryContent(
                                 text = stringResource(
                                     R.string.period_summary_badges,
                                     stats.serveCount,
-                                    stats.matchCount,
-                                    stats.maxSpeedMps
+                                    stats.totalRallyShots,
+                                    stats.matchCount
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EttColors.TextSecondary
@@ -1042,6 +992,8 @@ private fun ActivityDetailHost(
     match: com.ettcounter.common.data.db.MatchSummaryRow?,
     winRates: com.ettcounter.common.data.db.MatchShotWinRateSummary,
     statusBanner: @Composable () -> Unit,
+    isSyncing: Boolean,
+    onSyncNow: () -> Unit,
     initialWinRateTab: WinRateDetailTab,
     initialMatchPov: MatchPov,
     scrollFraction: Float,
@@ -1054,6 +1006,8 @@ private fun ActivityDetailHost(
             localDate = selected.localDate,
             freePractice = freePractice,
             statusBanner = statusBanner,
+            isSyncing = isSyncing,
+            onSyncNow = onSyncNow,
             initialTab = initialWinRateTab,
             scrollFraction = scrollFraction,
             showBackButton = showBackButton,
@@ -1063,6 +1017,8 @@ private fun ActivityDetailHost(
             match = match,
             winRates = winRates,
             statusBanner = statusBanner,
+            isSyncing = isSyncing,
+            onSyncNow = onSyncNow,
             initialWinRateTab = initialWinRateTab,
             initialMatchPov = initialMatchPov,
             scrollFraction = scrollFraction,
