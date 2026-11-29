@@ -3,20 +3,16 @@ package com.ettcounter.app.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.ettcounter.app.data.db.FreePracticeSummaryRow
-import com.ettcounter.app.data.db.MatchPointSummaryRow
-import com.ettcounter.app.data.db.MatchShotWinRateRow
 import com.ettcounter.app.data.db.MatchShotWinRateSummary
 import com.ettcounter.app.data.db.MatchSummaryRow
 import com.ettcounter.app.data.db.PeriodCountStats
+import com.ettcounter.app.data.db.PointWinStatsEmbedded
+import com.ettcounter.app.data.db.SessionStatsEmbedded
+import com.ettcounter.app.data.db.ShotCategoryWinStatsEmbedded
 import com.ettcounter.app.model.DominantHand
 import com.ettcounter.app.model.PeriodGranularity
-import com.ettcounter.app.model.ServeSpinTier
-import com.ettcounter.app.model.ServeType
 import com.ettcounter.app.model.ServerConnectionState
-import com.ettcounter.app.model.SpinType
-import com.ettcounter.app.model.StrokeTier
 import com.ettcounter.app.model.TableSide
-import com.ettcounter.app.model.Wing
 import com.ettcounter.app.ui.theme.EttCounterTheme
 
 @Preview(name = "EN", widthDp = 960, heightDp = 600, showBackground = true)
@@ -57,21 +53,349 @@ internal object PreviewSampleData {
         maxSideRevPerSec = 41.2f
     )
 
-    val todayFreePractice = FreePracticeSummaryRow(
-        localDate = SELECTED_DATE,
+    private val freePracticeSessionStats = SessionStatsEmbedded(
         totalRallyShots = 180,
-        forehandCount = 92,
-        backhandCount = 70,
-        middleCount = 18,
         serveCount = 22,
+        forehandCount = 92,
+        middleCount = 18,
+        backhandCount = 70,
         topspinCount = 118,
         chopCount = 34,
         flatCount = 28,
-        avgSpeedMps = 8.4f,
+        sumRallySpeedMps = 180 * 8.4,
         maxSpeedMps = 15.2f,
         maxTopRevPerSec = 104.0f,
         maxBackRevPerSec = 48.5f,
-        maxSideRevPerSec = 36.4f
+        maxSideRevPerSec = 36.4f,
+        pendulumTopspinCount = 4,
+        pendulumSidespinCount = 3,
+        pendulumBackspinCount = 6,
+        revPendulumTopspinCount = 2,
+        revPendulumSidespinCount = 2,
+        revPendulumBackspinCount = 2,
+        straightTopspinServeCount = 1,
+        straightBackspinServeCount = 1,
+        flatServeCount = 1,
+        serveHeavyCount = 9,
+        serveLightCount = 11,
+        serveFlatTierCount = 2,
+        heavyLoopCount = 38,
+        lightTopspinCount = 62,
+        fastDriveCount = 24,
+        flatBlockCount = 22,
+        pushLightChopCount = 25,
+        heavyChopCount = 9,
+        totalRallies = 32,
+        within3Count = 12,
+        within5Count = 20,
+        fiveToNineCount = 8,
+        tenPlusCount = 4
+    )
+
+    val todayFreePractice = FreePracticeSummaryRow(
+        localDate = SELECTED_DATE,
+        stats = freePracticeSessionStats
+    )
+
+    private val sampleMatchSessionStats = SessionStatsEmbedded(
+        totalRallyShots = 128,
+        serveCount = 20,
+        forehandCount = 64,
+        middleCount = 14,
+        backhandCount = 50,
+        topspinCount = 78,
+        chopCount = 28,
+        flatCount = 22,
+        sumRallySpeedMps = 128 * 9.4,
+        maxSpeedMps = 16.4f,
+        maxTopRevPerSec = 112.5f,
+        maxBackRevPerSec = 54.0f,
+        maxSideRevPerSec = 41.2f,
+        pendulumTopspinCount = 3,
+        pendulumSidespinCount = 2,
+        pendulumBackspinCount = 5,
+        revPendulumTopspinCount = 2,
+        revPendulumSidespinCount = 2,
+        revPendulumBackspinCount = 2,
+        straightTopspinServeCount = 1,
+        straightBackspinServeCount = 2,
+        flatServeCount = 1,
+        serveHeavyCount = 9,
+        serveLightCount = 9,
+        serveFlatTierCount = 2,
+        heavyLoopCount = 30,
+        lightTopspinCount = 44,
+        fastDriveCount = 18,
+        flatBlockCount = 14,
+        pushLightChopCount = 16,
+        heavyChopCount = 6,
+        totalRallies = 38,
+        within3Count = 16,
+        within5Count = 25,
+        fiveToNineCount = 10,
+        tenPlusCount = 3
+    )
+
+    private val sampleMatchPointWins = PointWinStatsEmbedded(
+        serveTotalPoints = 20,
+        serveWonPoints = 13,
+        serveAceCount = 3,
+        receiveTotalPoints = 18,
+        receiveWonPoints = 9,
+        receiveAceCount = 2,
+        within3Won = 10,
+        within5Won = 15,
+        fiveToNineWon = 6,
+        tenPlusWon = 1
+    )
+
+    private val sampleMatchShotWins = ShotCategoryWinStatsEmbedded(
+        serveDecidedShots = 20,
+        serveWonShots = 13,
+        rallyDecidedShots = 124,
+        rallyWonShots = 72,
+        fhDecidedShots = 62,
+        fhWonShots = 40,
+        midDecidedShots = 14,
+        midWonShots = 7,
+        bhDecidedShots = 48,
+        bhWonShots = 25,
+        topspinDecidedShots = 76,
+        topspinWonShots = 46,
+        chopDecidedShots = 27,
+        chopWonShots = 13,
+        flatDecidedShots = 21,
+        flatWonShots = 13,
+        pendulumTopspinDecidedShots = 3,
+        pendulumTopspinWonShots = 2,
+        pendulumSidespinDecidedShots = 2,
+        pendulumSidespinWonShots = 1,
+        pendulumBackspinDecidedShots = 5,
+        pendulumBackspinWonShots = 4,
+        revPendulumTopspinDecidedShots = 2,
+        revPendulumTopspinWonShots = 1,
+        revPendulumSidespinDecidedShots = 2,
+        revPendulumSidespinWonShots = 1,
+        revPendulumBackspinDecidedShots = 2,
+        revPendulumBackspinWonShots = 2,
+        straightTopspinServeDecidedShots = 1,
+        straightTopspinServeWonShots = 0,
+        straightBackspinServeDecidedShots = 2,
+        straightBackspinServeWonShots = 1,
+        flatServeDecidedShots = 1,
+        flatServeWonShots = 1,
+        serveHeavyDecidedShots = 9,
+        serveHeavyWonShots = 7,
+        serveLightDecidedShots = 9,
+        serveLightWonShots = 5,
+        serveFlatTierDecidedShots = 2,
+        serveFlatTierWonShots = 1,
+        heavyLoopDecidedShots = 29,
+        heavyLoopWonShots = 20,
+        lightTopspinDecidedShots = 43,
+        lightTopspinWonShots = 24,
+        fastDriveDecidedShots = 18,
+        fastDriveWonShots = 11,
+        flatBlockDecidedShots = 13,
+        flatBlockWonShots = 6,
+        pushLightChopDecidedShots = 15,
+        pushLightChopWonShots = 8,
+        heavyChopDecidedShots = 6,
+        heavyChopWonShots = 3
+    )
+
+    private val sampleOpponentStats = SessionStatsEmbedded(
+        totalRallyShots = 116,
+        serveCount = 18,
+        forehandCount = 46,
+        middleCount = 16,
+        backhandCount = 54,
+        topspinCount = 62,
+        chopCount = 30,
+        flatCount = 24,
+        sumRallySpeedMps = 116 * 8.8,
+        maxSpeedMps = 15.6f,
+        maxTopRevPerSec = 98.0f,
+        maxBackRevPerSec = 48.0f,
+        maxSideRevPerSec = 39.5f,
+        pendulumTopspinCount = 2,
+        pendulumSidespinCount = 3,
+        pendulumBackspinCount = 5,
+        revPendulumTopspinCount = 1,
+        revPendulumSidespinCount = 2,
+        revPendulumBackspinCount = 3,
+        straightTopspinServeCount = 0,
+        straightBackspinServeCount = 1,
+        flatServeCount = 1,
+        serveHeavyCount = 7,
+        serveLightCount = 9,
+        serveFlatTierCount = 2,
+        heavyLoopCount = 20,
+        lightTopspinCount = 38,
+        fastDriveCount = 14,
+        flatBlockCount = 18,
+        pushLightChopCount = 20,
+        heavyChopCount = 6,
+        totalRallies = 38,
+        within3Count = 16,
+        within5Count = 25,
+        fiveToNineCount = 10,
+        tenPlusCount = 3
+    )
+
+    private val sampleOpponentShotWins = ShotCategoryWinStatsEmbedded(
+        serveDecidedShots = 18,
+        serveWonShots = 9,
+        rallyDecidedShots = 114,
+        rallyWonShots = 48,
+        fhDecidedShots = 45,
+        fhWonShots = 21,
+        midDecidedShots = 16,
+        midWonShots = 6,
+        bhDecidedShots = 53,
+        bhWonShots = 21,
+        topspinDecidedShots = 61,
+        topspinWonShots = 28,
+        chopDecidedShots = 29,
+        chopWonShots = 11,
+        flatDecidedShots = 24,
+        flatWonShots = 9,
+        pendulumTopspinDecidedShots = 2,
+        pendulumTopspinWonShots = 1,
+        pendulumSidespinDecidedShots = 3,
+        pendulumSidespinWonShots = 2,
+        pendulumBackspinDecidedShots = 5,
+        pendulumBackspinWonShots = 3,
+        revPendulumTopspinDecidedShots = 1,
+        revPendulumTopspinWonShots = 0,
+        revPendulumSidespinDecidedShots = 2,
+        revPendulumSidespinWonShots = 1,
+        revPendulumBackspinDecidedShots = 3,
+        revPendulumBackspinWonShots = 1,
+        straightBackspinServeDecidedShots = 1,
+        straightBackspinServeWonShots = 1,
+        flatServeDecidedShots = 1,
+        flatServeWonShots = 0,
+        serveHeavyDecidedShots = 7,
+        serveHeavyWonShots = 4,
+        serveLightDecidedShots = 9,
+        serveLightWonShots = 4,
+        serveFlatTierDecidedShots = 2,
+        serveFlatTierWonShots = 1,
+        heavyLoopDecidedShots = 20,
+        heavyLoopWonShots = 10,
+        lightTopspinDecidedShots = 37,
+        lightTopspinWonShots = 16,
+        fastDriveDecidedShots = 14,
+        fastDriveWonShots = 7,
+        flatBlockDecidedShots = 17,
+        flatBlockWonShots = 6,
+        pushLightChopDecidedShots = 20,
+        pushLightChopWonShots = 7,
+        heavyChopDecidedShots = 6,
+        heavyChopWonShots = 2
+    )
+
+    val matchWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.fromAggregates(
+        stats = SessionStatsEmbedded(
+            totalRallyShots = 336,
+            serveCount = 46,
+            forehandCount = 161,
+            middleCount = 34,
+            backhandCount = 141,
+            topspinCount = 178,
+            chopCount = 82,
+            flatCount = 76,
+            pendulumTopspinCount = 5,
+            pendulumSidespinCount = 6,
+            pendulumBackspinCount = 10,
+            revPendulumTopspinCount = 4,
+            revPendulumSidespinCount = 4,
+            revPendulumBackspinCount = 6,
+            straightTopspinServeCount = 3,
+            straightBackspinServeCount = 5,
+            flatServeCount = 3,
+            serveHeavyCount = 21,
+            serveLightCount = 22,
+            serveFlatTierCount = 3,
+            heavyLoopCount = 68,
+            lightTopspinCount = 108,
+            fastDriveCount = 31,
+            flatBlockCount = 47,
+            pushLightChopCount = 66,
+            heavyChopCount = 16,
+            totalRallies = 90,
+            within3Count = 38,
+            within5Count = 62,
+            fiveToNineCount = 32,
+            tenPlusCount = 14
+        ),
+        pointWins = PointWinStatsEmbedded(
+            serveTotalPoints = 46,
+            serveWonPoints = 28,
+            serveAceCount = 7,
+            receiveTotalPoints = 44,
+            receiveWonPoints = 21,
+            receiveAceCount = 4,
+            within3Won = 22,
+            within5Won = 34,
+            fiveToNineWon = 17,
+            tenPlusWon = 6
+        ),
+        shotWins = ShotCategoryWinStatsEmbedded(
+            serveDecidedShots = 46,
+            serveWonShots = 28,
+            rallyDecidedShots = 320,
+            rallyWonShots = 183,
+            fhDecidedShots = 153,
+            fhWonShots = 90,
+            midDecidedShots = 33,
+            midWonShots = 15,
+            bhDecidedShots = 134,
+            bhWonShots = 78,
+            topspinDecidedShots = 172,
+            topspinWonShots = 106,
+            chopDecidedShots = 78,
+            chopWonShots = 33,
+            flatDecidedShots = 70,
+            flatWonShots = 44,
+            pendulumTopspinDecidedShots = 5,
+            pendulumTopspinWonShots = 3,
+            pendulumSidespinDecidedShots = 6,
+            pendulumSidespinWonShots = 4,
+            pendulumBackspinDecidedShots = 10,
+            pendulumBackspinWonShots = 7,
+            revPendulumTopspinDecidedShots = 4,
+            revPendulumTopspinWonShots = 3,
+            revPendulumSidespinDecidedShots = 4,
+            revPendulumSidespinWonShots = 2,
+            revPendulumBackspinDecidedShots = 6,
+            revPendulumBackspinWonShots = 4,
+            straightTopspinServeDecidedShots = 3,
+            straightTopspinServeWonShots = 1,
+            straightBackspinServeDecidedShots = 5,
+            straightBackspinServeWonShots = 3,
+            flatServeDecidedShots = 3,
+            flatServeWonShots = 1,
+            serveHeavyDecidedShots = 21,
+            serveHeavyWonShots = 14,
+            serveLightDecidedShots = 22,
+            serveLightWonShots = 13,
+            serveFlatTierDecidedShots = 3,
+            serveFlatTierWonShots = 1,
+            heavyLoopDecidedShots = 64,
+            heavyLoopWonShots = 41,
+            lightTopspinDecidedShots = 104,
+            lightTopspinWonShots = 55,
+            fastDriveDecidedShots = 30,
+            fastDriveWonShots = 19,
+            flatBlockDecidedShots = 45,
+            flatBlockWonShots = 21,
+            pushLightChopDecidedShots = 63,
+            pushLightChopWonShots = 26,
+            heavyChopDecidedShots = 15,
+            heavyChopWonShots = 7
+        )
     )
 
     // Fixed timestamps around 2026-11-28 16:50-17:50 UTC+9.
@@ -83,114 +407,79 @@ internal object PreviewSampleData {
             localDate = SELECTED_DATE,
             opponentName = "Player_Alpha",
             opponentElo = "2185",
+            opponentHand = DominantHand.LEFT.name,
             isRanked = true,
             isWinner = true,
-            roundScoresJson = null,
+            localSetsWon = 2,
+            opponentSetsWon = 0,
+            roundScores = "11-8, 11-9",
             startedAtMs = BASE_TIME_MS + 3_000_000L,
             endedAtMs = BASE_TIME_MS + 3_720_000L,
-            totalRallyShots = 128,
-            forehandCount = 64,
-            backhandCount = 50,
-            middleCount = 14,
-            serveCount = 16,
-            topspinCount = 78,
-            chopCount = 28,
-            flatCount = 22,
-            avgSpeedMps = 9.4f,
-            maxSpeedMps = 16.4f,
-            maxTopRevPerSec = 112.5f,
-            maxBackRevPerSec = 54.0f,
-            maxSideRevPerSec = 41.2f
+            stats = sampleMatchSessionStats,
+            opponentStats = sampleOpponentStats,
+            localWinRates = MatchShotWinRateSummary.fromAggregates(
+                stats = sampleMatchSessionStats,
+                pointWins = sampleMatchPointWins,
+                shotWins = sampleMatchShotWins
+            ),
+            opponentWinRates = MatchShotWinRateSummary.fromOpponentAggregates(
+                matchStats = sampleMatchSessionStats,
+                matchPointWins = sampleMatchPointWins,
+                opponentStats = sampleOpponentStats,
+                opponentShotWins = sampleOpponentShotWins
+            )
         ),
         MatchSummaryRow(
             matchId = "match-02",
             localDate = SELECTED_DATE,
             opponentName = "SpinMaster_42",
             opponentElo = "2240",
+            opponentHand = DominantHand.RIGHT.name,
             isRanked = true,
             isWinner = false,
-            roundScoresJson = null,
+            localSetsWon = 1,
+            opponentSetsWon = 2,
+            roundScores = "11-9, 7-11, 8-11",
             startedAtMs = BASE_TIME_MS + 1_500_000L,
             endedAtMs = BASE_TIME_MS + 2_280_000L,
-            totalRallyShots = 114,
-            forehandCount = 51,
-            backhandCount = 52,
-            middleCount = 11,
-            serveCount = 14,
-            topspinCount = 62,
-            chopCount = 34,
-            flatCount = 18,
-            avgSpeedMps = 9.1f,
-            maxSpeedMps = 15.8f,
-            maxTopRevPerSec = 108.0f,
-            maxBackRevPerSec = 51.0f,
-            maxSideRevPerSec = 39.0f
+            stats = sampleMatchSessionStats.copy(
+                totalRallyShots = 114,
+                forehandCount = 51,
+                backhandCount = 52,
+                middleCount = 11,
+                serveCount = 14,
+                topspinCount = 62,
+                chopCount = 34,
+                flatCount = 18,
+                sumRallySpeedMps = 114 * 9.1,
+                maxSpeedMps = 15.8f
+            )
         ),
         MatchSummaryRow(
             matchId = "match-03",
             localDate = SELECTED_DATE,
             opponentName = "PongRunner_99",
             opponentElo = null,
+            opponentHand = DominantHand.RIGHT.name,
             isRanked = false,
             isWinner = true,
-            roundScoresJson = null,
+            localSetsWon = 2,
+            opponentSetsWon = 0,
+            roundScores = "11-6, 11-7",
             startedAtMs = BASE_TIME_MS,
             endedAtMs = BASE_TIME_MS + 660_000L,
-            totalRallyShots = 94,
-            forehandCount = 46,
-            backhandCount = 39,
-            middleCount = 9,
-            serveCount = 12,
-            topspinCount = 54,
-            chopCount = 22,
-            flatCount = 18,
-            avgSpeedMps = 8.6f,
-            maxSpeedMps = 14.9f,
-            maxTopRevPerSec = 98.5f,
-            maxBackRevPerSec = 45.2f,
-            maxSideRevPerSec = 33.8f
-        )
-    )
-
-    val matchWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.fromRows(
-        rows = listOf(
-            // Serves across all 9 ServeType categories and 3 ServeSpinTier intensity tiers
-            MatchShotWinRateRow(true, ServeType.PENDULUM_BACKSPIN.name, ServeSpinTier.HEAVY.name, Wing.MIDDLE.name, SpinType.CHOP.name, StrokeTier.HEAVY_CHOP.name, 10, 10, 7),
-            MatchShotWinRateRow(true, ServeType.PENDULUM_SIDESPIN.name, ServeSpinTier.LIGHT.name, Wing.FOREHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 6, 6, 4),
-            MatchShotWinRateRow(true, ServeType.PENDULUM_TOPSPIN.name, ServeSpinTier.LIGHT.name, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 5, 5, 3),
-            MatchShotWinRateRow(true, ServeType.REV_PENDULUM_BACKSPIN.name, ServeSpinTier.HEAVY.name, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 6, 6, 4),
-            MatchShotWinRateRow(true, ServeType.REV_PENDULUM_SIDESPIN.name, ServeSpinTier.LIGHT.name, Wing.BACKHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 4, 4, 2),
-            MatchShotWinRateRow(true, ServeType.REV_PENDULUM_TOPSPIN.name, ServeSpinTier.LIGHT.name, Wing.BACKHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 4, 4, 3),
-            MatchShotWinRateRow(true, ServeType.TOPSPIN.name, ServeSpinTier.LIGHT.name, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 3, 3, 1),
-            MatchShotWinRateRow(true, ServeType.BACKSPIN.name, ServeSpinTier.HEAVY.name, Wing.MIDDLE.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 5, 5, 3),
-            MatchShotWinRateRow(true, ServeType.FLAT.name, ServeSpinTier.FLAT.name, Wing.MIDDLE.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 3, 3, 1),
-            // Rally shots across Wings, Spins, and StrokeTiers
-            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.HEAVY_LOOP.name, 68, 64, 41),
-            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 42, 40, 22),
-            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.FLAT.name, StrokeTier.FAST_DRIVE.name, 31, 30, 19),
-            MatchShotWinRateRow(false, null, null, Wing.FOREHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 20, 19, 8),
-            MatchShotWinRateRow(false, null, null, Wing.MIDDLE.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 22, 21, 10),
-            MatchShotWinRateRow(false, null, null, Wing.MIDDLE.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 12, 12, 5),
-            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.TOPSPIN.name, StrokeTier.LIGHT_TOPSPIN.name, 54, 52, 28),
-            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.PUSH_LIGHT_CHOP.name, 46, 44, 18),
-            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.CHOP.name, StrokeTier.HEAVY_CHOP.name, 16, 15, 7),
-            MatchShotWinRateRow(false, null, null, Wing.BACKHAND.name, SpinType.FLAT.name, StrokeTier.FLAT_BLOCK.name, 25, 24, 11)
-        ),
-        pointSummary = MatchPointSummaryRow(
-            serveTotalPoints = 46,
-            serveWonPoints = 28,
-            serveAceCount = 7,
-            receiveTotalPoints = 44,
-            receiveWonPoints = 21,
-            receiveAceCount = 4,
-            within3Total = 38,
-            within3Won = 22,
-            within5Total = 62,
-            within5Won = 34,
-            fiveToNineTotal = 32,
-            fiveToNineWon = 17,
-            tenPlusTotal = 14,
-            tenPlusWon = 6
+            stats = sampleMatchSessionStats.copy(
+                totalRallyShots = 94,
+                forehandCount = 46,
+                backhandCount = 39,
+                middleCount = 9,
+                serveCount = 12,
+                topspinCount = 54,
+                chopCount = 22,
+                flatCount = 18,
+                sumRallySpeedMps = 94 * 8.6,
+                maxSpeedMps = 14.9f
+            )
         )
     )
 
@@ -246,7 +535,7 @@ internal object PreviewSampleData {
     val todayMatchDetailUiState = todayUiState.copy(
         selectedActivity = DayActivitySelection.Match("match-01"),
         selectedMatchSummary = todayMatches.first(),
-        selectedMatchWinRates = matchWinRates
+        selectedMatchWinRates = todayMatches.first().localWinRates
     )
 
     val todayFreePracticeDetailUiState = todayUiState.copy(
@@ -519,6 +808,22 @@ fun MatchDetailBottomWinRatesPreview() {
 
 @PreviewEnJp
 @Composable
+fun MatchDetailOpponentPovPreview() {
+    EttCounterTheme {
+        MainScreenContent(
+            connectionState = PreviewSampleData.syncedState,
+            todayState = PreviewSampleData.todayMatchDetailUiState,
+            selectedTab = MainTab.TODAY,
+            history = PreviewSampleData.historyDayUiState,
+            isSyncing = false,
+            initialMatchPov = MatchPov.OPPONENT,
+            scrollFraction = 0.4f
+        )
+    }
+}
+
+@PreviewEnJp
+@Composable
 fun FreePracticeDetailPreview() {
     EttCounterTheme {
         MainScreenContent(
@@ -526,7 +831,8 @@ fun FreePracticeDetailPreview() {
             todayState = PreviewSampleData.todayFreePracticeDetailUiState,
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
-            isSyncing = false
+            isSyncing = false,
+            scrollFraction = 0.5f
         )
     }
 }

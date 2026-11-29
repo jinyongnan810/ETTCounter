@@ -99,7 +99,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Typed reference to EttCounterApplication for accessing shared singletons.
     private val app = application as EttCounterApplication
-    // Room DAO for observing persisted stats, matches, and recent shots.
+    // Room DAO for observing pre-aggregated stats, free-practice days, and matches.
     private val dao = app.database.dao()
 
     // Current HTTP log sync connection status.
@@ -117,37 +117,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Live stream of today's grouped free-hit practice summary.
     private val todayFreePracticeFlow: Flow<FreePracticeSummaryRow?> = _todayDateKey.flatMapLatest { dateKey ->
-        dao.observeFreePracticeSummaryForDate(dateKey)
+        dao.observeFreePracticeDay(dateKey).map { entity ->
+            FreePracticeSummaryRow.fromEntity(dateKey, entity)
+        }
     }
 
     // Live stream of today's multiplayer matches.
     private val todayMatchesFlow: Flow<List<MatchSummaryRow>> = _todayDateKey.flatMapLatest { dateKey ->
-        dao.observeMatchSummariesForDate(dateKey)
-    }
-
-    // Streams shot winrates for the currently drilled-down match on the Today tab.
-    private val todaySelectedMatchWinRatesFlow: Flow<MatchShotWinRateSummary> = _todaySelectedActivity.flatMapLatest { activity ->
-        if (activity is DayActivitySelection.Match) {
-            combine(
-                dao.observeMatchShotWinRatesForMatch(activity.matchId),
-                dao.observeMatchPointSummaryForMatch(activity.matchId)
-            ) { shotRows, pointSummary ->
-                MatchShotWinRateSummary.fromRows(shotRows, pointSummary)
-            }
-        } else {
-            flowOf(MatchShotWinRateSummary.EMPTY)
+        dao.observeMatchesForDate(dateKey).map { list ->
+            list.map(MatchSummaryRow::fromEntity)
         }
     }
 
     // Combined StateFlow supplying all data needed by the Today tab.
     val todayState: StateFlow<TodayUiState> = combine(
-        combine(_todayDateKey, todayStatsFlow, todayFreePracticeFlow) { dateKey, stats, freePractice ->
-            Triple(dateKey, stats, freePractice)
-        },
-        combine(todayMatchesFlow, _todaySelectedActivity, todaySelectedMatchWinRatesFlow) { matches, selectedActivity, winRates ->
-            Triple(matches, selectedActivity, winRates)
-        }
-    ) { (dateKey, stats, freePractice), (matches, selectedActivity, winRates) ->
+        _todayDateKey,
+        todayStatsFlow,
+        todayFreePracticeFlow,
+        todayMatchesFlow,
+        _todaySelectedActivity
+    ) { dateKey, stats, freePractice, matches, selectedActivity ->
         val selectedMatch = (selectedActivity as? DayActivitySelection.Match)?.let { sel ->
             matches.firstOrNull { it.matchId == sel.matchId }
         }
@@ -158,7 +147,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             matches = matches,
             selectedActivity = selectedActivity,
             selectedMatchSummary = selectedMatch,
-            selectedMatchWinRates = winRates
+            selectedMatchWinRates = selectedMatch?.localWinRates ?: MatchShotWinRateSummary.EMPTY
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
 
@@ -226,7 +215,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Streams grouped free-hit practice stats for the selected day when in DAY granularity.
     private val freePracticeFlow: Flow<FreePracticeSummaryRow?> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
         if (gran == PeriodGranularity.DAY && key != null) {
-            dao.observeFreePracticeSummaryForDate(key)
+            dao.observeFreePracticeDay(key).map { entity ->
+                FreePracticeSummaryRow.fromEntity(key, entity)
+            }
         } else {
             flowOf(null)
         }
@@ -235,7 +226,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Streams matches for the selected day when in DAY granularity.
     private val matchesForDayFlow: Flow<List<MatchSummaryRow>> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
         if (gran == PeriodGranularity.DAY && key != null) {
-            dao.observeMatchSummariesForDate(key)
+            dao.observeMatchesForDate(key).map { list ->
+                list.map(MatchSummaryRow::fromEntity)
+            }
         } else {
             flowOf(emptyList())
         }
@@ -251,31 +244,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Streams shot winrates for the currently drilled-down match, if a match is selected.
-    private val selectedMatchWinRatesFlow: Flow<MatchShotWinRateSummary> = _selectedActivity.flatMapLatest { activity ->
-        if (activity is DayActivitySelection.Match) {
-            combine(
-                dao.observeMatchShotWinRatesForMatch(activity.matchId),
-                dao.observeMatchPointSummaryForMatch(activity.matchId)
-            ) { shotRows, pointSummary ->
-                MatchShotWinRateSummary.fromRows(shotRows, pointSummary)
-            }
-        } else {
-            flowOf(MatchShotWinRateSummary.EMPTY)
-        }
-    }
-
     // Streams match-only shot winrate metrics (free practice excluded) for the selected period.
     private val matchShotWinRatesFlow: Flow<MatchShotWinRateSummary> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
         if (key == null) {
             flowOf(MatchShotWinRateSummary.EMPTY)
         } else {
-            combine(
-                dao.observeMatchShotWinRates(gran.name, key),
-                dao.observeMatchPointSummary(gran.name, key)
-            ) { shotRows, pointSummary ->
-                MatchShotWinRateSummary.fromRows(shotRows, pointSummary)
-            }
+            dao.observeMatchPeriodWinRates(gran.name, key).map { it.toSummary() }
         }
     }
 
@@ -293,8 +267,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val freePractice: FreePracticeSummaryRow?,
         val matches: List<MatchSummaryRow>,
         val daysInPeriod: List<PeriodCountStats>,
-        val selectedActivity: DayActivitySelection?,
-        val selectedMatchWinRates: MatchShotWinRateSummary
+        val selectedActivity: DayActivitySelection?
     )
 
     private val periodHeaderStateFlow: Flow<PeriodHeaderState> = combine(
@@ -311,10 +284,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         freePracticeFlow,
         matchesForDayFlow,
         daysInPeriodFlow,
-        _selectedActivity,
-        selectedMatchWinRatesFlow
-    ) { fp, matches, days, activity, matchWinRates ->
-        DayActivityState(fp, matches, days, activity, matchWinRates)
+        _selectedActivity
+    ) { fp, matches, days, activity ->
+        DayActivityState(fp, matches, days, activity)
     }
 
     // Combined StateFlow supplying all data needed by the History & Stats tab.
@@ -338,7 +310,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             daysInSelectedPeriod = dayState.daysInPeriod,
             selectedActivity = dayState.selectedActivity,
             selectedMatchSummary = selectedMatch,
-            selectedMatchWinRates = dayState.selectedMatchWinRates,
+            selectedMatchWinRates = selectedMatch?.localWinRates ?: MatchShotWinRateSummary.EMPTY,
             matchShotWinRates = header.matchShotWinRates
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HistoryUiState())
@@ -379,7 +351,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _selectedPeriodIndex.value = idx
             _selectedActivity.value = null
         } else if (periodKey.length == 10) {
-            // Tapping a day bar or day row inside Week/Month/All-Time jumps into Day view for that date.
             _granularity.value = PeriodGranularity.DAY
             _selectedPeriodIndex.value = 0
             _selectedActivity.value = null
@@ -389,7 +360,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (dayIdx >= 0) _selectedPeriodIndex.value = dayIdx
             }
         } else if (periodKey.length == 7 && _granularity.value == PeriodGranularity.ALL_TIME) {
-            // Tapping a month bar inside All-Time jumps into Month view for that month.
             _granularity.value = PeriodGranularity.MONTH
             _selectedPeriodIndex.value = 0
             _selectedActivity.value = null

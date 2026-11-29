@@ -136,6 +136,27 @@
     <string name="activity_breakdown_title">ショット内訳（ラリー %1$d · サーブ %2$d）</string>
     <string name="activity_breakdown_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
 
+    <!-- Free Practice Breakdown -->
+    <string name="section_practice_breakdown">練習ショット詳細</string>
+    <string name="practice_total_strokes_badge">計 %1$d 球</string>
+    <string name="practice_kpi_serves">サーブ</string>
+    <string name="practice_kpi_serves_sub">強回転 %1$.0f%%</string>
+    <string name="practice_kpi_rallies">ラリー回数</string>
+    <string name="practice_kpi_rallies_unit">%1$d 回</string>
+    <string name="practice_kpi_short_rally">短期 (1〜3打)</string>
+    <string name="practice_kpi_zones">エリア比率</string>
+    <string name="practice_group_volume">打球・ラリー内訳</string>
+    <string name="practice_group_rally_length">ラリー長（トス間合計打数）</string>
+    <string name="practice_label_toss_rallies">トス開始ラリー</string>
+    <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
+    <string name="practice_empty_rallies">トス開始ラリーの記録なし</string>
+    <string name="tooltip_practice_serves">フリー練習やウォームアップでトス直後に打たれたサーブ数です。</string>
+    <string name="tooltip_practice_rallies">ボールトスから始まったラリーの回数です（次のトスまたは終了まで双方の打球数を計測）。トスなしの球出し練習はショット数・打法のみ集計され、ラリー長には含まれません。</string>
+    <string name="tooltip_practice_within_3">トス開始ラリーのうち、双方の合計 1〜3 打で終わったラリーの割合。</string>
+    <string name="tooltip_practice_within_5">トス開始ラリーのうち、双方の合計 1〜5 打で終わったラリーの割合。</string>
+    <string name="tooltip_practice_5_to_9">トス開始ラリーのうち、双方の合計 5〜9 打続いたラリーの割合。</string>
+    <string name="tooltip_practice_10_plus">トス開始ラリーのうち、双方の合計 10 打以上続いたラリーの割合。</string>
+
     <!-- Match Shot Winrates -->
     <string name="section_match_winrates">試合勝率サマリー</string>
     <string name="match_winrate_overall_badge">全体 %1$.0f%%</string>
@@ -234,7 +255,14 @@
     <string name="match_casual_badge">カジュアル</string>
     <string name="match_result_win">勝利</string>
     <string name="match_result_loss">敗北</string>
+    <string name="match_result_win_sets">勝利 %1$d–%2$d</string>
+    <string name="match_result_loss_sets">敗北 %1$d–%2$d</string>
     <string name="match_result_incomplete">未完了</string>
+    <string name="match_pov_you">自分</string>
+    <string name="match_pov_opponent">相手: %1$s</string>
+    <string name="match_pov_opponent_hand">相手: %1$s (%2$s)</string>
+    <string name="hand_right_short">右</string>
+    <string name="hand_left_short">左</string>
     <string name="match_vs_no_elo">vs %1$s</string>
     <string name="match_vs_with_elo">vs %1$s (%2$s ELO)</string>
     <string name="match_row_summary">ラリー: %1$d (フォア %2$d / バック %3$d) · サーブ: %4$d · トップスピン %5$d / カット %6$d</string>

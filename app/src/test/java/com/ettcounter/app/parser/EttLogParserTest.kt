@@ -1,19 +1,14 @@
 package com.ettcounter.app.parser
 
 import com.ettcounter.app.model.DominantHand
-import com.ettcounter.app.model.ServeSpinTier
-import com.ettcounter.app.model.ServeType
-import com.ettcounter.app.model.SpinType
 import com.ettcounter.app.model.TableSide
-import com.ettcounter.app.model.Wing
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 
-// Unit tests verifying ETT log line parsing, deduplication, and watermark resume behavior.
+// Unit tests verifying ETT log line parsing, deduplication, scores, opponent POV, free-practice rallies, and watermark resumes.
 class EttLogParserTest {
 
     // Verifies MyCollision pairs with postCollisionState and deduplicates the matching MPMatch hit.
@@ -51,12 +46,13 @@ class EttLogParserTest {
         assertEquals(TableSide.SIDE_B, out.tableSide)
         assertEquals("0.436.37", out.appVersion)
         // Must emit ONLY 1 shot (deduplicated)
-        assertEquals(1, out.newShots.size)
-        val shot = out.newShots.first()
-        assertEquals(Wing.FOREHAND.name, shot.wing)
-        assertEquals(SpinType.TOPSPIN.name, shot.spinType)
-        assertTrue(shot.speedMps > 14.0f)
-        assertEquals("SenderLoss_DidNotHitFarSide", shot.pointOutcome)
+        assertEquals(1, out.newlyIngestedShotCount)
+        assertEquals(1, out.freePracticeDeltas.size)
+        val fp = out.freePracticeDeltas.first().stats
+        assertEquals(1, fp.totalRallyShots)
+        assertEquals(1, fp.forehandCount)
+        assertEquals(1, fp.topspinCount)
+        assertTrue(fp.maxSpeedMps > 14.0f)
         assertEquals(0, out.currentRallyStreak)
         assertEquals(1, out.bestRallyStreak)
     }
@@ -82,10 +78,12 @@ class EttLogParserTest {
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        assertEquals(1, out.newShots.size)
-        assertTrue(out.newShots.first().isServe)
-        assertEquals(Wing.FOREHAND.name, out.newShots.first().wing)
-        assertEquals(SpinType.CHOP.name, out.newShots.first().spinType)
+        assertEquals(1, out.newlyIngestedShotCount)
+        val fp = out.freePracticeDeltas.first().stats
+        assertEquals(1, fp.serveCount)
+        assertEquals(0, fp.totalRallyShots)
+        assertEquals(1, fp.straightBackspinServeCount)
+        assertEquals(1, fp.serveLightCount)
     }
 
     // Verifies strict serve fault state (PotentialStrictFaultHeight) before MyCollision is counted as a serve.
@@ -109,8 +107,8 @@ class EttLogParserTest {
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        assertEquals(1, out.newShots.size)
-        assertTrue(out.newShots.first().isServe)
+        assertEquals(1, out.newlyIngestedShotCount)
+        assertEquals(1, out.freePracticeDeltas.first().stats.serveCount)
     }
 
     // Verifies multiplayer warmup serves using Sending ball toss + Sending ball hit are counted as serves.
@@ -120,7 +118,8 @@ class EttLogParserTest {
             """[11/28/2026 11:47:30][395150,45916][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
             """[11/28/2026 11:47:30][395152,45916][MPMatch]Sending ball toss to opponent: p:(0.122,1.316,-1.564)  v:(0.304,2.090,-0.771)""",
             """[11/28/2026 11:47:30][395652,45975][MPMatch]Sending ball hit to opponent: p:(0.265,1.156,-1.926)  v:(-0.253,-0.530,4.819)  r:(11780.2,402.2,981.7)""",
-            """[11/28/2026 11:47:32][397086,46147][MPMatch]Sending ball hit to opponent: p:(-0.078,1.009,-1.384)  v:(0.495,1.695,8.056)  r:(13535.1,6597.5,-2138.5)"""
+            """[11/28/2026 11:47:32][397086,46147][MPMatch]Sending ball hit to opponent: p:(-0.078,1.009,-1.384)  v:(0.495,1.695,8.056)  r:(13535.1,6597.5,-2138.5)""",
+            """[11/28/2026 11:47:35][Info]Closed file at 11/28/2026 11:47:35"""
         )
 
         val parser = EttLogParser(
@@ -131,19 +130,26 @@ class EttLogParserTest {
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        assertEquals(2, out.newShots.size)
-        assertTrue(out.newShots[0].isServe)
-        assertFalse(out.newShots[1].isServe)
+        assertEquals(2, out.newlyIngestedShotCount)
+        val fp = out.freePracticeDeltas.first().stats
+        assertEquals(1, fp.serveCount)
+        assertEquals(1, fp.totalRallyShots)
+        assertEquals(1, fp.totalRallies)
+        assertEquals(1, fp.within3Count)
     }
 
-    // Verifies Authenticated data[0].user and MatchCreated/MatchFinished Players userId/Team/CurrentELO resolution.
+    // Verifies Authenticated data[0].user, opponent hand, Snapshot RoundScores, and MatchCreated/MatchFinished resolution.
     @Test
-    fun `parses nested Authenticated user and resolves opponent and winner for away and home matches`() {
+    fun `parses Authenticated user, opponent hand, and Snapshot RoundScores for matches`() {
         val logLines = listOf(
             """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/28/2026 11:41:36][41483,3681][Trackables-Info]OnEnable Trackable Prefab:Quest3TouchLeftModel(hihoney)""",
             """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
-            """[11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963129","Ranked":"False","Winner":"1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            """Snapshot reads: {"PlayerIds":[1649434,304879],"PlayerNames":["hihoney","kinn"],"RoundScores":[[8,11],[9,11]],"MatchId":"78963129","MatchWinner":"304879"}""",
+            """[11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963129","Ranked":"False","Winner":"1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[{"Id":"1","RoundNumber":"0","HomeScore":"8","AwayScore":"11"},{"Id":"2","RoundNumber":"0","HomeScore":"9","AwayScore":"10"}]}]}""",
+            """[11/28/2026 11:51:35][640067,75193][Trackables-Info]OnEnable Trackable Prefab:Quest3TouchRightModel(RoddNessa_guest)""",
             """[11/28/2026 11:51:40][644825,75746][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963256","Ranked":"False","Winner":"-1","HomeUserId":"304879","AwayUserId":"1803101","Players":[{"Id":"157926487","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"157926488","userId":"1803101","userName":"RoddNessa_guest","CurrentELO":"2286","Team":"1"}],"Rounds":[]}]}""",
+            """    FullSnapshot reads {"PlayerIds":[304879,1803101],"PlayerNames":["kinn","RoddNessa_guest"],"RoundScores":[[7,11],[5,11]],"MatchId":"78963256","MatchWinner":"1803101"}""",
             """[11/28/2026 11:54:48][833540,98382][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963256","Ranked":"False","Winner":"1","HomeUserId":"304879","AwayUserId":"1803101","Players":[{"Id":"157926487","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"157926488","userId":"1803101","userName":"RoddNessa_guest","CurrentELO":"2286","Team":"1"}],"Rounds":[]}]}"""
         )
 
@@ -158,22 +164,28 @@ class EttLogParserTest {
         assertEquals("304879", out.localPlayerId)
         assertEquals("kinn", out.localPlayerName)
         assertNull(out.currentOpponent)
-        assertEquals(2, out.updatedMatches.size)
+        assertEquals(2, out.matchUpdates.size)
 
-        val m1 = out.updatedMatches.first { it.matchId == "78963129" }
+        val m1 = out.matchUpdates.first { it.matchId == "78963129" }
         assertEquals("2026-11-28", m1.localDate)
-        assertEquals("2026-W48", m1.localWeek)
-        assertEquals("2026-11", m1.localMonth)
         assertEquals("hihoney", m1.opponentName)
         assertEquals("2319", m1.opponentElo)
+        assertEquals(DominantHand.RIGHT.name, m1.opponentHand)
         assertEquals(true, m1.isWinner)
+        assertEquals(2, m1.localSetsWon)
+        assertEquals(0, m1.opponentSetsWon)
+        assertEquals("11-8, 11-9", m1.roundScores)
         assertTrue(m1.endedAtMs > m1.startedAtMs)
 
-        val m2 = out.updatedMatches.first { it.matchId == "78963256" }
+        val m2 = out.matchUpdates.first { it.matchId == "78963256" }
         assertEquals("2026-11-28", m2.localDate)
         assertEquals("RoddNessa_guest", m2.opponentName)
         assertEquals("2286", m2.opponentElo)
+        assertEquals(DominantHand.LEFT.name, m2.opponentHand)
         assertEquals(false, m2.isWinner)
+        assertEquals(0, m2.localSetsWon)
+        assertEquals(2, m2.opponentSetsWon)
+        assertEquals("7-11, 5-11", m2.roundScores)
         assertTrue(m2.endedAtMs > m2.startedAtMs)
     }
 
@@ -196,39 +208,41 @@ class EttLogParserTest {
         parser.processLine("[11/21/2026 22:37:23][1020682,118724][MPMatch]Sending ball hit to opponent: p:(-0.42,0.90,-1.18)  v:(0.24,2.62,5.02)  r:(9124.6,0,0)")
 
         val out = parser.drainOutput()
-        assertEquals(1, out.newShots.size)
-        assertEquals(Wing.BACKHAND.name, out.newShots.first().wing)
+        assertEquals(1, out.newlyIngestedShotCount)
+        assertEquals(1, out.freePracticeDeltas.first().stats.backhandCount)
     }
 
-    // Verifies all local shots in a match rally inherit pointWon (including opponent errors/winners) while warmup stays outside matches.
+    // Verifies all local and opponent shots in a match rally inherit win/loss while warmup stays in free_practice_days.
     @Test
-    fun `tags all local shots in a rally point with pointWon across local and opponent endings`() {
+    fun `aggregates local and opponent match shot wins while keeping warmup in free practice`() {
         val logLines = listOf(
             """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
             """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
-            // Free practice / warmup hit before MatchCreated -> matchId must be null
+            // Free practice / warmup hit before MatchCreated -> freePracticeDeltas
             """[11/28/2026 11:41:10][15000,1000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(8000,0,0)""",
+            // Opponent left-handed controller prefab
+            """[11/28/2026 11:41:36][41483,3681][Trackables-Info]OnEnable Trackable Prefab:Quest3TouchRightModel(hihoney)""",
             // MatchCreated starts a match
             """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
-            // Point 1: Local serve -> opponent returns -> local forehand topspin -> opponent error (SenderLoss) => both local shots won!
+            // Point 1: Local serve -> opponent returns -> local forehand topspin -> opponent returns -> opponent error => both local shots won!
             """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-4000,0,0)""",
             """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit""",
-            """[11/28/2026 11:41:52][56500,5150][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:52][56500,5150][MPMatch]Received ball hit from opponent: p:(0.40,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""",
             """[11/28/2026 11:41:53][57500,5250][GameLogic]setting current state from PostBounce to PostHit""",
             """[11/28/2026 11:41:53][57500,5250][MPMatch]Sending ball hit to opponent: p:(0.40,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(10000,0,0)""",
-            """[11/28/2026 11:41:54][58500,5350][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.0,-5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:54][58500,5350][MPMatch]Received ball hit from opponent: p:(0.40,1.0,1.5)  v:(0.0,1.0,-5.0)  r:(0,0,0)""",
             """[11/28/2026 11:41:55][59500,5450][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
-            // Point 2: Local backhand -> opponent hits winner (SenderWin) => local shot lost!
+            // Point 2: Local backhand -> opponent hits winner => local shot lost, opponent shot won!
             """[11/28/2026 11:42:00][64500,6000][GameLogic]setting current state from PrePoint to PostBounce""",
             """[11/28/2026 11:42:01][65500,6100][MPMatch]Sending ball hit to opponent: p:(-0.40,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(-8000,0,0)""",
-            """[11/28/2026 11:42:02][66500,6200][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-12.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:02][66500,6200][MPMatch]Received ball hit from opponent: p:(0.40,1.0,1.5)  v:(0.0,1.2,-12.0)  r:(0,0,0)""",
             """[11/28/2026 11:42:03][67500,6300][GameLogic]Local Response:PongGameResponse_SenderWin_DoubleBounce""",
-            // Point 3: Local error directly (SenderLoss) => local shot lost!
+            // Point 3: Local error directly => local shot lost
             """[11/28/2026 11:42:10][74500,7000][GameLogic]setting current state from PrePoint to PostBounce""",
             """[11/28/2026 11:42:11][75500,7100][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.0,6.0)  r:(0,0,0)""",
             """[11/28/2026 11:42:12][76500,7200][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
-            // Point 4: Local direct winner (SenderWin) => local shot won!
+            // Point 4: Local direct winner => local shot won
             """[11/28/2026 11:42:20][84500,8000][GameLogic]setting current state from PrePoint to PostBounce""",
             """[11/28/2026 11:42:21][85500,8100][MPMatch]Sending ball hit to opponent: p:(0.45,0.95,-1.50)  v:(0.0,1.4,13.0)  r:(12000,0,0)""",
             """[11/28/2026 11:42:22][86500,8200][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit"""
@@ -242,26 +256,31 @@ class EttLogParserTest {
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        assertEquals(6, out.newShots.size)
-        // Shot 0: warmup (no matchId)
-        assertNull(out.newShots[0].matchId)
-        // Shots 1..5: inside match 78963129
-        assertTrue(out.newShots.drop(1).all { it.matchId == "78963129" })
-        // Point 1: serve + forehand topspin both won
-        assertTrue(out.newShots[1].isServe)
-        assertEquals(true, out.newShots[1].pointWon)
-        assertEquals(Wing.FOREHAND.name, out.newShots[2].wing)
-        assertEquals(true, out.newShots[2].pointWon)
-        // Point 2: opponent winner -> local shot lost
-        assertEquals(Wing.BACKHAND.name, out.newShots[3].wing)
-        assertEquals(false, out.newShots[3].pointWon)
-        // Point 3: local unforced error -> local shot lost
-        assertEquals(false, out.newShots[4].pointWon)
-        // Point 4: local clean winner -> local shot won
-        assertEquals(true, out.newShots[5].pointWon)
+        // 1 warmup shot in freePracticeDeltas, 5 local shots in matchUpdates
+        assertEquals(6, out.newlyIngestedShotCount)
+        assertEquals(1, out.freePracticeDeltas.single().stats.totalRallyShots)
+
+        val m = out.matchUpdates.single()
+        assertEquals(1, m.statsDelta.serveCount)
+        assertEquals(4, m.statsDelta.totalRallyShots)
+        assertEquals(1, m.shotWinsDelta.serveDecidedShots)
+        assertEquals(1, m.shotWinsDelta.serveWonShots)
+        assertEquals(4, m.shotWinsDelta.rallyDecidedShots)
+        assertEquals(2, m.shotWinsDelta.rallyWonShots)
+        assertEquals(2, m.shotWinsDelta.fhDecidedShots)
+        assertEquals(2, m.shotWinsDelta.fhWonShots)
+        assertEquals(2, m.shotWinsDelta.bhDecidedShots)
+        assertEquals(0, m.shotWinsDelta.bhWonShots)
+
+        // Opponent is LEFT-handed on SIDE_B; pos.x = +0.40 -> sideSign = -1, handSign = -1 => lat = +0.40 -> FOREHAND!
+        assertEquals(DominantHand.LEFT.name, m.opponentHand)
+        assertEquals(3, m.opponentStatsDelta.totalRallyShots)
+        assertEquals(3, m.opponentStatsDelta.forehandCount)
+        assertEquals(3, m.opponentShotWinsDelta.rallyDecidedShots)
+        assertEquals(1, m.opponentShotWinsDelta.rallyWonShots)
     }
 
-    // Verifies mid-match parser resume preserves activeMatchId until MatchFinished and leaves subsequent free-hit shots untagged.
+    // Verifies mid-match parser resume preserves activeMatchId until MatchFinished and routes trailing shots to free practice.
     @Test
     fun `mid-match resume tags shots with activeMatchId and clears match context on MatchFinished`() {
         val logLines = listOf(
@@ -279,18 +298,20 @@ class EttLogParserTest {
             initialActiveMatchId = "78963129",
             initialOpponent = "hihoney",
             initialOpponentElo = "2319",
+            initialOpponentHand = DominantHand.RIGHT,
             zoneId = ZoneOffset.UTC
         )
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        assertEquals(2, out.newShots.size)
-        assertEquals("78963129", out.newShots[0].matchId)
-        assertNull(out.newShots[1].matchId)
+        assertEquals(2, out.newlyIngestedShotCount)
+        assertEquals(1, out.freePracticeDeltas.single().stats.totalRallyShots)
+        val match = out.matchUpdates.single()
+        assertEquals("78963129", match.matchId)
+        assertEquals(1, match.statsDelta.totalRallyShots)
+        assertEquals(true, match.isWinner)
         assertNull(out.activeMatchId)
         assertNull(out.currentOpponent)
-        assertEquals(1, out.updatedMatches.size)
-        assertEquals(true, out.updatedMatches.first().isWinner)
     }
 
     // Verifies true receive-point tracking across returned rallies, missed receives, untouched aces, opponent serve faults, and serveType assignment.
@@ -300,29 +321,29 @@ class EttLogParserTest {
             """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
             """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
             """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
-            // Point 1 (Local Serve: Pendulum Backspin, Light: -35 top, +35 side) -> Local wins
+            // Point 1 (Local Serve: Pendulum Backspin, Light: -35 top, +35 side) -> Local wins (ace)
             """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-12600,12600,0)""",
             """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit""",
             """[11/28/2026 11:41:52][56500,5150][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
-            // Point 2 (Local Serve: Heavy Reverse-Pendulum Topspin, +25 top, -45 side) -> Local wins
+            // Point 2 (Local Serve: Heavy Reverse-Pendulum Topspin, +25 top, -45 side) -> Local wins (ace)
             """[11/28/2026 11:41:55][59000,5400][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:41:56][59500,5450][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(9000,-16200,0)""",
             """[11/28/2026 11:41:56][59500,5450][GameLogic]setting current state from PostToss to PostServiceHit""",
             """[11/28/2026 11:41:57][60500,5550][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
-            // Point 2 (Receive: Untouched opponent ACE -> 0 local hits, localWon = false)
+            // Point 3 (Receive: Untouched opponent ACE -> 0 local hits, localWon = false)
             """[11/28/2026 11:42:00][64000,6000][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:42:01][64500,6050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-6.0)  r:(0,0,0)""",
             """[11/28/2026 11:42:01][64500,6050][GameLogic]setting current state from PostToss to PostServiceHit""",
             """[11/28/2026 11:42:01][64800,6080][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
             """[11/28/2026 11:42:02][65200,6120][GameLogic]setting current state from PostServiceBounce to PostBounce""",
             """[11/28/2026 11:42:03][66000,6200][GameLogic]Local Response:PongGameResponse_SenderWin_DoubleBounce""",
-            // Point 3 (Receive: Opponent serve FAULT -> 0 local hits, localWon = true)
+            // Point 4 (Receive: Opponent serve FAULT -> 0 local hits, localWon = true)
             """[11/28/2026 11:42:10][74000,7000][GameLogic]setting current state from PrePoint to PotentialStrictFaultHeight""",
             """[11/28/2026 11:42:11][74500,7050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-5.0)  r:(0,0,0)""",
             """[11/28/2026 11:42:11][74500,7050][GameLogic]setting current state from PotentialStrictFaultHeight to PostServiceHit""",
             """[11/28/2026 11:42:12][75200,7120][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
-            // Point 4 (Receive: Local returns serve and wins rally -> 1 local hit, localWon = true)
+            // Point 5 (Receive: Local returns serve and wins rally -> 1 local hit, localWon = true)
             """[11/28/2026 11:42:20][84000,8000][GameLogic]setting current state from PrePoint to PostToss""",
             """[11/28/2026 11:42:21][84500,8050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-5.0)  r:(0,0,0)""",
             """[11/28/2026 11:42:21][84500,8050][GameLogic]setting current state from PostToss to PostServiceHit""",
@@ -341,47 +362,31 @@ class EttLogParserTest {
         logLines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        // Shot 0 is Pendulum Backspin (Light); Shot 1 is Rev-Pendulum Topspin (Heavy); Shot 2 is the rally receive shot
-        assertEquals(3, out.newShots.size)
-        assertTrue(out.newShots[0].isServe)
-        assertEquals(ServeType.PENDULUM_BACKSPIN.name, out.newShots[0].serveType)
-        assertEquals(ServeSpinTier.LIGHT.name, out.newShots[0].serveSpinTier)
-        assertTrue(out.newShots[1].isServe)
-        assertEquals(ServeType.REV_PENDULUM_TOPSPIN.name, out.newShots[1].serveType)
-        assertEquals(ServeSpinTier.HEAVY.name, out.newShots[1].serveSpinTier)
-        assertFalse(out.newShots[2].isServe)
-        assertNull(out.newShots[2].serveType)
-        assertNull(out.newShots[2].serveSpinTier)
+        val m = out.matchUpdates.single()
+        assertEquals(2, m.statsDelta.serveCount)
+        assertEquals(1, m.statsDelta.totalRallyShots)
+        assertEquals(1, m.statsDelta.pendulumBackspinCount)
+        assertEquals(1, m.statsDelta.revPendulumTopspinCount)
+        assertEquals(1, m.statsDelta.serveLightCount)
+        assertEquals(1, m.statsDelta.serveHeavyCount)
+
+        // Opponent stats: 3 serves (all flat here)
+        assertEquals(3, m.opponentStatsDelta.serveCount)
+        assertEquals(3, m.opponentStatsDelta.flatServeCount)
 
         // All 5 points recorded: 2 serve aces (1 shot each), 1 receive ace (1 shot), 1 opp fault (1 shot), 1 2-shot receive win
-        assertEquals(5, out.newPoints.size)
-        assertTrue(out.newPoints[0].isLocalServe)
-        assertTrue(out.newPoints[0].localWon)
-        assertEquals(1, out.newPoints[0].localHitCount)
-        assertEquals(1, out.newPoints[0].totalShotCount)
-
-        assertTrue(out.newPoints[1].isLocalServe)
-        assertTrue(out.newPoints[1].localWon)
-        assertEquals(1, out.newPoints[1].localHitCount)
-        assertEquals(1, out.newPoints[1].totalShotCount)
-
-        assertFalse(out.newPoints[2].isLocalServe)
-        assertFalse(out.newPoints[2].localWon)
-        assertEquals(0, out.newPoints[2].localHitCount)
-        assertEquals(1, out.newPoints[2].totalShotCount)
-
-        assertFalse(out.newPoints[3].isLocalServe)
-        assertTrue(out.newPoints[3].localWon)
-        assertEquals(0, out.newPoints[3].localHitCount)
-        assertEquals(1, out.newPoints[3].totalShotCount)
-
-        assertFalse(out.newPoints[4].isLocalServe)
-        assertTrue(out.newPoints[4].localWon)
-        assertEquals(1, out.newPoints[4].localHitCount)
-        assertEquals(2, out.newPoints[4].totalShotCount)
+        assertEquals(5, m.statsDelta.totalRallies)
+        assertEquals(5, m.statsDelta.within3Count)
+        assertEquals(2, m.pointWinsDelta.serveTotalPoints)
+        assertEquals(2, m.pointWinsDelta.serveWonPoints)
+        assertEquals(2, m.pointWinsDelta.serveAceCount)
+        assertEquals(3, m.pointWinsDelta.receiveTotalPoints)
+        assertEquals(2, m.pointWinsDelta.receiveWonPoints)
+        assertEquals(1, m.pointWinsDelta.receiveAceCount)
+        assertEquals(4, m.pointWinsDelta.within3Won)
     }
 
-    // Verifies totalShotCount accurately counts both local and opponent hits across longer rallies (3rd, 5-9, 10+ shots).
+    // Verifies totalShotCount accurately counts both local and opponent hits across longer rallies (10+ shots).
     @Test
     fun `counts totalShotCount across both players in multi-shot rallies`() {
         val lines = mutableListOf(
@@ -402,7 +407,6 @@ class EttLogParserTest {
             lines.add("""[11/28/2026 11:41:53][$t,$f][MPMatch]Sending ball hit to opponent: p:(0.40,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(10000,0,0)""")
             t += 500L; f += 50L
         }
-        // Opponent 10th ball misses far side -> local wins on 10-shot rally
         lines.add("""[11/28/2026 11:41:57][$t,$f][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""")
         t += 500L; f += 50L
         lines.add("""[11/28/2026 11:41:58][$t,$f][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""")
@@ -415,9 +419,52 @@ class EttLogParserTest {
         lines.forEach { parser.processLine(it) }
         val out = parser.drainOutput()
 
-        assertEquals(1, out.newPoints.size)
-        assertEquals(5, out.newPoints[0].localHitCount)
-        assertEquals(10, out.newPoints[0].totalShotCount)
-        assertTrue(out.newPoints[0].localWon)
+        val m = out.matchUpdates.single()
+        assertEquals(1, m.statsDelta.totalRallies)
+        assertEquals(1, m.statsDelta.tenPlusCount)
+        assertEquals(1, m.pointWinsDelta.tenPlusWon)
+    }
+
+    // Verifies Free Practice counts toss-delimited rallies across both sides while keeping toss-less strokes out of rally length.
+    @Test
+    fun `free practice counts toss-delimited rallies across both sides and ignores toss-less feeds for rally length`() {
+        val logLines = listOf(
+            """[11/28/2026 11:40:55][1000,50][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            // Toss-less strokes (ball machine / feed): 2 local strokes -> should count in strokes, NOT rallies
+            """[11/28/2026 11:41:00][5000,200][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(8000,0,0)""",
+            """[11/28/2026 11:41:02][7000,400][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.5,7.5)  r:(-4000,0,0)""",
+            // Rally 1 (between tosses): local toss -> local serve -> opp -> local -> opp -> local -> opp (6 total shots => 5..9 bucket)
+            """[11/28/2026 11:41:10][15000,1000][MPMatch]Sending ball toss to opponent: p:(0.12,1.31,-1.56)  v:(0.30,2.09,-0.77)""",
+            """[11/28/2026 11:41:11][15500,1050][MPMatch]Sending ball hit to opponent: p:(0.26,1.15,-1.92)  v:(-0.25,-0.53,4.81)  r:(11780,402,981)""",
+            """[11/28/2026 11:41:12][16500,1150][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:13][17500,1250][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(8000,0,0)""",
+            """[11/28/2026 11:41:14][18500,1350][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:15][19500,1450][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(8000,0,0)""",
+            """[11/28/2026 11:41:16][20500,1550][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5)  v:(0.0,1.2,-6.0)  r:(0,0,0)""",
+            // Rally 2 (opponent toss -> closes Rally 1! opp serve + local return = 2 shots => within3 bucket, closed by Closed file)
+            """[11/28/2026 11:41:20][25000,2000][MPMatch]Received ball toss from opponent: pos:(-0.03,1.27,1.74) vel:(1.01,1.59,-0.27) rrate:(0,0,0)""",
+            """[11/28/2026 11:41:21][25500,2050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:41:22][26500,2150][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(8000,0,0)""",
+            """[11/28/2026 11:41:25][Info]Closed file at 11/28/2026 11:41:25"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        val fp = out.freePracticeDeltas.single().stats
+        // 1 serve + 5 rally shots (including 2 toss-less + 2 in Rally 1 + 1 in Rally 2)
+        assertEquals(1, fp.serveCount)
+        assertEquals(5, fp.totalRallyShots)
+        // 2 toss-delimited rallies: Rally 1 (6 shots -> 5..9) and Rally 2 (2 shots -> <=3 & <=5)
+        assertEquals(2, fp.totalRallies)
+        assertEquals(1, fp.within3Count)
+        assertEquals(1, fp.within5Count)
+        assertEquals(1, fp.fiveToNineCount)
+        assertEquals(0, fp.tenPlusCount)
     }
 }

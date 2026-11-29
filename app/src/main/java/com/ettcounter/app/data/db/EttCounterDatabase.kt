@@ -5,15 +5,14 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-// Room database definition holding ingested file watermarks, matches, and shots.
+// Room database definition holding ingested file watermarks, daily free-practice summaries, and match summaries.
 @Database(
     entities = [
         IngestedFileEntity::class,
-        MatchEntity::class,
-        ShotEventEntity::class,
-        MatchPointEntity::class
+        FreePracticeDayEntity::class,
+        MatchEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {

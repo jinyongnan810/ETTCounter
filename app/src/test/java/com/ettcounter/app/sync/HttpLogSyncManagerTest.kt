@@ -1,15 +1,12 @@
 package com.ettcounter.app.sync
 
 import com.ettcounter.app.data.db.EttCounterDao
-import com.ettcounter.app.data.db.FreePracticeSummaryRow
+import com.ettcounter.app.data.db.FreePracticeDayEntity
 import com.ettcounter.app.data.db.IngestedFileEntity
+import com.ettcounter.app.data.db.MatchBatchUpdate
 import com.ettcounter.app.data.db.MatchEntity
-import com.ettcounter.app.data.db.MatchPointEntity
-import com.ettcounter.app.data.db.MatchPointSummaryRow
-import com.ettcounter.app.data.db.MatchShotWinRateRow
-import com.ettcounter.app.data.db.MatchSummaryRow
+import com.ettcounter.app.data.db.MatchPeriodWinRateProjection
 import com.ettcounter.app.data.db.PeriodCountStats
-import com.ettcounter.app.data.db.ShotEventEntity
 import com.ettcounter.app.model.ServerConnectionState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -26,15 +23,12 @@ import org.junit.Before
 import org.junit.Test
 import java.time.ZoneOffset
 
-// Unit tests for HttpLogSyncManager covering unreachable servers, incremental sync, and progress updates.
+// Unit tests for HttpLogSyncManager covering unreachable servers, incremental delta merging, and progress updates.
 class HttpLogSyncManagerTest {
 
-    // Local MockWebServer instance simulating ETT's HTTP file share endpoints.
     private lateinit var server: MockWebServer
-    // In-memory fake DAO storing watermarks, sessions, matches, and shots during tests.
     private lateinit var fakeDao: FakeEttCounterDao
 
-    // Starts the mock HTTP server and initializes a fresh FakeEttCounterDao before each test.
     @Before
     fun setup() {
         server = MockWebServer()
@@ -42,13 +36,11 @@ class HttpLogSyncManagerTest {
         fakeDao = FakeEttCounterDao()
     }
 
-    // Shuts down the mock HTTP server after each test completes.
     @After
     fun tearDown() {
         server.shutdown()
     }
 
-    // Verifies syncOnce reports Unreachable when the HTTP port refuses connections.
     @Test
     fun `returns Unreachable when port is closed`() = runTest {
         val url = server.url("/").toString()
@@ -59,7 +51,6 @@ class HttpLogSyncManagerTest {
         assertTrue(result.connectionState is ServerConnectionState.Unreachable)
     }
 
-    // Verifies syncOnce reports NoLogsFound when the directory listing contains no log files.
     @Test
     fun `returns NoLogsFound when getListing has no ALL log files`() = runTest {
         server.enqueue(
@@ -70,7 +61,6 @@ class HttpLogSyncManagerTest {
         assertEquals(ServerConnectionState.NoLogsFound, result.connectionState)
     }
 
-    // Verifies chronological sync, size-based fast skip, and partial-line buffering.
     @Test
     fun `syncs older files chronologically via FileShareManager JSON and skips unchanged files`() = runTest {
         val file1 = "ALL-11.24.2026.7.20.40.PM.log"
@@ -92,7 +82,6 @@ class HttpLogSyncManagerTest {
         var downloadRequestsCount = 0
 
         server.dispatcher = object : Dispatcher() {
-            // Serves /getListing and /downloadFile responses using current in-memory log strings.
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path ?: ""
                 return when {
@@ -129,10 +118,10 @@ class HttpLogSyncManagerTest {
             zoneId = ZoneOffset.UTC
         )
 
-        // Sync #1: syncs both files (1 shot from file1, 1 shot from file2)
+        // Sync #1: syncs both files (1 shot from 2026-11-24, 1 shot from 2026-11-26)
         val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
         assertTrue(res1.connectionState is ServerConnectionState.Synced)
-        assertEquals(2, res1.newlyIngestedShots.size)
+        assertEquals(2, res1.newlyIngestedShotCount)
         assertEquals(
             listOf(
                 ServerConnectionState.Syncing(file1, 1, 2),
@@ -140,7 +129,7 @@ class HttpLogSyncManagerTest {
             ),
             progressStates
         )
-        assertEquals(2, fakeDao.shots.size)
+        assertEquals(2, fakeDao.totalFreePracticeShots())
         assertEquals(2, downloadRequestsCount)
         assertTrue(fakeDao.watermarks[file1]!!.isFinalized)
         assertEquals(content1.toByteArray().size.toLong(), fakeDao.watermarks[file1]!!.lastByteOffset)
@@ -149,24 +138,24 @@ class HttpLogSyncManagerTest {
         // Sync #2 with NO size change: ZERO download requests!
         downloadRequestsCount = 0
         val res2 = manager.syncOnce(nowMs = 2_000_000_001_000L)
-        assertEquals(2, fakeDao.shots.size)
+        assertEquals(2, fakeDao.totalFreePracticeShots())
         assertEquals(0, downloadRequestsCount)
-        assertTrue(res2.newlyIngestedShots.isEmpty())
+        assertEquals(0, res2.newlyIngestedShotCount)
 
         // Append partial line without newline -> must NOT advance offset or emit partial shot
         val incompleteLine = "[11/26/2026 22:10:27][440459,51341][MPMatch]Sending ball hit to opponent: p:(-0.45,1.0"
         content2 += incompleteLine
         manager.syncOnce(nowMs = 2_000_000_002_000L)
-        assertEquals(2, fakeDao.shots.size)
+        assertEquals(2, fakeDao.totalFreePracticeShots())
 
         // Complete the line with newline -> must emit the 3rd shot cleanly even when server returns 200 OK full file
         content2 += "5,1.50)  v:(0.0,1.9,-7.5)  r:(-10000,0,0)\n"
         val res4 = manager.syncOnce(nowMs = 2_000_000_003_000L)
-        assertEquals(3, fakeDao.shots.size)
-        assertEquals(1, res4.newlyIngestedShots.size)
+        assertEquals(3, fakeDao.totalFreePracticeShots())
+        assertEquals(1, res4.newlyIngestedShotCount)
+        assertEquals(2, fakeDao.freePracticeDays["2026-11-26"]!!.stats.totalRallyShots)
     }
 
-    // Verifies subsequent syncs only fetch the latest growing file with zero Room watermark reads and switch when a new file appears.
     @Test
     fun `syncs single active file after initial sync and switches cleanly when new file is created`() = runTest {
         val file1 = "ALL-11.24.2026.7.20.40.PM.log"
@@ -231,13 +220,11 @@ class HttpLogSyncManagerTest {
             zoneId = ZoneOffset.UTC
         )
 
-        // Initial sync downloads file1 and file2 and seeds watermarks once.
         val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
         assertTrue(res1.connectionState is ServerConnectionState.Synced)
         assertEquals(listOf(file1, file2), downloadedFiles)
         assertEquals(1, fakeDao.watermarkReadAllCalls)
 
-        // Subsequent sync with growth in file2 only downloads file2 and triggers zero Room watermark reads.
         downloadedFiles.clear()
         fakeDao.watermarkReadAllCalls = 0
         fakeDao.watermarkReadSingleCalls = 0
@@ -246,9 +233,8 @@ class HttpLogSyncManagerTest {
         assertEquals(listOf(file2), downloadedFiles)
         assertEquals(0, fakeDao.watermarkReadAllCalls)
         assertEquals(0, fakeDao.watermarkReadSingleCalls)
-        assertEquals(1, res2.newlyIngestedShots.size)
+        assertEquals(1, res2.newlyIngestedShotCount)
 
-        // Subsequent sync with no changes downloads nothing and performs zero Room reads.
         downloadedFiles.clear()
         val res3 = manager.syncOnce(nowMs = 2_000_000_020_000L)
         assertTrue(downloadedFiles.isEmpty())
@@ -256,7 +242,6 @@ class HttpLogSyncManagerTest {
         assertEquals(0, fakeDao.watermarkReadSingleCalls)
         assertEquals(ServerConnectionState.Synced(file2, com.ettcounter.app.model.TableSide.SIDE_B, com.ettcounter.app.model.DominantHand.RIGHT), res3.connectionState)
 
-        // When file3 appears, file2 is finalized without re-downloading file1, and file3 becomes the latest synced file.
         content3 = """
             [11/27/2026 09:00:00]Beginning of log "ALL" Full filename: $file3 -- application version -- 0.444.2
             [11/27/2026 09:00:05][5000,100][RoomPosition]calling MoveUserIntoPosition(TableSideA)
@@ -265,11 +250,10 @@ class HttpLogSyncManagerTest {
         val res4 = manager.syncOnce(nowMs = 2_000_000_030_000L)
         assertEquals(listOf(file3), downloadedFiles)
         assertTrue(fakeDao.watermarks[file2]!!.isFinalized)
-        assertEquals(1, res4.newlyIngestedShots.size)
+        assertEquals(1, res4.newlyIngestedShotCount)
         assertEquals(file3, (res4.connectionState as ServerConnectionState.Synced).activeFileName)
     }
 
-    // Verifies local player identity is preserved across manager restarts/resumes for MatchCreated and MatchFinished.
     @Test
     fun `carries local player identity across resume when MatchFinished arrives after restart`() = runTest {
         val file1 = "ALL-11.28.2026.11.40.55.AM.log"
@@ -298,7 +282,6 @@ class HttpLogSyncManagerTest {
         assertEquals("2319", res1.latestOpponentElo)
         assertEquals(null, fakeDao.matches["78963129"]!!.isWinner)
 
-        // Simulate app/service restart: new HttpLogSyncManager reading from existing Room DAO & offset
         content += """
             [11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"78963129","Ranked":"False","Winner":"1","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}]}]}
         """.trimIndent() + "\n"
@@ -312,9 +295,8 @@ class HttpLogSyncManagerTest {
         assertTrue(match.endedAtMs > match.startedAtMs)
     }
 
-    // Verifies deferred pointWon updates apply to all shots of a rally spanning two incremental sync batches.
     @Test
-    fun `updates pointWon across batches when point ends in a later sync`() = runTest {
+    fun `updates point wins across batches when point ends in a later sync`() = runTest {
         val file1 = "ALL-11.28.2026.11.40.55.AM.log"
         var content = """
             [11/28/2026 11:40:55]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.444.2
@@ -341,8 +323,9 @@ class HttpLogSyncManagerTest {
 
         val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
         manager.syncOnce(nowMs = 2_000_000_000_000L)
-        assertEquals(1, fakeDao.shots.size)
-        assertEquals(null, fakeDao.shots.values.first().pointWon)
+        val afterBatch1 = fakeDao.matches["78963129"]!!
+        assertEquals(1, afterBatch1.stats.serveCount)
+        assertEquals(0, afterBatch1.shotWins.serveDecidedShots)
 
         // Append opponent return + local rally shot + opponent error ending the point in batch 2.
         content += """
@@ -354,15 +337,19 @@ class HttpLogSyncManagerTest {
         """.trimIndent() + "\n"
 
         manager.syncOnce(nowMs = 2_000_000_005_000L)
-        assertEquals(2, fakeDao.shots.size)
-        assertTrue(fakeDao.shots.values.all { it.pointWon == true })
-        assertEquals(1, fakeDao.points.size)
-        assertTrue(fakeDao.points.values.first().isLocalServe)
-        assertTrue(fakeDao.points.values.first().localWon)
-        assertEquals(4, fakeDao.points.values.first().totalShotCount)
+        val afterBatch2 = fakeDao.matches["78963129"]!!
+        assertEquals(1, afterBatch2.stats.serveCount)
+        assertEquals(1, afterBatch2.stats.totalRallyShots)
+        assertEquals(1, afterBatch2.shotWins.serveDecidedShots)
+        assertEquals(1, afterBatch2.shotWins.serveWonShots)
+        assertEquals(1, afterBatch2.shotWins.rallyDecidedShots)
+        assertEquals(1, afterBatch2.shotWins.rallyWonShots)
+        assertEquals(1, afterBatch2.pointWins.serveTotalPoints)
+        assertEquals(1, afterBatch2.pointWins.serveWonPoints)
+        assertEquals(1, afterBatch2.stats.within5Count)
+        assertEquals(1, afterBatch2.pointWins.within5Won)
     }
 
-    // Verifies all matches and free-hit practice of a day remain intact across match completion, trailing logs, restarts, and multiple log files.
     @Test
     fun `preserves all matches and free-hit practice of the day across match completion, trailing logs, restarts, and multiple log files`() = runTest {
         val file1 = "ALL-11.28.2026.11.40.55.AM.log"
@@ -408,9 +395,8 @@ class HttpLogSyncManagerTest {
         manager1.syncOnce(nowMs = 2_000_000_000_000L)
         assertEquals(1, fakeDao.matches.size)
         assertEquals(true, fakeDao.matches["m1"]!!.isWinner)
-        assertEquals(2, fakeDao.shots.size)
-        assertNull(fakeDao.shots.values.elementAt(0).matchId)
-        assertEquals("m1", fakeDao.shots.values.elementAt(1).matchId)
+        assertEquals(1, fakeDao.matches["m1"]!!.stats.totalRallyShots)
+        assertEquals(1, fakeDao.freePracticeDays["2026-11-28"]!!.stats.totalRallyShots)
 
         // Sync #2: inter-match free-hit shot + Match 2 created + Game 1 shot.
         content1 += """
@@ -422,7 +408,8 @@ class HttpLogSyncManagerTest {
         assertEquals(2, fakeDao.matches.size)
         assertEquals(true, fakeDao.matches["m1"]!!.isWinner)
         assertNull(fakeDao.matches["m2"]!!.isWinner)
-        assertEquals(4, fakeDao.shots.size)
+        assertEquals(1, fakeDao.matches["m2"]!!.stats.totalRallyShots)
+        assertEquals(2, fakeDao.freePracticeDays["2026-11-28"]!!.stats.totalRallyShots)
 
         // Sync #3 (new HttpLogSyncManager simulating app restart): Match 2 Game 2 shot + MatchFinished on same frame/timestamp!
         content1 += """
@@ -435,17 +422,16 @@ class HttpLogSyncManagerTest {
         assertEquals(true, fakeDao.matches["m1"]!!.isWinner)
         assertEquals(false, fakeDao.matches["m2"]!!.isWinner)
         assertEquals("2026-11-28", fakeDao.matches["m2"]!!.localDate)
-        assertEquals(5, fakeDao.shots.size)
-        assertEquals("m2", fakeDao.shots.values.last().matchId)
+        assertEquals(2, fakeDao.matches["m2"]!!.stats.totalRallyShots)
 
-        // Sync #4: trailing post-match chatter + Closed file marker (no shots, no match events).
+        // Sync #4: trailing post-match chatter + Closed file marker.
         content1 += """
             [11/28/2026 11:49:00][485000,56000][RoomPosition]calling MoveUserIntoPosition(TableSideA)
             [11/28/2026 11:50:00][Info]Closed file at 11/28/2026 11:50:00
         """.trimIndent() + "\n"
         manager2.syncOnce(nowMs = 2_000_000_030_000L)
         assertEquals(2, fakeDao.matches.size)
-        assertEquals(5, fakeDao.shots.size)
+        assertEquals(2, fakeDao.freePracticeDays["2026-11-28"]!!.stats.totalRallyShots)
 
         // Sync #5: second log file on the same day with more free-hit practice and Match 3.
         content2 = """
@@ -460,134 +446,65 @@ class HttpLogSyncManagerTest {
         assertEquals(3, fakeDao.matches.size)
         assertTrue(fakeDao.matches.values.all { it.localDate == "2026-11-28" })
         assertEquals(true, fakeDao.matches["m3"]!!.isWinner)
-        val freeHitShots = fakeDao.shots.values.filter { it.matchId == null && it.localDate == "2026-11-28" }
-        assertEquals(3, freeHitShots.size)
+        assertEquals(3, fakeDao.freePracticeDays["2026-11-28"]!!.stats.totalRallyShots)
     }
 
-    // In-memory EttCounterDao fake used to verify sync persistence without a SQLite database.
+    // In-memory EttCounterDao fake used to verify sync delta persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
         var watermarkReadSingleCalls = 0
         var watermarkReadAllCalls = 0
-        // Stored file watermarks keyed by filename.
         val watermarks = mutableMapOf<String, IngestedFileEntity>()
-        // Stored matches keyed by matchId.
+        val freePracticeDays = mutableMapOf<String, FreePracticeDayEntity>()
         val matches = mutableMapOf<String, MatchEntity>()
-        // Stored decided match points keyed by pointId.
-        val points = linkedMapOf<String, MatchPointEntity>()
-        // Stored shot events keyed by hitId in insertion order.
-        val shots = linkedMapOf<String, ShotEventEntity>()
 
-        // Returns the watermark for fileName, or null if not yet ingested.
+        fun totalFreePracticeShots(): Int =
+            freePracticeDays.values.sumOf { it.stats.totalRallyShots + it.stats.serveCount }
+
         override suspend fun getIngestedFile(fileName: String): IngestedFileEntity? {
             watermarkReadSingleCalls++
             return watermarks[fileName]
         }
-        // Returns all stored file watermarks.
+
         override suspend fun getAllIngestedFiles(): List<IngestedFileEntity> {
             watermarkReadAllCalls++
             return watermarks.values.toList()
         }
-        // Inserts or updates a file watermark record.
+
         override suspend fun upsertIngestedFile(entity: IngestedFileEntity) {
             watermarks[entity.fileName] = entity
         }
-        // Returns the match matching matchId, or null if absent.
+
+        override suspend fun getFreePracticeDay(localDate: String): FreePracticeDayEntity? =
+            freePracticeDays[localDate]
+
+        override suspend fun upsertFreePracticeDays(days: List<FreePracticeDayEntity>) {
+            days.forEach { freePracticeDays[it.localDate] = it }
+        }
+
         override suspend fun getMatch(matchId: String): MatchEntity? = matches[matchId]
-        // Inserts or updates each match in the provided list.
+
         override suspend fun upsertMatches(matches: List<MatchEntity>) {
             matches.forEach { this.matches[it.matchId] = it }
         }
-        // Inserts non-duplicate shots and returns row IDs or -1L for duplicates.
-        override suspend fun insertShotsIgnoreDuplicates(shots: List<ShotEventEntity>): List<Long> {
-            return shots.mapIndexed { idx, s ->
-                if (this.shots.containsKey(s.hitId)) -1L else {
-                    this.shots[s.hitId] = s
-                    idx.toLong() + 1L
-                }
-            }
-        }
-        // Inserts or updates shots when re-ingesting logs from byte 0.
-        override suspend fun upsertShots(shots: List<ShotEventEntity>): List<Long> {
-            return shots.mapIndexed { idx, s ->
-                this.shots[s.hitId] = s
-                idx.toLong() + 1L
-            }
-        }
-        // Inserts non-duplicate points and returns row IDs or -1L for duplicates.
-        override suspend fun insertPointsIgnoreDuplicates(points: List<MatchPointEntity>): List<Long> {
-            return points.mapIndexed { idx, p ->
-                if (this.points.containsKey(p.pointId)) -1L else {
-                    this.points[p.pointId] = p
-                    idx.toLong() + 1L
-                }
-            }
-        }
-        // Inserts or updates decided points when re-ingesting logs from byte 0.
-        override suspend fun upsertPoints(points: List<MatchPointEntity>): List<Long> {
-            return points.mapIndexed { idx, p ->
-                this.points[p.pointId] = p
-                idx.toLong() + 1L
-            }
-        }
-        // Updates the point outcome on a stored shot matching hitId.
-        override suspend fun updateShotOutcome(hitId: String, outcome: String) {
-            shots[hitId]?.let { shots[hitId] = it.copy(pointOutcome = outcome) }
-        }
-        // Updates pointWon on stored shots matching hitIds if not yet recorded.
-        override suspend fun updateShotsPointWon(hitIds: List<String>, pointWon: Boolean) {
-            hitIds.forEach { hitId ->
-                shots[hitId]?.let { existing ->
-                    if (existing.pointWon == null) {
-                        shots[hitId] = existing.copy(pointWon = pointWon)
-                    }
-                }
-            }
-        }
-        // Returns an empty flow for match shot winrates in tests.
-        override fun observeMatchShotWinRates(granularity: String, periodKey: String): Flow<List<MatchShotWinRateRow>> =
-            flowOf(emptyList())
-        // Returns an empty flow for single-match shot winrates in tests.
-        override fun observeMatchShotWinRatesForMatch(matchId: String): Flow<List<MatchShotWinRateRow>> =
-            flowOf(emptyList())
-        // Returns a null flow for match point summary in tests.
-        override fun observeMatchPointSummary(granularity: String, periodKey: String): Flow<MatchPointSummaryRow?> =
-            flowOf(null)
-        // Returns a null flow for single-match point summary in tests.
-        override fun observeMatchPointSummaryForMatch(matchId: String): Flow<MatchPointSummaryRow?> =
-            flowOf(null)
-        // Returns an empty flow for daily stats in tests.
+
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
-        // Returns an empty flow for weekly stats in tests.
         override fun observeWeeklyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
-        // Returns an empty flow for monthly stats in tests.
         override fun observeMonthlyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
-        // Returns a zeroed all-time stats flow for tests.
         override fun observeAllTimeStats(): Flow<PeriodCountStats> = flowOf(
             PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
         )
-        // Returns a zeroed stats flow for the requested localDate in tests.
         override fun observeStatsForDate(localDate: String): Flow<PeriodCountStats> = flowOf(
             PeriodCountStats(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
         )
-        // Returns an empty flow for weekly daily breakdowns in tests.
         override fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
-        // Returns an empty flow for monthly daily breakdowns in tests.
         override fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
-        // Returns a zeroed free-hit practice summary flow for the requested localDate in tests.
-        override fun observeFreePracticeSummaryForDate(localDate: String): Flow<FreePracticeSummaryRow> = flowOf(
-            FreePracticeSummaryRow(localDate, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
-        )
-        // Returns an empty flow for daily match summaries in tests.
-        override fun observeMatchSummariesForDate(localDate: String): Flow<List<MatchSummaryRow>> = flowOf(emptyList())
-        // Returns an empty flow for recent shots in tests.
-        override fun observeRecentShots(limit: Int): Flow<List<ShotEventEntity>> = flowOf(emptyList())
-        // Clears all stored shots.
-        override suspend fun deleteAllShots() = shots.clear()
-        // Clears all stored points.
-        override suspend fun deleteAllPoints() = points.clear()
-        // Clears all stored matches.
+        override fun observeMatchPeriodWinRates(granularity: String, periodKey: String): Flow<MatchPeriodWinRateProjection> =
+            flowOf(MatchPeriodWinRateProjection())
+        override fun observeFreePracticeDay(localDate: String): Flow<FreePracticeDayEntity?> = flowOf(null)
+        override fun observeMatchesForDate(localDate: String): Flow<List<MatchEntity>> = flowOf(emptyList())
+        override fun observeMatch(matchId: String): Flow<MatchEntity?> = flowOf(null)
+        override suspend fun deleteAllFreePracticeDays() = freePracticeDays.clear()
         override suspend fun deleteAllMatches() = matches.clear()
-        // Clears all stored file watermarks.
         override suspend fun deleteAllWatermarks() = watermarks.clear()
     }
 }
