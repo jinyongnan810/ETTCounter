@@ -6,8 +6,8 @@ ETTCounter persists pre-analyzed **Eleven Table Tennis** statistics in a local S
 - **Room database class:** [`EttCounterDatabase`](../common/src/main/java/com/ettcounter/common/data/db/EttCounterDatabase.kt)
 - **Entities:** [`Entities.kt`](../common/src/main/java/com/ettcounter/common/data/db/Entities.kt)
 - **DAO / Queries:** [`EttCounterDao.kt`](../common/src/main/java/com/ettcounter/common/data/db/EttCounterDao.kt)
-- **Exported Room schema:** [`5.json`](../common/schemas/com.ettcounter.common.data.db.EttCounterDatabase/5.json)
-- **Current schema version:** `5`
+- **Exported Room schema:** [`6.json`](../common/schemas/com.ettcounter.common.data.db.EttCounterDatabase/6.json)
+- **Current schema version:** `6`
 
 > **Design Note:** Raw per-shot (`shot_events`) and per-point (`match_points`) tables were removed in v5 in favor of pre-aggregated session statistics (`free_practice_days` and `matches`) to keep annual database growth around ~2–3 MB/year instead of ~250–300 MB/year. See [`0001-pre-aggregated-session-statistics.md`](../docs/decisions/0001-pre-aggregated-session-statistics.md).
 
@@ -106,7 +106,7 @@ Stores multiplayer matches parsed from `MatchCreated`, `MatchFinished`, and `Sna
 - **Metadata:** `opponentName`, `opponentElo`, `opponentHand`, `isRanked`, `isWinner`, `localSetsWon`, `opponentSetsWon`, `roundScores` (normalized `local-opponent` scores such as `"11-8, 11-9"`), `startedAtMs`, `endedAtMs`.
 - **Local Embedded Blocks:**
   - `SessionStatsEmbedded` (same columns as `free_practice_days`)
-  - `PointWinStatsEmbedded`: `serveTotalPoints`, `serveWonPoints`, `serveAceCount`, `receiveTotalPoints`, `receiveWonPoints`, `receiveAceCount`, `within3Won`, `within5Won`, `fiveToNineWon`, `tenPlusWon`
+  - `PointWinStatsEmbedded`: `serveTotalPoints`, `serveWonPoints`, `serveAceCount`, `serveFaultCount`, `receiveTotalPoints`, `receiveWonPoints`, `receiveAceCount`, `receiveOpponentFaultCount`, `within3Won`, `within5Won`, `fiveToNineWon`, `tenPlusWon`
   - `ShotCategoryWinStatsEmbedded`: `(decidedShots, wonShots)` counters for `serve`, `rally`, `Wing` (3), `SpinType` (3), `ServeType` (9), `ServeSpinTier` (3), and `StrokeTier` (6)
 - **Opponent Embedded Blocks (`opp_` prefix):**
   - `opp_SessionStatsEmbedded` and `opp_ShotCategoryWinStatsEmbedded` (point-level serve/receive/ace/rally-length win rates for the Opponent POV are computed directly as the zero-sum complement of `pointWins` and `stats`).

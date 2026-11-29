@@ -380,10 +380,139 @@ class EttLogParserTest {
         assertEquals(2, m.pointWinsDelta.serveTotalPoints)
         assertEquals(2, m.pointWinsDelta.serveWonPoints)
         assertEquals(2, m.pointWinsDelta.serveAceCount)
+        assertEquals(0, m.pointWinsDelta.serveFaultCount)
         assertEquals(3, m.pointWinsDelta.receiveTotalPoints)
         assertEquals(2, m.pointWinsDelta.receiveWonPoints)
         assertEquals(1, m.pointWinsDelta.receiveAceCount)
+        assertEquals(1, m.pointWinsDelta.receiveOpponentFaultCount)
         assertEquals(4, m.pointWinsDelta.within3Won)
+    }
+
+    // Verifies local and opponent serve faults are counted across net faults, mis-hits, whiffs, and ignores let resets.
+    @Test
+    fun `tracks local and opponent serve faults across net faults, mis-hits, whiffs, and ignores let resets`() {
+        val logLines = listOf(
+            """[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/28/2026 11:41:00][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78963129","Ranked":"False","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"157926233","userId":"1649434","userName":"hihoney","CurrentELO":"2319","Team":"0"},{"Id":"157926234","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            // 1. Local classified serve into the net -> serveTotalPoints +1, serveFaultCount +1
+            """[11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:41:51][55500,5050][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-4000,0,0)""",
+            """[11/28/2026 11:41:51][55500,5050][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:41:52][56500,5150][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
+            // 2. Local downward/backward mis-hit serve rejected by StrokeClassifier -> serveTotalPoints +1, serveFaultCount +1
+            """[11/28/2026 11:41:55][59000,5400][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:41:56][59500,5450][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-2.5,0.1)  r:(0,0,0)""",
+            """[11/28/2026 11:41:57][60500,5550][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitNearSide""",
+            // 3. Local whiffed toss / strict toss fault (Sending ball toss with no hit) -> serveTotalPoints +1, serveFaultCount +1
+            """[11/28/2026 11:42:00][64000,6000][GameLogic]setting current state from PrePoint to PotentialStrictFaultHeight""",
+            """[11/28/2026 11:42:00][64100,6010][MPMatch]Sending ball toss to opponent: p:(0.12,1.31,-1.56)  v:(0.30,2.09,-0.77)""",
+            """[11/28/2026 11:42:02][66000,6200][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitNearSide""",
+            // 4. Local serve followed by Reset (let) -> must NOT increment serveTotalPoints or serveFaultCount
+            """[11/28/2026 11:42:05][69000,6500][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:42:06][69500,6550][MPMatch]Sending ball hit to opponent: p:(0.30,1.10,-1.90)  v:(0.0,-0.5,5.0)  r:(-4000,0,0)""",
+            """[11/28/2026 11:42:06][69500,6550][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:42:07][70500,6650][GameLogic]Local Response:PongGameResponse_Reset""",
+            // 5a. Opponent whiffed toss fault -> receiveTotalPoints +1, receiveWonPoints +1, receiveOpponentFaultCount +1
+            """[11/28/2026 11:42:10][74000,7000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:42:10][74100,7010][MPMatch]Received ball toss from opponent: pos:(-0.03,1.27,1.74) vel:(0.0,1.8,-0.1) rrate:(0,0,0)""",
+            """[11/28/2026 11:42:12][76000,7200][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitNearSide""",
+            // 5b. Opponent net serve fault -> receiveTotalPoints +1, receiveWonPoints +1, receiveOpponentFaultCount +1
+            """[11/28/2026 11:42:15][79000,7500][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/28/2026 11:42:16][79500,7550][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9)  v:(0.0,-0.5,-5.0)  r:(0,0,0)""",
+            """[11/28/2026 11:42:16][79500,7550][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/28/2026 11:42:17][80500,7650][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.28.2026.11.40.55.AM.log",
+            fileStartTimeMs = 1_795_833_655_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        val m = out.matchUpdates.single()
+        assertEquals(3, m.pointWinsDelta.serveTotalPoints)
+        assertEquals(0, m.pointWinsDelta.serveWonPoints)
+        assertEquals(3, m.pointWinsDelta.serveFaultCount)
+        assertEquals(2, m.pointWinsDelta.receiveTotalPoints)
+        assertEquals(2, m.pointWinsDelta.receiveWonPoints)
+        assertEquals(2, m.pointWinsDelta.receiveOpponentFaultCount)
+    }
+
+    // Verifies PongGameResponse_ServiceFault_* responses, strict serve states, TossLow re-serves, and dead-ball PrePoint hits.
+    @Test
+    fun `parses ServiceFault_DidNotHitFarSide, ServiceFault_DidNotHitNearSide, strict serve states, TossLow re-serves, and dead-ball PrePoint hits`() {
+        val logLines = listOf(
+            """[11/29/2026 18:20:50][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[11/29/2026 18:20:51][5000,200][RoomPosition]calling MoveUserIntoPosition(TableSideB)""",
+            """[11/29/2026 18:20:52][6000,300][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"78984991","Ranked":"True","Winner":"-1","HomeUserId":"3333174","AwayUserId":"304879","Players":[{"Id":"1","userId":"3333174","userName":"jacobAnakin","CurrentELO":"2465","Team":"0"},{"Id":"2","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}""",
+            // 1. Opponent serve edge bounce-back: PostToss -> PostServiceHit -> Received ball hit -> PostServiceBounce -> ServiceFault_DidNotHitFarSide
+            """[11/29/2026 18:22:39][10000,1000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/29/2026 18:22:39][10001,1000][MPMatch]Received ball toss from opponent: pos:(0.31,1.22,-1.88) vel:(0.37,1.97,-0.3) rrate:(0,0,0)""",
+            """[11/29/2026 18:22:40][10500,1060][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/29/2026 18:22:40][10501,1060][MPMatch]Received ball hit from opponent: pos:(0.48,1.02,-2.04) vel:(-0.27,-2.20,6.66) rrate:(-8434,5854,-1169)""",
+            """[11/29/2026 18:22:40][10600,1072][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
+            """[11/29/2026 18:22:41][11500,1180][GameLogic]Local Response:PongGameResponse_ServiceFault_DidNotHitFarSide""",
+            """[11/29/2026 18:22:41][11500,1180][GameLogic]Remote Response:PongGameResponse_ServiceFault_DidNotHitFarSide""",
+            """[11/29/2026 18:22:41][11500,1180][GameLogic]setting current state from PostServiceBounce to PrePoint""",
+            // 2. Opponent strict-height serve miss: PotentialStrictFaultHeight -> PostServiceStrictHitHeight -> ServiceFault_DidNotHitNearSide
+            """[11/29/2026 18:24:09][20000,2000][GameLogic]setting current state from PrePoint to PotentialStrictFaultHeight""",
+            """[11/29/2026 18:24:09][20001,2000][MPMatch]Received ball toss from opponent: pos:(0.24,1.22,-1.80) vel:(0.45,1.78,-0.53) rrate:(0,0,0)""",
+            """[11/29/2026 18:24:10][20500,2060][GameLogic]setting current state from PotentialStrictFaultHeight to PostServiceStrictHitHeight""",
+            """[11/29/2026 18:24:10][20501,2060][MPMatch]Received ball hit from opponent: pos:(0.43,1.01,-2.04) vel:(-0.12,-2.18,6.01) rrate:(-6328,4644,-860)""",
+            """[11/29/2026 18:24:10][20600,2072][GameLogic]Local Response:PongGameResponse_ServiceFault_DidNotHitNearSide""",
+            """[11/29/2026 18:24:10][20600,2072][GameLogic]setting current state from PostServiceStrictHitHeight to PrePoint""",
+            // 3. Opponent net-clip serve fault: PostServiceBounce -> PotentialLet -> ServiceFault_DidNotHitFarSide
+            """[11/29/2026 18:24:22][30000,3000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/29/2026 18:24:22][30001,3000][MPMatch]Received ball toss from opponent: pos:(0.30,1.20,-1.80) vel:(0.30,1.90,-0.4) rrate:(0,0,0)""",
+            """[11/29/2026 18:24:23][30500,3060][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/29/2026 18:24:23][30501,3060][MPMatch]Received ball hit from opponent: pos:(0.35,1.04,-1.96) vel:(0.01,-0.22,7.49) rrate:(-6767,5462,-1774)""",
+            """[11/29/2026 18:24:23][30700,3084][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
+            """[11/29/2026 18:24:23][30750,3090][GameLogic]setting current state from PostServiceBounce to PotentialLet""",
+            """[11/29/2026 18:24:23][30900,3108][GameLogic]Remote Response:PongGameResponse_ServiceFault_DidNotHitFarSide""",
+            """[11/29/2026 18:24:23][30900,3108][GameLogic]setting current state from PotentialLet to PrePoint""",
+            // 4. Opponent TossLow re-serve + dead-ball batting in PrePoint -> must NOT award a point/fault or pollute next point
+            """[11/29/2026 18:25:00][40000,4000][GameLogic]setting current state from PrePoint to PotentialStrictFaultHeight""",
+            """[11/29/2026 18:25:00][40001,4000][MPMatch]Received ball toss from opponent: pos:(0.25,1.22,-1.85) vel:(0.39,1.75,-0.5) rrate:(0,0,0)""",
+            """[11/29/2026 18:25:01][40500,4060][GameLogic]setting current state from PotentialStrictFaultHeight to PostServiceStrictHitHeight""",
+            """[11/29/2026 18:25:01][40501,4060][MPMatch]Received ball hit from opponent: pos:(0.42,1.02,-2.05) vel:(-0.19,-2.16,7.23) rrate:(-4579,5290,-641)""",
+            """[11/29/2026 18:25:01][40600,4072][GameLogic]setting current state from PostServiceStrictHitHeight to PostServiceStrictBounceHeight""",
+            """[11/29/2026 18:25:01][40900,4108][GameLogic]Remote Response:PongGameResponse_ServiceFault_TossLow""",
+            """[11/29/2026 18:25:01][40901,4108][GameLogic]Changing [pointRunning] from [True] to [False] from changeIndex:1002""",
+            """[11/29/2026 18:25:01][40902,4108][GameLogic]setting current state from PostServiceStrictBounceHeight to PrePoint""",
+            """[11/29/2026 18:25:01][41000,4120][MPMatch]Sending ball hit to opponent: p:(0.63,0.95,1.47)  v:(-2.21,2.27,-4.64)  r:(14133,-2883,-5717)""",
+            // 5. Local serve fault via PongGameResponse_ServiceFault_DidNotHitFarSide
+            """[11/29/2026 18:25:10][50000,5000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[11/29/2026 18:25:10][50001,5000][MPMatch]Sending ball toss to opponent: p:(-0.19,1.33,1.66)  v:(-0.11,3.45,0.60)""",
+            """[11/29/2026 18:25:11][50500,5060][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[11/29/2026 18:25:11][50501,5060][MPMatch]Sending ball hit to opponent: p:(-0.26,1.08,2.08)  v:(1.28,-1.07,-5.59)  r:(13623,2673,-1000)""",
+            """[11/29/2026 18:25:12][51500,5180][GameLogic]Local Response:PongGameResponse_ServiceFault_DidNotHitFarSide""",
+            """[11/29/2026 18:25:12][51500,5180][GameLogic]setting current state from PostServiceHit to PrePoint"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-11.29.2026.11.38.13.AM.log",
+            fileStartTimeMs = 1_795_920_050_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        val m = out.matchUpdates.single()
+        assertEquals(1, m.statsDelta.serveCount)
+        assertEquals(0, m.statsDelta.totalRallyShots)
+        assertEquals(4, m.opponentStatsDelta.serveCount)
+        assertEquals(0, m.opponentStatsDelta.totalRallyShots)
+        assertEquals(3, m.opponentShotWinsDelta.serveDecidedShots)
+        assertEquals(0, m.opponentShotWinsDelta.serveWonShots)
+        assertEquals(1, m.pointWinsDelta.serveTotalPoints)
+        assertEquals(0, m.pointWinsDelta.serveWonPoints)
+        assertEquals(1, m.pointWinsDelta.serveFaultCount)
+        assertEquals(3, m.pointWinsDelta.receiveTotalPoints)
+        assertEquals(3, m.pointWinsDelta.receiveWonPoints)
+        assertEquals(3, m.pointWinsDelta.receiveOpponentFaultCount)
     }
 
     // Verifies totalShotCount accurately counts both local and opponent hits across longer rallies (10+ shots).

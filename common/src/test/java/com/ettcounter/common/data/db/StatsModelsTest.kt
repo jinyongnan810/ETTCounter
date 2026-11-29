@@ -39,9 +39,11 @@ class StatsModelsTest {
             serveTotalPoints = 8,
             serveWonPoints = 6,
             serveAceCount = 2,
+            serveFaultCount = 1,
             receiveTotalPoints = 10,
             receiveWonPoints = 4,
             receiveAceCount = 3,
+            receiveOpponentFaultCount = 2,
             within3Won = 6,
             within5Won = 7,
             fiveToNineWon = 3,
@@ -97,9 +99,15 @@ class StatsModelsTest {
         assertEquals(18, summary.rally.wonShots)
         assertEquals(56.25f, summary.rally.winRatePct, 0.01f)
 
-        // Aces & Rally Length
+        // Aces, Faults & Rally Length
         assertEquals(25f, summary.serveAce.winRatePct, 0.01f)
+        assertEquals(1, summary.serveFault.wonShots)
+        assertEquals(8, summary.serveFault.decidedShots)
+        assertEquals(12.5f, summary.serveFault.winRatePct, 0.01f)
         assertEquals(30f, summary.receiveAce.winRatePct, 0.01f)
+        assertEquals(2, summary.receiveOpponentFault.wonShots)
+        assertEquals(10, summary.receiveOpponentFault.decidedShots)
+        assertEquals(20f, summary.receiveOpponentFault.winRatePct, 0.01f)
         assertEquals(66.67f, summary.within3Shots.winRatePct, 0.02f)
         assertEquals(58.33f, summary.within5Shots.winRatePct, 0.02f)
         assertEquals(50f, summary.fiveToNineShots.winRatePct, 0.01f)
@@ -144,12 +152,38 @@ class StatsModelsTest {
         assertEquals(8, oppSummary.receive.decidedShots)
         assertEquals(2, oppSummary.receive.wonShots)
         assertEquals(25f, oppSummary.receive.winRatePct, 0.01f)
-        // Opponent serve aces = local receive aces (3 / 10 = 30%), opponent receive aces = local serve aces (2 / 8 = 25%)
+        // Opponent serve aces = local receive aces (3 / 10 = 30%), opponent serve faults = local receiveOpponentFaultCount (2 / 10 = 20%)
         assertEquals(30f, oppSummary.serveAce.winRatePct, 0.01f)
+        assertEquals(2, oppSummary.serveFault.wonShots)
+        assertEquals(10, oppSummary.serveFault.decidedShots)
+        assertEquals(20f, oppSummary.serveFault.winRatePct, 0.01f)
         assertEquals(25f, oppSummary.receiveAce.winRatePct, 0.01f)
+        assertEquals(1, oppSummary.receiveOpponentFault.wonShots)
+        assertEquals(8, oppSummary.receiveOpponentFault.decidedShots)
+        assertEquals(12.5f, oppSummary.receiveOpponentFault.winRatePct, 0.01f)
         // Rally length complement: 9 - 6 = 3 won within 3 shots (33.33%)
         assertEquals(33.33f, oppSummary.within3Shots.winRatePct, 0.02f)
         assertEquals(45f, oppSummary.byWing.getValue(Wing.BACKHAND).winRatePct, 0.01f)
+    }
+
+    @Test
+    fun `serve summary includes whiffed serve points in serve and serveFault denominator`() {
+        val stats = SessionStatsEmbedded(serveCount = 2)
+        val pointWins = PointWinStatsEmbedded(
+            serveTotalPoints = 3,
+            serveWonPoints = 1,
+            serveFaultCount = 2
+        )
+        val shotWins = ShotCategoryWinStatsEmbedded(
+            serveDecidedShots = 2,
+            serveWonShots = 1
+        )
+
+        val summary = MatchShotWinRateSummary.fromAggregates(stats, pointWins, shotWins)
+        assertEquals(3, summary.serve.decidedShots)
+        assertEquals(1, summary.serve.wonShots)
+        assertEquals(3, summary.serveFault.decidedShots)
+        assertEquals(2, summary.serveFault.wonShots)
     }
 
     @Test

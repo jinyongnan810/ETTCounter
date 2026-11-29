@@ -1,0 +1,1663 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "c82855b070e149f625eb4d0ac581658b",
+    "entities": [
+      {
+        "tableName": "ingested_files",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fileName` TEXT NOT NULL, `fileStartTimeMs` INTEGER NOT NULL, `lastByteOffset` INTEGER NOT NULL, `lastWallTimeMs` INTEGER NOT NULL, `lastElapsedMs` INTEGER NOT NULL, `lastFrame` INTEGER NOT NULL, `lastPaddleHand` TEXT, `lastTableSide` TEXT, `isFinalized` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, `lastLocalPlayerId` TEXT, `lastLocalPlayerName` TEXT, `activeMatchId` TEXT, `activeOpponent` TEXT, `activeOpponentElo` TEXT, `activeOpponentHand` TEXT, PRIMARY KEY(`fileName`))",
+        "fields": [
+          {
+            "fieldPath": "fileName",
+            "columnName": "fileName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileStartTimeMs",
+            "columnName": "fileStartTimeMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastByteOffset",
+            "columnName": "lastByteOffset",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastWallTimeMs",
+            "columnName": "lastWallTimeMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastElapsedMs",
+            "columnName": "lastElapsedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastFrame",
+            "columnName": "lastFrame",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPaddleHand",
+            "columnName": "lastPaddleHand",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "lastTableSide",
+            "columnName": "lastTableSide",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isFinalized",
+            "columnName": "isFinalized",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updatedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastLocalPlayerId",
+            "columnName": "lastLocalPlayerId",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "lastLocalPlayerName",
+            "columnName": "lastLocalPlayerName",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "activeMatchId",
+            "columnName": "activeMatchId",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "activeOpponent",
+            "columnName": "activeOpponent",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "activeOpponentElo",
+            "columnName": "activeOpponentElo",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "activeOpponentHand",
+            "columnName": "activeOpponentHand",
+            "affinity": "TEXT",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "fileName"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "free_practice_days",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`localDate` TEXT NOT NULL, `localWeek` TEXT NOT NULL, `localMonth` TEXT NOT NULL, `totalRallyShots` INTEGER NOT NULL, `serveCount` INTEGER NOT NULL, `forehandCount` INTEGER NOT NULL, `middleCount` INTEGER NOT NULL, `backhandCount` INTEGER NOT NULL, `topspinCount` INTEGER NOT NULL, `chopCount` INTEGER NOT NULL, `flatCount` INTEGER NOT NULL, `sumRallySpeedMps` REAL NOT NULL, `maxSpeedMps` REAL NOT NULL, `maxTopRevPerSec` REAL NOT NULL, `maxBackRevPerSec` REAL NOT NULL, `maxSideRevPerSec` REAL NOT NULL, `pendulumTopspinCount` INTEGER NOT NULL, `pendulumSidespinCount` INTEGER NOT NULL, `pendulumBackspinCount` INTEGER NOT NULL, `revPendulumTopspinCount` INTEGER NOT NULL, `revPendulumSidespinCount` INTEGER NOT NULL, `revPendulumBackspinCount` INTEGER NOT NULL, `straightTopspinServeCount` INTEGER NOT NULL, `straightBackspinServeCount` INTEGER NOT NULL, `flatServeCount` INTEGER NOT NULL, `serveHeavyCount` INTEGER NOT NULL, `serveLightCount` INTEGER NOT NULL, `serveFlatTierCount` INTEGER NOT NULL, `heavyLoopCount` INTEGER NOT NULL, `lightTopspinCount` INTEGER NOT NULL, `fastDriveCount` INTEGER NOT NULL, `flatBlockCount` INTEGER NOT NULL, `pushLightChopCount` INTEGER NOT NULL, `heavyChopCount` INTEGER NOT NULL, `totalRallies` INTEGER NOT NULL, `within3Count` INTEGER NOT NULL, `within5Count` INTEGER NOT NULL, `fiveToNineCount` INTEGER NOT NULL, `tenPlusCount` INTEGER NOT NULL, PRIMARY KEY(`localDate`))",
+        "fields": [
+          {
+            "fieldPath": "localDate",
+            "columnName": "localDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localWeek",
+            "columnName": "localWeek",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localMonth",
+            "columnName": "localMonth",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.totalRallyShots",
+            "columnName": "totalRallyShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveCount",
+            "columnName": "serveCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.forehandCount",
+            "columnName": "forehandCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.middleCount",
+            "columnName": "middleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.backhandCount",
+            "columnName": "backhandCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.topspinCount",
+            "columnName": "topspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.chopCount",
+            "columnName": "chopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.flatCount",
+            "columnName": "flatCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.sumRallySpeedMps",
+            "columnName": "sumRallySpeedMps",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxSpeedMps",
+            "columnName": "maxSpeedMps",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxTopRevPerSec",
+            "columnName": "maxTopRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxBackRevPerSec",
+            "columnName": "maxBackRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxSideRevPerSec",
+            "columnName": "maxSideRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pendulumTopspinCount",
+            "columnName": "pendulumTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pendulumSidespinCount",
+            "columnName": "pendulumSidespinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pendulumBackspinCount",
+            "columnName": "pendulumBackspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.revPendulumTopspinCount",
+            "columnName": "revPendulumTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.revPendulumSidespinCount",
+            "columnName": "revPendulumSidespinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.revPendulumBackspinCount",
+            "columnName": "revPendulumBackspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.straightTopspinServeCount",
+            "columnName": "straightTopspinServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.straightBackspinServeCount",
+            "columnName": "straightBackspinServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.flatServeCount",
+            "columnName": "flatServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveHeavyCount",
+            "columnName": "serveHeavyCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveLightCount",
+            "columnName": "serveLightCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveFlatTierCount",
+            "columnName": "serveFlatTierCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.heavyLoopCount",
+            "columnName": "heavyLoopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.lightTopspinCount",
+            "columnName": "lightTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.fastDriveCount",
+            "columnName": "fastDriveCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.flatBlockCount",
+            "columnName": "flatBlockCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pushLightChopCount",
+            "columnName": "pushLightChopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.heavyChopCount",
+            "columnName": "heavyChopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.totalRallies",
+            "columnName": "totalRallies",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.within3Count",
+            "columnName": "within3Count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.within5Count",
+            "columnName": "within5Count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.fiveToNineCount",
+            "columnName": "fiveToNineCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.tenPlusCount",
+            "columnName": "tenPlusCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "localDate"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_free_practice_days_localWeek",
+            "unique": false,
+            "columnNames": [
+              "localWeek"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_free_practice_days_localWeek` ON `${TABLE_NAME}` (`localWeek`)"
+          },
+          {
+            "name": "index_free_practice_days_localMonth",
+            "unique": false,
+            "columnNames": [
+              "localMonth"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_free_practice_days_localMonth` ON `${TABLE_NAME}` (`localMonth`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "matches",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`matchId` TEXT NOT NULL, `localDate` TEXT NOT NULL, `localWeek` TEXT NOT NULL, `localMonth` TEXT NOT NULL, `opponentName` TEXT NOT NULL, `opponentElo` TEXT, `opponentHand` TEXT, `isRanked` INTEGER NOT NULL, `isWinner` INTEGER, `localSetsWon` INTEGER NOT NULL, `opponentSetsWon` INTEGER NOT NULL, `roundScores` TEXT, `startedAtMs` INTEGER NOT NULL, `endedAtMs` INTEGER NOT NULL, `totalRallyShots` INTEGER NOT NULL, `serveCount` INTEGER NOT NULL, `forehandCount` INTEGER NOT NULL, `middleCount` INTEGER NOT NULL, `backhandCount` INTEGER NOT NULL, `topspinCount` INTEGER NOT NULL, `chopCount` INTEGER NOT NULL, `flatCount` INTEGER NOT NULL, `sumRallySpeedMps` REAL NOT NULL, `maxSpeedMps` REAL NOT NULL, `maxTopRevPerSec` REAL NOT NULL, `maxBackRevPerSec` REAL NOT NULL, `maxSideRevPerSec` REAL NOT NULL, `pendulumTopspinCount` INTEGER NOT NULL, `pendulumSidespinCount` INTEGER NOT NULL, `pendulumBackspinCount` INTEGER NOT NULL, `revPendulumTopspinCount` INTEGER NOT NULL, `revPendulumSidespinCount` INTEGER NOT NULL, `revPendulumBackspinCount` INTEGER NOT NULL, `straightTopspinServeCount` INTEGER NOT NULL, `straightBackspinServeCount` INTEGER NOT NULL, `flatServeCount` INTEGER NOT NULL, `serveHeavyCount` INTEGER NOT NULL, `serveLightCount` INTEGER NOT NULL, `serveFlatTierCount` INTEGER NOT NULL, `heavyLoopCount` INTEGER NOT NULL, `lightTopspinCount` INTEGER NOT NULL, `fastDriveCount` INTEGER NOT NULL, `flatBlockCount` INTEGER NOT NULL, `pushLightChopCount` INTEGER NOT NULL, `heavyChopCount` INTEGER NOT NULL, `totalRallies` INTEGER NOT NULL, `within3Count` INTEGER NOT NULL, `within5Count` INTEGER NOT NULL, `fiveToNineCount` INTEGER NOT NULL, `tenPlusCount` INTEGER NOT NULL, `serveTotalPoints` INTEGER NOT NULL, `serveWonPoints` INTEGER NOT NULL, `serveAceCount` INTEGER NOT NULL, `serveFaultCount` INTEGER NOT NULL, `receiveTotalPoints` INTEGER NOT NULL, `receiveWonPoints` INTEGER NOT NULL, `receiveAceCount` INTEGER NOT NULL, `receiveOpponentFaultCount` INTEGER NOT NULL, `within3Won` INTEGER NOT NULL, `within5Won` INTEGER NOT NULL, `fiveToNineWon` INTEGER NOT NULL, `tenPlusWon` INTEGER NOT NULL, `serveDecidedShots` INTEGER NOT NULL, `serveWonShots` INTEGER NOT NULL, `rallyDecidedShots` INTEGER NOT NULL, `rallyWonShots` INTEGER NOT NULL, `fhDecidedShots` INTEGER NOT NULL, `fhWonShots` INTEGER NOT NULL, `midDecidedShots` INTEGER NOT NULL, `midWonShots` INTEGER NOT NULL, `bhDecidedShots` INTEGER NOT NULL, `bhWonShots` INTEGER NOT NULL, `topspinDecidedShots` INTEGER NOT NULL, `topspinWonShots` INTEGER NOT NULL, `chopDecidedShots` INTEGER NOT NULL, `chopWonShots` INTEGER NOT NULL, `flatDecidedShots` INTEGER NOT NULL, `flatWonShots` INTEGER NOT NULL, `pendulumTopspinDecidedShots` INTEGER NOT NULL, `pendulumTopspinWonShots` INTEGER NOT NULL, `pendulumSidespinDecidedShots` INTEGER NOT NULL, `pendulumSidespinWonShots` INTEGER NOT NULL, `pendulumBackspinDecidedShots` INTEGER NOT NULL, `pendulumBackspinWonShots` INTEGER NOT NULL, `revPendulumTopspinDecidedShots` INTEGER NOT NULL, `revPendulumTopspinWonShots` INTEGER NOT NULL, `revPendulumSidespinDecidedShots` INTEGER NOT NULL, `revPendulumSidespinWonShots` INTEGER NOT NULL, `revPendulumBackspinDecidedShots` INTEGER NOT NULL, `revPendulumBackspinWonShots` INTEGER NOT NULL, `straightTopspinServeDecidedShots` INTEGER NOT NULL, `straightTopspinServeWonShots` INTEGER NOT NULL, `straightBackspinServeDecidedShots` INTEGER NOT NULL, `straightBackspinServeWonShots` INTEGER NOT NULL, `flatServeDecidedShots` INTEGER NOT NULL, `flatServeWonShots` INTEGER NOT NULL, `serveHeavyDecidedShots` INTEGER NOT NULL, `serveHeavyWonShots` INTEGER NOT NULL, `serveLightDecidedShots` INTEGER NOT NULL, `serveLightWonShots` INTEGER NOT NULL, `serveFlatTierDecidedShots` INTEGER NOT NULL, `serveFlatTierWonShots` INTEGER NOT NULL, `heavyLoopDecidedShots` INTEGER NOT NULL, `heavyLoopWonShots` INTEGER NOT NULL, `lightTopspinDecidedShots` INTEGER NOT NULL, `lightTopspinWonShots` INTEGER NOT NULL, `fastDriveDecidedShots` INTEGER NOT NULL, `fastDriveWonShots` INTEGER NOT NULL, `flatBlockDecidedShots` INTEGER NOT NULL, `flatBlockWonShots` INTEGER NOT NULL, `pushLightChopDecidedShots` INTEGER NOT NULL, `pushLightChopWonShots` INTEGER NOT NULL, `heavyChopDecidedShots` INTEGER NOT NULL, `heavyChopWonShots` INTEGER NOT NULL, `opp_totalRallyShots` INTEGER NOT NULL, `opp_serveCount` INTEGER NOT NULL, `opp_forehandCount` INTEGER NOT NULL, `opp_middleCount` INTEGER NOT NULL, `opp_backhandCount` INTEGER NOT NULL, `opp_topspinCount` INTEGER NOT NULL, `opp_chopCount` INTEGER NOT NULL, `opp_flatCount` INTEGER NOT NULL, `opp_sumRallySpeedMps` REAL NOT NULL, `opp_maxSpeedMps` REAL NOT NULL, `opp_maxTopRevPerSec` REAL NOT NULL, `opp_maxBackRevPerSec` REAL NOT NULL, `opp_maxSideRevPerSec` REAL NOT NULL, `opp_pendulumTopspinCount` INTEGER NOT NULL, `opp_pendulumSidespinCount` INTEGER NOT NULL, `opp_pendulumBackspinCount` INTEGER NOT NULL, `opp_revPendulumTopspinCount` INTEGER NOT NULL, `opp_revPendulumSidespinCount` INTEGER NOT NULL, `opp_revPendulumBackspinCount` INTEGER NOT NULL, `opp_straightTopspinServeCount` INTEGER NOT NULL, `opp_straightBackspinServeCount` INTEGER NOT NULL, `opp_flatServeCount` INTEGER NOT NULL, `opp_serveHeavyCount` INTEGER NOT NULL, `opp_serveLightCount` INTEGER NOT NULL, `opp_serveFlatTierCount` INTEGER NOT NULL, `opp_heavyLoopCount` INTEGER NOT NULL, `opp_lightTopspinCount` INTEGER NOT NULL, `opp_fastDriveCount` INTEGER NOT NULL, `opp_flatBlockCount` INTEGER NOT NULL, `opp_pushLightChopCount` INTEGER NOT NULL, `opp_heavyChopCount` INTEGER NOT NULL, `opp_totalRallies` INTEGER NOT NULL, `opp_within3Count` INTEGER NOT NULL, `opp_within5Count` INTEGER NOT NULL, `opp_fiveToNineCount` INTEGER NOT NULL, `opp_tenPlusCount` INTEGER NOT NULL, `opp_serveDecidedShots` INTEGER NOT NULL, `opp_serveWonShots` INTEGER NOT NULL, `opp_rallyDecidedShots` INTEGER NOT NULL, `opp_rallyWonShots` INTEGER NOT NULL, `opp_fhDecidedShots` INTEGER NOT NULL, `opp_fhWonShots` INTEGER NOT NULL, `opp_midDecidedShots` INTEGER NOT NULL, `opp_midWonShots` INTEGER NOT NULL, `opp_bhDecidedShots` INTEGER NOT NULL, `opp_bhWonShots` INTEGER NOT NULL, `opp_topspinDecidedShots` INTEGER NOT NULL, `opp_topspinWonShots` INTEGER NOT NULL, `opp_chopDecidedShots` INTEGER NOT NULL, `opp_chopWonShots` INTEGER NOT NULL, `opp_flatDecidedShots` INTEGER NOT NULL, `opp_flatWonShots` INTEGER NOT NULL, `opp_pendulumTopspinDecidedShots` INTEGER NOT NULL, `opp_pendulumTopspinWonShots` INTEGER NOT NULL, `opp_pendulumSidespinDecidedShots` INTEGER NOT NULL, `opp_pendulumSidespinWonShots` INTEGER NOT NULL, `opp_pendulumBackspinDecidedShots` INTEGER NOT NULL, `opp_pendulumBackspinWonShots` INTEGER NOT NULL, `opp_revPendulumTopspinDecidedShots` INTEGER NOT NULL, `opp_revPendulumTopspinWonShots` INTEGER NOT NULL, `opp_revPendulumSidespinDecidedShots` INTEGER NOT NULL, `opp_revPendulumSidespinWonShots` INTEGER NOT NULL, `opp_revPendulumBackspinDecidedShots` INTEGER NOT NULL, `opp_revPendulumBackspinWonShots` INTEGER NOT NULL, `opp_straightTopspinServeDecidedShots` INTEGER NOT NULL, `opp_straightTopspinServeWonShots` INTEGER NOT NULL, `opp_straightBackspinServeDecidedShots` INTEGER NOT NULL, `opp_straightBackspinServeWonShots` INTEGER NOT NULL, `opp_flatServeDecidedShots` INTEGER NOT NULL, `opp_flatServeWonShots` INTEGER NOT NULL, `opp_serveHeavyDecidedShots` INTEGER NOT NULL, `opp_serveHeavyWonShots` INTEGER NOT NULL, `opp_serveLightDecidedShots` INTEGER NOT NULL, `opp_serveLightWonShots` INTEGER NOT NULL, `opp_serveFlatTierDecidedShots` INTEGER NOT NULL, `opp_serveFlatTierWonShots` INTEGER NOT NULL, `opp_heavyLoopDecidedShots` INTEGER NOT NULL, `opp_heavyLoopWonShots` INTEGER NOT NULL, `opp_lightTopspinDecidedShots` INTEGER NOT NULL, `opp_lightTopspinWonShots` INTEGER NOT NULL, `opp_fastDriveDecidedShots` INTEGER NOT NULL, `opp_fastDriveWonShots` INTEGER NOT NULL, `opp_flatBlockDecidedShots` INTEGER NOT NULL, `opp_flatBlockWonShots` INTEGER NOT NULL, `opp_pushLightChopDecidedShots` INTEGER NOT NULL, `opp_pushLightChopWonShots` INTEGER NOT NULL, `opp_heavyChopDecidedShots` INTEGER NOT NULL, `opp_heavyChopWonShots` INTEGER NOT NULL, PRIMARY KEY(`matchId`))",
+        "fields": [
+          {
+            "fieldPath": "matchId",
+            "columnName": "matchId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDate",
+            "columnName": "localDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localWeek",
+            "columnName": "localWeek",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localMonth",
+            "columnName": "localMonth",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentName",
+            "columnName": "opponentName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentElo",
+            "columnName": "opponentElo",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "opponentHand",
+            "columnName": "opponentHand",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isRanked",
+            "columnName": "isRanked",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isWinner",
+            "columnName": "isWinner",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "localSetsWon",
+            "columnName": "localSetsWon",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentSetsWon",
+            "columnName": "opponentSetsWon",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roundScores",
+            "columnName": "roundScores",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtMs",
+            "columnName": "endedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.totalRallyShots",
+            "columnName": "totalRallyShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveCount",
+            "columnName": "serveCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.forehandCount",
+            "columnName": "forehandCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.middleCount",
+            "columnName": "middleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.backhandCount",
+            "columnName": "backhandCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.topspinCount",
+            "columnName": "topspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.chopCount",
+            "columnName": "chopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.flatCount",
+            "columnName": "flatCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.sumRallySpeedMps",
+            "columnName": "sumRallySpeedMps",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxSpeedMps",
+            "columnName": "maxSpeedMps",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxTopRevPerSec",
+            "columnName": "maxTopRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxBackRevPerSec",
+            "columnName": "maxBackRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.maxSideRevPerSec",
+            "columnName": "maxSideRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pendulumTopspinCount",
+            "columnName": "pendulumTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pendulumSidespinCount",
+            "columnName": "pendulumSidespinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pendulumBackspinCount",
+            "columnName": "pendulumBackspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.revPendulumTopspinCount",
+            "columnName": "revPendulumTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.revPendulumSidespinCount",
+            "columnName": "revPendulumSidespinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.revPendulumBackspinCount",
+            "columnName": "revPendulumBackspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.straightTopspinServeCount",
+            "columnName": "straightTopspinServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.straightBackspinServeCount",
+            "columnName": "straightBackspinServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.flatServeCount",
+            "columnName": "flatServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveHeavyCount",
+            "columnName": "serveHeavyCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveLightCount",
+            "columnName": "serveLightCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.serveFlatTierCount",
+            "columnName": "serveFlatTierCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.heavyLoopCount",
+            "columnName": "heavyLoopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.lightTopspinCount",
+            "columnName": "lightTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.fastDriveCount",
+            "columnName": "fastDriveCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.flatBlockCount",
+            "columnName": "flatBlockCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.pushLightChopCount",
+            "columnName": "pushLightChopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.heavyChopCount",
+            "columnName": "heavyChopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.totalRallies",
+            "columnName": "totalRallies",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.within3Count",
+            "columnName": "within3Count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.within5Count",
+            "columnName": "within5Count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.fiveToNineCount",
+            "columnName": "fiveToNineCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stats.tenPlusCount",
+            "columnName": "tenPlusCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.serveTotalPoints",
+            "columnName": "serveTotalPoints",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.serveWonPoints",
+            "columnName": "serveWonPoints",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.serveAceCount",
+            "columnName": "serveAceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.serveFaultCount",
+            "columnName": "serveFaultCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.receiveTotalPoints",
+            "columnName": "receiveTotalPoints",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.receiveWonPoints",
+            "columnName": "receiveWonPoints",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.receiveAceCount",
+            "columnName": "receiveAceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.receiveOpponentFaultCount",
+            "columnName": "receiveOpponentFaultCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.within3Won",
+            "columnName": "within3Won",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.within5Won",
+            "columnName": "within5Won",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.fiveToNineWon",
+            "columnName": "fiveToNineWon",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointWins.tenPlusWon",
+            "columnName": "tenPlusWon",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveDecidedShots",
+            "columnName": "serveDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveWonShots",
+            "columnName": "serveWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.rallyDecidedShots",
+            "columnName": "rallyDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.rallyWonShots",
+            "columnName": "rallyWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.fhDecidedShots",
+            "columnName": "fhDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.fhWonShots",
+            "columnName": "fhWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.midDecidedShots",
+            "columnName": "midDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.midWonShots",
+            "columnName": "midWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.bhDecidedShots",
+            "columnName": "bhDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.bhWonShots",
+            "columnName": "bhWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.topspinDecidedShots",
+            "columnName": "topspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.topspinWonShots",
+            "columnName": "topspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.chopDecidedShots",
+            "columnName": "chopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.chopWonShots",
+            "columnName": "chopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.flatDecidedShots",
+            "columnName": "flatDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.flatWonShots",
+            "columnName": "flatWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pendulumTopspinDecidedShots",
+            "columnName": "pendulumTopspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pendulumTopspinWonShots",
+            "columnName": "pendulumTopspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pendulumSidespinDecidedShots",
+            "columnName": "pendulumSidespinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pendulumSidespinWonShots",
+            "columnName": "pendulumSidespinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pendulumBackspinDecidedShots",
+            "columnName": "pendulumBackspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pendulumBackspinWonShots",
+            "columnName": "pendulumBackspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.revPendulumTopspinDecidedShots",
+            "columnName": "revPendulumTopspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.revPendulumTopspinWonShots",
+            "columnName": "revPendulumTopspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.revPendulumSidespinDecidedShots",
+            "columnName": "revPendulumSidespinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.revPendulumSidespinWonShots",
+            "columnName": "revPendulumSidespinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.revPendulumBackspinDecidedShots",
+            "columnName": "revPendulumBackspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.revPendulumBackspinWonShots",
+            "columnName": "revPendulumBackspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.straightTopspinServeDecidedShots",
+            "columnName": "straightTopspinServeDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.straightTopspinServeWonShots",
+            "columnName": "straightTopspinServeWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.straightBackspinServeDecidedShots",
+            "columnName": "straightBackspinServeDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.straightBackspinServeWonShots",
+            "columnName": "straightBackspinServeWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.flatServeDecidedShots",
+            "columnName": "flatServeDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.flatServeWonShots",
+            "columnName": "flatServeWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveHeavyDecidedShots",
+            "columnName": "serveHeavyDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveHeavyWonShots",
+            "columnName": "serveHeavyWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveLightDecidedShots",
+            "columnName": "serveLightDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveLightWonShots",
+            "columnName": "serveLightWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveFlatTierDecidedShots",
+            "columnName": "serveFlatTierDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.serveFlatTierWonShots",
+            "columnName": "serveFlatTierWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.heavyLoopDecidedShots",
+            "columnName": "heavyLoopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.heavyLoopWonShots",
+            "columnName": "heavyLoopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.lightTopspinDecidedShots",
+            "columnName": "lightTopspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.lightTopspinWonShots",
+            "columnName": "lightTopspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.fastDriveDecidedShots",
+            "columnName": "fastDriveDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.fastDriveWonShots",
+            "columnName": "fastDriveWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.flatBlockDecidedShots",
+            "columnName": "flatBlockDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.flatBlockWonShots",
+            "columnName": "flatBlockWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pushLightChopDecidedShots",
+            "columnName": "pushLightChopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.pushLightChopWonShots",
+            "columnName": "pushLightChopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.heavyChopDecidedShots",
+            "columnName": "heavyChopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotWins.heavyChopWonShots",
+            "columnName": "heavyChopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.totalRallyShots",
+            "columnName": "opp_totalRallyShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.serveCount",
+            "columnName": "opp_serveCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.forehandCount",
+            "columnName": "opp_forehandCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.middleCount",
+            "columnName": "opp_middleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.backhandCount",
+            "columnName": "opp_backhandCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.topspinCount",
+            "columnName": "opp_topspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.chopCount",
+            "columnName": "opp_chopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.flatCount",
+            "columnName": "opp_flatCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.sumRallySpeedMps",
+            "columnName": "opp_sumRallySpeedMps",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.maxSpeedMps",
+            "columnName": "opp_maxSpeedMps",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.maxTopRevPerSec",
+            "columnName": "opp_maxTopRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.maxBackRevPerSec",
+            "columnName": "opp_maxBackRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.maxSideRevPerSec",
+            "columnName": "opp_maxSideRevPerSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.pendulumTopspinCount",
+            "columnName": "opp_pendulumTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.pendulumSidespinCount",
+            "columnName": "opp_pendulumSidespinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.pendulumBackspinCount",
+            "columnName": "opp_pendulumBackspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.revPendulumTopspinCount",
+            "columnName": "opp_revPendulumTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.revPendulumSidespinCount",
+            "columnName": "opp_revPendulumSidespinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.revPendulumBackspinCount",
+            "columnName": "opp_revPendulumBackspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.straightTopspinServeCount",
+            "columnName": "opp_straightTopspinServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.straightBackspinServeCount",
+            "columnName": "opp_straightBackspinServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.flatServeCount",
+            "columnName": "opp_flatServeCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.serveHeavyCount",
+            "columnName": "opp_serveHeavyCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.serveLightCount",
+            "columnName": "opp_serveLightCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.serveFlatTierCount",
+            "columnName": "opp_serveFlatTierCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.heavyLoopCount",
+            "columnName": "opp_heavyLoopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.lightTopspinCount",
+            "columnName": "opp_lightTopspinCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.fastDriveCount",
+            "columnName": "opp_fastDriveCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.flatBlockCount",
+            "columnName": "opp_flatBlockCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.pushLightChopCount",
+            "columnName": "opp_pushLightChopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.heavyChopCount",
+            "columnName": "opp_heavyChopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.totalRallies",
+            "columnName": "opp_totalRallies",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.within3Count",
+            "columnName": "opp_within3Count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.within5Count",
+            "columnName": "opp_within5Count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.fiveToNineCount",
+            "columnName": "opp_fiveToNineCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentStats.tenPlusCount",
+            "columnName": "opp_tenPlusCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveDecidedShots",
+            "columnName": "opp_serveDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveWonShots",
+            "columnName": "opp_serveWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.rallyDecidedShots",
+            "columnName": "opp_rallyDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.rallyWonShots",
+            "columnName": "opp_rallyWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.fhDecidedShots",
+            "columnName": "opp_fhDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.fhWonShots",
+            "columnName": "opp_fhWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.midDecidedShots",
+            "columnName": "opp_midDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.midWonShots",
+            "columnName": "opp_midWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.bhDecidedShots",
+            "columnName": "opp_bhDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.bhWonShots",
+            "columnName": "opp_bhWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.topspinDecidedShots",
+            "columnName": "opp_topspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.topspinWonShots",
+            "columnName": "opp_topspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.chopDecidedShots",
+            "columnName": "opp_chopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.chopWonShots",
+            "columnName": "opp_chopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.flatDecidedShots",
+            "columnName": "opp_flatDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.flatWonShots",
+            "columnName": "opp_flatWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pendulumTopspinDecidedShots",
+            "columnName": "opp_pendulumTopspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pendulumTopspinWonShots",
+            "columnName": "opp_pendulumTopspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pendulumSidespinDecidedShots",
+            "columnName": "opp_pendulumSidespinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pendulumSidespinWonShots",
+            "columnName": "opp_pendulumSidespinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pendulumBackspinDecidedShots",
+            "columnName": "opp_pendulumBackspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pendulumBackspinWonShots",
+            "columnName": "opp_pendulumBackspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.revPendulumTopspinDecidedShots",
+            "columnName": "opp_revPendulumTopspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.revPendulumTopspinWonShots",
+            "columnName": "opp_revPendulumTopspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.revPendulumSidespinDecidedShots",
+            "columnName": "opp_revPendulumSidespinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.revPendulumSidespinWonShots",
+            "columnName": "opp_revPendulumSidespinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.revPendulumBackspinDecidedShots",
+            "columnName": "opp_revPendulumBackspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.revPendulumBackspinWonShots",
+            "columnName": "opp_revPendulumBackspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.straightTopspinServeDecidedShots",
+            "columnName": "opp_straightTopspinServeDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.straightTopspinServeWonShots",
+            "columnName": "opp_straightTopspinServeWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.straightBackspinServeDecidedShots",
+            "columnName": "opp_straightBackspinServeDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.straightBackspinServeWonShots",
+            "columnName": "opp_straightBackspinServeWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.flatServeDecidedShots",
+            "columnName": "opp_flatServeDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.flatServeWonShots",
+            "columnName": "opp_flatServeWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveHeavyDecidedShots",
+            "columnName": "opp_serveHeavyDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveHeavyWonShots",
+            "columnName": "opp_serveHeavyWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveLightDecidedShots",
+            "columnName": "opp_serveLightDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveLightWonShots",
+            "columnName": "opp_serveLightWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveFlatTierDecidedShots",
+            "columnName": "opp_serveFlatTierDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.serveFlatTierWonShots",
+            "columnName": "opp_serveFlatTierWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.heavyLoopDecidedShots",
+            "columnName": "opp_heavyLoopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.heavyLoopWonShots",
+            "columnName": "opp_heavyLoopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.lightTopspinDecidedShots",
+            "columnName": "opp_lightTopspinDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.lightTopspinWonShots",
+            "columnName": "opp_lightTopspinWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.fastDriveDecidedShots",
+            "columnName": "opp_fastDriveDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.fastDriveWonShots",
+            "columnName": "opp_fastDriveWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.flatBlockDecidedShots",
+            "columnName": "opp_flatBlockDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.flatBlockWonShots",
+            "columnName": "opp_flatBlockWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pushLightChopDecidedShots",
+            "columnName": "opp_pushLightChopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.pushLightChopWonShots",
+            "columnName": "opp_pushLightChopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.heavyChopDecidedShots",
+            "columnName": "opp_heavyChopDecidedShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opponentShotWins.heavyChopWonShots",
+            "columnName": "opp_heavyChopWonShots",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "matchId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_matches_localDate",
+            "unique": false,
+            "columnNames": [
+              "localDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_matches_localDate` ON `${TABLE_NAME}` (`localDate`)"
+          },
+          {
+            "name": "index_matches_localWeek",
+            "unique": false,
+            "columnNames": [
+              "localWeek"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_matches_localWeek` ON `${TABLE_NAME}` (`localWeek`)"
+          },
+          {
+            "name": "index_matches_localMonth",
+            "unique": false,
+            "columnNames": [
+              "localMonth"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_matches_localMonth` ON `${TABLE_NAME}` (`localMonth`)"
+          },
+          {
+            "name": "index_matches_startedAtMs",
+            "unique": false,
+            "columnNames": [
+              "startedAtMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_matches_startedAtMs` ON `${TABLE_NAME}` (`startedAtMs`)"
+          },
+          {
+            "name": "index_matches_opponentName",
+            "unique": false,
+            "columnNames": [
+              "opponentName"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_matches_opponentName` ON `${TABLE_NAME}` (`opponentName`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c82855b070e149f625eb4d0ac581658b')"
+    ]
+  }
+}

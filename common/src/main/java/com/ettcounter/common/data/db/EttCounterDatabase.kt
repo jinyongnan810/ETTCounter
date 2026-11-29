@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         FreePracticeDayEntity::class,
         MatchEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {

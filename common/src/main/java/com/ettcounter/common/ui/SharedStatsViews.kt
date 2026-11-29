@@ -754,8 +754,14 @@ fun MatchShotWinRatesCard(
                                     WinRateKpiTile(
                                         label = stringResource(R.string.winrate_kpi_serve),
                                         stats = winRates.serve,
-                                        subtitle = if (winRates.serveAce.decidedShots > 0) {
-                                            stringResource(R.string.winrate_kpi_serve_sub, winRates.serveAce.winRatePct)
+                                        subtitle = null,
+                                        subtitleContent = if (winRates.serve.decidedShots > 0) {
+                                            {
+                                                ServeAceFaultSubtitle(
+                                                    aceCount = winRates.serveAce.wonShots,
+                                                    faultCount = winRates.serveFault.wonShots
+                                                )
+                                            }
                                         } else null,
                                         tooltip = stringResource(R.string.tooltip_serve),
                                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -764,6 +770,14 @@ fun MatchShotWinRatesCard(
                                         label = stringResource(R.string.winrate_kpi_receive),
                                         stats = winRates.receive,
                                         subtitle = null,
+                                        subtitleContent = if (winRates.receive.decidedShots > 0) {
+                                            {
+                                                ReceiveAceFaultSubtitle(
+                                                    acedCount = winRates.receiveAce.wonShots,
+                                                    oppFaultCount = winRates.receiveOpponentFault.wonShots
+                                                )
+                                            }
+                                        } else null,
                                         tooltip = stringResource(R.string.tooltip_receive),
                                         modifier = Modifier.weight(1f).fillMaxHeight()
                                     )
@@ -800,8 +814,14 @@ fun MatchShotWinRatesCard(
                                 WinRateKpiTile(
                                     label = stringResource(R.string.winrate_kpi_serve),
                                     stats = winRates.serve,
-                                    subtitle = if (winRates.serveAce.decidedShots > 0) {
-                                        stringResource(R.string.winrate_kpi_serve_sub, winRates.serveAce.winRatePct)
+                                    subtitle = null,
+                                    subtitleContent = if (winRates.serve.decidedShots > 0) {
+                                        {
+                                            ServeAceFaultSubtitle(
+                                                aceCount = winRates.serveAce.wonShots,
+                                                faultCount = winRates.serveFault.wonShots
+                                            )
+                                        }
                                     } else null,
                                     tooltip = stringResource(R.string.tooltip_serve),
                                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -810,6 +830,14 @@ fun MatchShotWinRatesCard(
                                     label = stringResource(R.string.winrate_kpi_receive),
                                     stats = winRates.receive,
                                     subtitle = null,
+                                    subtitleContent = if (winRates.receive.decidedShots > 0) {
+                                        {
+                                            ReceiveAceFaultSubtitle(
+                                                acedCount = winRates.receiveAce.wonShots,
+                                                oppFaultCount = winRates.receiveOpponentFault.wonShots
+                                            )
+                                        }
+                                    } else null,
                                     tooltip = stringResource(R.string.tooltip_receive),
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
@@ -1065,11 +1093,25 @@ fun MatchShotWinRatesCard(
                                                         overrideBarColor = EttColors.Forehand
                                                     ),
                                                     WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_serve_fault),
+                                                        accent = EttColors.Error,
+                                                        stats = winRates.serveFault,
+                                                        tooltip = stringResource(R.string.tooltip_serve_fault),
+                                                        overrideBarColor = if (winRates.serveFault.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                                    ),
+                                                    WinRateItem(
                                                         label = stringResource(R.string.winrate_label_receive_ace),
                                                         accent = EttColors.Error,
                                                         stats = winRates.receiveAce,
                                                         tooltip = stringResource(R.string.tooltip_receive_ace),
                                                         overrideBarColor = if (winRates.receiveAce.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                                    ),
+                                                    WinRateItem(
+                                                        label = stringResource(R.string.winrate_label_receive_opp_fault),
+                                                        accent = EttColors.Forehand,
+                                                        stats = winRates.receiveOpponentFault,
+                                                        tooltip = stringResource(R.string.tooltip_receive_opp_fault),
+                                                        overrideBarColor = EttColors.Forehand
                                                     )
                                                 )
                                             )
@@ -1148,6 +1190,63 @@ private fun MatchWinRateOverallBadge(winRates: MatchShotWinRateSummary) {
     }
 }
 
+@Composable
+private fun ServeAceFaultSubtitle(
+    aceCount: Int,
+    faultCount: Int
+) = KpiTwoStatSubtitle(
+    firstText = stringResource(R.string.winrate_kpi_serve_ace_count, aceCount),
+    firstColor = if (aceCount > 0) EttColors.Forehand else EttColors.TextSecondary,
+    secondText = stringResource(R.string.winrate_kpi_serve_fault_count, faultCount),
+    secondColor = if (faultCount > 0) EttColors.Error else EttColors.TextSecondary
+)
+
+@Composable
+private fun ReceiveAceFaultSubtitle(
+    acedCount: Int,
+    oppFaultCount: Int
+) = KpiTwoStatSubtitle(
+    firstText = stringResource(R.string.winrate_kpi_receive_aced_count, acedCount),
+    firstColor = if (acedCount > 0) EttColors.Error else EttColors.TextSecondary,
+    secondText = stringResource(R.string.winrate_kpi_receive_opp_fault_count, oppFaultCount),
+    secondColor = if (oppFaultCount > 0) EttColors.Forehand else EttColors.TextSecondary
+)
+
+@Composable
+private fun KpiTwoStatSubtitle(
+    firstText: String,
+    firstColor: Color,
+    secondText: String,
+    secondColor: Color
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = firstText,
+            style = MaterialTheme.typography.labelSmall,
+            color = firstColor,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = "·",
+            style = MaterialTheme.typography.labelSmall,
+            color = EttColors.TextSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = secondText,
+            style = MaterialTheme.typography.labelSmall,
+            color = secondColor,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
 // Glanceable KPI tile showing win percentage, ratio, and optional secondary highlight.
 @Composable
 private fun WinRateKpiTile(
@@ -1155,7 +1254,8 @@ private fun WinRateKpiTile(
     stats: ShotTypeWinRate,
     subtitle: String?,
     tooltip: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitleContent: (@Composable () -> Unit)? = null
 ) {
     val color = winRateColor(stats)
     StatTooltipBox(
@@ -1198,7 +1298,9 @@ private fun WinRateKpiTile(
                     modifier = Modifier.padding(bottom = 2.dp)
                 )
             }
-            if (subtitle != null) {
+            if (subtitleContent != null) {
+                subtitleContent()
+            } else if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,

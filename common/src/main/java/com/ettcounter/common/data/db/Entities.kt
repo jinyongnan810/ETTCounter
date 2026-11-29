@@ -207,14 +207,16 @@ data class SessionStatsEmbedded(
     }
 }
 
-// Point-level serve, receive, ace, and rally-length win counts for a multiplayer match.
+// Point-level serve, receive, ace, fault, and rally-length win counts for a multiplayer match.
 data class PointWinStatsEmbedded(
     val serveTotalPoints: Int = 0,
     val serveWonPoints: Int = 0,
     val serveAceCount: Int = 0,
+    val serveFaultCount: Int = 0,
     val receiveTotalPoints: Int = 0,
     val receiveWonPoints: Int = 0,
     val receiveAceCount: Int = 0,
+    val receiveOpponentFaultCount: Int = 0,
     val within3Won: Int = 0,
     val within5Won: Int = 0,
     val fiveToNineWon: Int = 0,
@@ -225,9 +227,11 @@ data class PointWinStatsEmbedded(
         serveTotalPoints = serveTotalPoints + delta.serveTotalPoints,
         serveWonPoints = serveWonPoints + delta.serveWonPoints,
         serveAceCount = serveAceCount + delta.serveAceCount,
+        serveFaultCount = serveFaultCount + delta.serveFaultCount,
         receiveTotalPoints = receiveTotalPoints + delta.receiveTotalPoints,
         receiveWonPoints = receiveWonPoints + delta.receiveWonPoints,
         receiveAceCount = receiveAceCount + delta.receiveAceCount,
+        receiveOpponentFaultCount = receiveOpponentFaultCount + delta.receiveOpponentFaultCount,
         within3Won = within3Won + delta.within3Won,
         within5Won = within5Won + delta.within5Won,
         fiveToNineWon = fiveToNineWon + delta.fiveToNineWon,
@@ -238,14 +242,17 @@ data class PointWinStatsEmbedded(
     fun withDecidedPoint(
         isLocalServe: Boolean,
         localWon: Boolean,
-        totalShotCount: Int
+        totalShotCount: Int,
+        receiverHitCount: Int = if (totalShotCount <= 1) 0 else 1
     ): PointWinStatsEmbedded = PointWinStatsEmbedded(
         serveTotalPoints = serveTotalPoints + if (isLocalServe) 1 else 0,
         serveWonPoints = serveWonPoints + if (isLocalServe && localWon) 1 else 0,
-        serveAceCount = serveAceCount + if (isLocalServe && totalShotCount == 1 && localWon) 1 else 0,
+        serveAceCount = serveAceCount + if (isLocalServe && receiverHitCount == 0 && totalShotCount == 1 && localWon) 1 else 0,
+        serveFaultCount = serveFaultCount + if (isLocalServe && receiverHitCount == 0 && !localWon) 1 else 0,
         receiveTotalPoints = receiveTotalPoints + if (!isLocalServe) 1 else 0,
         receiveWonPoints = receiveWonPoints + if (!isLocalServe && localWon) 1 else 0,
-        receiveAceCount = receiveAceCount + if (!isLocalServe && totalShotCount == 1 && !localWon) 1 else 0,
+        receiveAceCount = receiveAceCount + if (!isLocalServe && receiverHitCount == 0 && totalShotCount == 1 && !localWon) 1 else 0,
+        receiveOpponentFaultCount = receiveOpponentFaultCount + if (!isLocalServe && receiverHitCount == 0 && localWon) 1 else 0,
         within3Won = within3Won + if (localWon && totalShotCount in 1..3) 1 else 0,
         within5Won = within5Won + if (localWon && totalShotCount in 1..5) 1 else 0,
         fiveToNineWon = fiveToNineWon + if (localWon && totalShotCount in 5..9) 1 else 0,

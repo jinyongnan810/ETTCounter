@@ -172,7 +172,9 @@ class EttLogParser(
     // Cross-batch active-point shot buffers (not cleared by drainOutput() so mid-rally syncs preserve win-rate attribution).
     private val pointLocalShots = mutableListOf<ClassifiedShot>()
     private val pointOpponentShots = mutableListOf<ClassifiedShot>()
+    private var pointLocalHitCount: Int = 0
     private var pointOpponentHitCount: Int = 0
+    private var isMatchPointDead: Boolean = false
 
     // Free practice toss-delimited rally state
     private var inFreePracticeRally: Boolean = false
@@ -186,6 +188,7 @@ class EttLogParser(
         val roundScores: String?
     )
     private val snapshotScoresByMatch = mutableMapOf<String, ParsedMatchScore>()
+    private val lastSnapshotPointTotalsByMatch = mutableMapOf<String, Pair<Int, Int>>()
 
     // Mutable metadata + delta accumulators for a single match within the current batch.
     private class MutableMatchBatch(
@@ -289,18 +292,41 @@ class EttLogParser(
                 parseSnapshotRoundScores(line, wallTimeMs, afterWatermark)
             }
 
+            line.contains("[GameLogic]Changing [pointRunning] from [True] to [False]") -> {
+                isMatchPointDead = true
+            }
+
+            line.contains("[GameLogic]Changing [pointRunning] from [False] to [True]") -> {
+                isMatchPointDead = false
+            }
+
             line.contains("[GameLogic]setting current state from ") -> {
                 val toState = line.substringAfter(" to ").trim().split(" ").firstOrNull()
                 gameState = parseGameState(toState)
-                if (gameState == GameState.PRE_POINT) {
-                    pendingMpTossElapsedMs = -1L
-                    currentPointRole = null
-                    pointOpponentHitCount = 0
-                }
-                if ((gameState == GameState.POST_TOSS || gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT) &&
-                    activeMatchId == null
-                ) {
-                    startFreePracticeRally(wallTimeMs, afterWatermark)
+                when (gameState) {
+                    GameState.PRE_POINT -> {
+                        pendingMpTossElapsedMs = -1L
+                        isMatchPointDead = true
+                    }
+                    GameState.POST_TOSS, GameState.POTENTIAL_STRICT_FAULT_HEIGHT -> {
+                        isMatchPointDead = false
+                        if (activeMatchId == null) {
+                            startFreePracticeRally(wallTimeMs, afterWatermark)
+                        } else if (pointLocalShots.isNotEmpty() ||
+                            pointOpponentShots.isNotEmpty() ||
+                            pointLocalHitCount > 0 ||
+                            pointOpponentHitCount > 0
+                        ) {
+                            resetActivePointState(afterWatermark)
+                        }
+                    }
+                    GameState.POST_SERVICE_HIT,
+                    GameState.POST_SERVICE_BOUNCE,
+                    GameState.POST_HIT,
+                    GameState.POST_BOUNCE -> {
+                        isMatchPointDead = false
+                    }
+                    GameState.NULL_STATE -> Unit
                 }
                 if (gameState == GameState.POST_SERVICE_HIT) {
                     val localSameFrame = (lastLocalShotFrame == frame && frame >= 0L) ||
@@ -316,6 +342,7 @@ class EttLogParser(
                             pointLocalShots.clear()
                             pointLocalShots.add(serveShot)
                         }
+                        pointLocalHitCount = maxOf(pointLocalShots.size, 1)
                         pointOpponentShots.clear()
                         pointOpponentHitCount = 0
                         if (activeMatchId == null && !inFreePracticeRally) {
@@ -323,7 +350,7 @@ class EttLogParser(
                             if (afterWatermark) freePracticeRallyShots = 1
                         }
                     } else if (oppSameFrame && lastHitter == Hitter.OPPONENT) {
-                        if (pointLocalShots.isEmpty()) {
+                        if (pointLocalShots.isEmpty() && pointLocalHitCount == 0) {
                             currentPointRole = PointRole.RECEIVE
                         }
                         upgradeLatestShotToServe(isLocal = false, afterWatermark = afterWatermark)
@@ -332,7 +359,8 @@ class EttLogParser(
                 if ((gameState == GameState.POST_SERVICE_HIT || gameState == GameState.POST_SERVICE_BOUNCE) &&
                     currentPointRole == null &&
                     lastHitter == Hitter.OPPONENT &&
-                    pointLocalShots.isEmpty()
+                    pointLocalShots.isEmpty() &&
+                    pointLocalHitCount == 0
                 ) {
                     currentPointRole = PointRole.RECEIVE
                 }
@@ -364,14 +392,28 @@ class EttLogParser(
                     pendingMpTossElapsedMs = elapsedMs
                     if (activeMatchId == null) {
                         startFreePracticeRally(wallTimeMs, afterWatermark)
+                    } else {
+                        isMatchPointDead = false
+                        if (pointLocalShots.isEmpty() && pointLocalHitCount == 0 && pointOpponentHitCount == 0) {
+                            currentPointRole = PointRole.SERVE
+                            lastHitter = Hitter.LOCAL
+                        }
                     }
                 }
             }
 
             line.contains("[MPMatch]Received ball toss from opponent:") -> {
                 val tossVel = extractParenVec(line, "vel:(") ?: extractParenVec(line, "v:(")
-                if (tossVel != null && tossVel.y > 0.5f && activeMatchId == null) {
-                    startFreePracticeRally(wallTimeMs, afterWatermark)
+                if (tossVel != null && tossVel.y > 0.5f) {
+                    if (activeMatchId == null) {
+                        startFreePracticeRally(wallTimeMs, afterWatermark)
+                    } else {
+                        isMatchPointDead = false
+                        if (pointLocalShots.isEmpty() && pointLocalHitCount == 0 && pointOpponentHitCount == 0) {
+                            currentPointRole = PointRole.RECEIVE
+                            lastHitter = Hitter.OPPONENT
+                        }
+                    }
                 }
             }
 
@@ -393,44 +435,23 @@ class EttLogParser(
                         } else {
                             closeFreePracticeRally(afterWatermark)
                         }
-                    } else if (resp != "Reset") {
-                        val localWon = resolveLocalPointOutcome(resp, lastHitter)
+                    } else {
+                        isMatchPointDead = true
                         val matchId = activeMatchId
-                        val role = currentPointRole
-                        if (afterWatermark && localWon != null && matchId != null) {
-                            val batch = getOrCreateMatchBatch(matchId, wallTimeMs)
-                            batch.endedAtMs = maxOf(batch.endedAtMs, wallTimeMs)
-                            for (localShot in pointLocalShots) {
-                                batch.shotWinsDelta = batch.shotWinsDelta.withDecidedShot(localShot, won = localWon)
-                            }
-                            for (oppShot in pointOpponentShots) {
-                                batch.opponentShotWinsDelta = batch.opponentShotWinsDelta.withDecidedShot(oppShot, won = !localWon)
-                            }
-                            if (role != null) {
-                                val isLocalServe = role == PointRole.SERVE
-                                val totalShotCount = pointLocalShots.size + pointOpponentHitCount
-                                batch.statsDelta = batch.statsDelta.withRallyLength(totalShotCount)
-                                batch.opponentStatsDelta = batch.opponentStatsDelta.withRallyLength(totalShotCount)
-                                batch.pointWinsDelta = batch.pointWinsDelta.withDecidedPoint(
-                                    isLocalServe = isLocalServe,
+                        if (!isNonScoringResponse(resp) && matchId != null) {
+                            val localWon = resolveLocalPointOutcome(resp, lastHitter, currentPointRole)
+                            if (localWon != null) {
+                                recordMatchPointOutcome(
+                                    matchId = matchId,
+                                    wallTimeMs = wallTimeMs,
+                                    role = currentPointRole,
                                     localWon = localWon,
-                                    totalShotCount = totalShotCount
+                                    afterWatermark = afterWatermark
                                 )
                             }
                         }
                     }
-                    currentPointRole = null
-                    pointLocalShots.clear()
-                    pointOpponentShots.clear()
-                    pointOpponentHitCount = 0
-                    lastHitter = null
-                    lastLocalShotElapsedMs = -1L
-                    lastLocalShotFrame = -1L
-                    lastOppShotElapsedMs = -1L
-                    lastOppShotFrame = -1L
-                    if (afterWatermark) {
-                        currentRallyStreak = 0
-                    }
+                    resetActivePointState(afterWatermark)
                 }
             }
 
@@ -624,17 +645,45 @@ class EttLogParser(
             val formattedRounds = mutableListOf<String>()
             var localSets = 0
             var oppSets = 0
+            var totalLocalPts = 0
+            var totalOppPts = 0
             for (i in 0 until roundScoresArr.length()) {
                 val round = roundScoresArr.optJSONArray(i) ?: continue
                 if (round.length() < 2) continue
                 val localPts = round.optInt(localIdx, 0)
                 val oppPts = round.optInt(oppIdx, 0)
+                totalLocalPts += localPts
+                totalOppPts += oppPts
                 if (localPts == 0 && oppPts == 0) continue
                 formattedRounds.add("$localPts-$oppPts")
                 if (maxOf(localPts, oppPts) >= 11 && abs(localPts - oppPts) >= 2) {
                     if (localPts > oppPts) localSets += 1 else oppSets += 1
                 }
             }
+
+            val prevTotals = lastSnapshotPointTotalsByMatch[matchId] ?: (0 to 0)
+            val deltaLocal = totalLocalPts - prevTotals.first
+            val deltaOpp = totalOppPts - prevTotals.second
+            if (matchId == activeMatchId &&
+                currentPointRole != null &&
+                (pointLocalShots.isNotEmpty() || pointLocalHitCount > 0 || pointOpponentHitCount > 0) &&
+                deltaLocal >= 0 &&
+                deltaOpp >= 0 &&
+                (deltaLocal + deltaOpp) == 1
+            ) {
+                recordMatchPointOutcome(
+                    matchId = matchId,
+                    wallTimeMs = wallTimeMs,
+                    role = currentPointRole,
+                    localWon = (deltaLocal == 1),
+                    afterWatermark = afterWatermark
+                )
+                resetActivePointState(afterWatermark)
+            }
+            if (totalLocalPts + totalOppPts >= prevTotals.first + prevTotals.second) {
+                lastSnapshotPointTotalsByMatch[matchId] = totalLocalPts to totalOppPts
+            }
+
             if (formattedRounds.isEmpty()) return
 
             val scoreText = formattedRounds.joinToString(", ")
@@ -702,7 +751,10 @@ class EttLogParser(
         val afterWatermark = isAfterWatermark(myCollWallTimeMs, myCollElapsedMs, myCollFrame)
 
         if (isLocalHit) {
-            if (emitClassifiedShot(pos, vel, rRate, myCollWallTimeMs, myCollElapsedMs, myCollFrame, afterWatermark)) {
+            if (activeMatchId != null && isMatchPointDead) return
+            val emitted = emitClassifiedShot(pos, vel, rRate, myCollWallTimeMs, myCollElapsedMs, myCollFrame, afterWatermark)
+            val tracked = emitted || recordUnclassifiedLocalMatchContact(pos, vel, myCollElapsedMs, myCollFrame)
+            if (tracked) {
                 lastEmittedMyCollElapsedMs = myCollElapsedMs
                 lastEmittedMyCollFrame = myCollFrame
                 lastEmittedMyCollPos = pos
@@ -736,7 +788,10 @@ class EttLogParser(
             return
         }
 
-        emitClassifiedShot(pos, vel, rRate, wallTimeMs, elapsedMs, frame, afterWatermark)
+        if (activeMatchId != null && isMatchPointDead) return
+        if (!emitClassifiedShot(pos, vel, rRate, wallTimeMs, elapsedMs, frame, afterWatermark)) {
+            recordUnclassifiedLocalMatchContact(pos, vel, elapsedMs, frame)
+        }
     }
 
     // Handles an incoming opponent ball hit line, classifying opponent shots and updating rally counts.
@@ -747,21 +802,23 @@ class EttLogParser(
         frame: Long,
         afterWatermark: Boolean
     ) {
+        if (activeMatchId != null && isMatchPointDead) return
         val vecs = parseMpReceiveVectors(line)
         val pos = vecs?.first
         val vel = vecs?.second
         val rRate = vecs?.third
         // Ignore ball reset/spawn packets (e.g., pos:(0,-10,0) vel:(0,0,0)).
-        if (pos == null || vel == null || rRate == null || pos.y < 0.20f || vel.magnitude() < 0.5f) {
+        if (pos == null || vel == null || rRate == null || pos.y < 0.20f || vel.magnitude() < 0.2f) {
             return
         }
 
         lastOppHitElapsedMs = elapsedMs
         lastOppHitFrame = frame
 
-        val isFirstOppShotOfPoint = pointLocalShots.isEmpty() && pointOpponentHitCount == 0 && currentPointRole != PointRole.SERVE
+        val isFirstOppShotOfPoint = pointLocalShots.isEmpty() && pointLocalHitCount == 0 && pointOpponentHitCount == 0 && currentPointRole != PointRole.SERVE
         if (currentPointRole == null &&
             pointLocalShots.isEmpty() &&
+            pointLocalHitCount == 0 &&
             (gameState == GameState.PRE_POINT ||
                 gameState == GameState.POST_TOSS ||
                 gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT ||
@@ -782,7 +839,7 @@ class EttLogParser(
 
         val matchId = activeMatchId
         if (matchId == null) {
-            if (inFreePracticeRally && afterWatermark) {
+            if (inFreePracticeRally && afterWatermark && vel.magnitude() >= 0.5f) {
                 freePracticeRallyShots += 1
             }
             return
@@ -849,11 +906,14 @@ class EttLogParser(
         if (classified.isServe) {
             pointLocalShots.clear()
             pointOpponentShots.clear()
+            pointLocalHitCount = 1
             pointOpponentHitCount = 0
             currentPointRole = PointRole.SERVE
             if (activeMatchId == null && (!inFreePracticeRally || freePracticeRallyShots > 0)) {
                 startFreePracticeRally(wallTimeMs, afterWatermark)
             }
+        } else {
+            pointLocalHitCount += 1
         }
         pointLocalShots.add(classified)
         lastHitter = Hitter.LOCAL
@@ -881,6 +941,34 @@ class EttLogParser(
                 shot = classified
             )
         )
+        return true
+    }
+
+    // Tracks match ball contacts rejected by StrokeClassifier (e.g., downward/backward serve mis-hits) for point-role and fault attribution.
+    private fun recordUnclassifiedLocalMatchContact(
+        pos: Vec3,
+        vel: Vec3,
+        elapsedMs: Long,
+        frame: Long
+    ): Boolean {
+        if (activeMatchId == null || pos.y < 0.20f || vel.magnitude() < 0.2f) {
+            return false
+        }
+        val isServeContact = pointLocalHitCount == 0 &&
+            pointOpponentHitCount == 0 &&
+            (currentPointRole == PointRole.SERVE ||
+                gameState == GameState.POST_TOSS ||
+                gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT ||
+                gameState == GameState.POST_SERVICE_HIT ||
+                (pendingMpTossElapsedMs >= 0L && (elapsedMs - pendingMpTossElapsedMs) in 0L..2500L))
+        if (isServeContact) {
+            currentPointRole = PointRole.SERVE
+        }
+        pendingMpTossElapsedMs = -1L
+        pointLocalHitCount += 1
+        lastHitter = Hitter.LOCAL
+        lastLocalShotElapsedMs = elapsedMs
+        lastLocalShotFrame = frame
         return true
     }
 
@@ -970,17 +1058,10 @@ class EttLogParser(
                 currentOpponentElo = oppElo
                 currentOpponentHand = detectedOppHand
                 gameState = GameState.PRE_POINT
+                isMatchPointDead = false
                 pendingMpTossElapsedMs = -1L
-                currentPointRole = null
-                pointLocalShots.clear()
-                pointOpponentShots.clear()
-                pointOpponentHitCount = 0
-                lastHitter = null
-                lastLocalShotElapsedMs = -1L
-                lastLocalShotFrame = -1L
-                lastOppShotElapsedMs = -1L
-                lastOppShotFrame = -1L
-                if (afterWatermark) currentRallyStreak = 0
+                lastSnapshotPointTotalsByMatch[matchId] = 0 to 0
+                resetActivePointState(afterWatermark)
                 if (afterWatermark) {
                     val batch = getOrCreateMatchBatch(matchId, effectiveStartedAt)
                     batch.localDate = matchBuckets.localDate
@@ -1041,17 +1122,10 @@ class EttLogParser(
                     currentOpponentElo = null
                     currentOpponentHand = null
                     gameState = GameState.NULL_STATE
+                    isMatchPointDead = false
                     pendingMpTossElapsedMs = -1L
-                    currentPointRole = null
-                    pointLocalShots.clear()
-                    pointOpponentShots.clear()
-                    pointOpponentHitCount = 0
-                    lastHitter = null
-                    lastLocalShotElapsedMs = -1L
-                    lastLocalShotFrame = -1L
-                    lastOppShotElapsedMs = -1L
-                    lastOppShotFrame = -1L
-                    if (afterWatermark) currentRallyStreak = 0
+                    lastSnapshotPointTotalsByMatch.remove(matchId)
+                    resetActivePointState(afterWatermark)
                 }
             }
         }
@@ -1103,7 +1177,70 @@ class EttLogParser(
         }
     }
 
-    private fun resolveLocalPointOutcome(resp: String, hitter: Hitter?): Boolean? {
+    private fun recordMatchPointOutcome(
+        matchId: String,
+        wallTimeMs: Long,
+        role: PointRole?,
+        localWon: Boolean,
+        afterWatermark: Boolean
+    ) {
+        if (!afterWatermark) return
+        val batch = getOrCreateMatchBatch(matchId, wallTimeMs)
+        batch.endedAtMs = maxOf(batch.endedAtMs, wallTimeMs)
+        for (localShot in pointLocalShots) {
+            batch.shotWinsDelta = batch.shotWinsDelta.withDecidedShot(localShot, won = localWon)
+        }
+        for (oppShot in pointOpponentShots) {
+            batch.opponentShotWinsDelta = batch.opponentShotWinsDelta.withDecidedShot(oppShot, won = !localWon)
+        }
+        if (role != null) {
+            val isLocalServe = role == PointRole.SERVE
+            val localHits = maxOf(pointLocalShots.size, pointLocalHitCount)
+            val totalShotCount = localHits + pointOpponentHitCount
+            val receiverHitCount = if (isLocalServe) pointOpponentHitCount else localHits
+            batch.statsDelta = batch.statsDelta.withRallyLength(totalShotCount)
+            batch.opponentStatsDelta = batch.opponentStatsDelta.withRallyLength(totalShotCount)
+            batch.pointWinsDelta = batch.pointWinsDelta.withDecidedPoint(
+                isLocalServe = isLocalServe,
+                localWon = localWon,
+                totalShotCount = totalShotCount,
+                receiverHitCount = receiverHitCount
+            )
+        }
+    }
+
+    private fun resetActivePointState(afterWatermark: Boolean) {
+        currentPointRole = null
+        pointLocalShots.clear()
+        pointOpponentShots.clear()
+        pointLocalHitCount = 0
+        pointOpponentHitCount = 0
+        lastHitter = null
+        lastLocalShotElapsedMs = -1L
+        lastLocalShotFrame = -1L
+        lastOppShotElapsedMs = -1L
+        lastOppShotFrame = -1L
+        if (afterWatermark) {
+            currentRallyStreak = 0
+        }
+    }
+
+    private fun isNonScoringResponse(resp: String): Boolean {
+        return resp.equals("Reset", ignoreCase = true) ||
+            resp.equals("ServiceFault_TossLow", ignoreCase = true) ||
+            resp.startsWith("Let", ignoreCase = true) ||
+            resp.startsWith("ServiceLet", ignoreCase = true)
+    }
+
+    private fun resolveLocalPointOutcome(resp: String, hitter: Hitter?, role: PointRole?): Boolean? {
+        if (resp.startsWith("ServiceFault", ignoreCase = true)) {
+            return when {
+                role == PointRole.SERVE -> false
+                role == PointRole.RECEIVE -> true
+                hitter != null -> hitter == Hitter.OPPONENT
+                else -> null
+            }
+        }
         if (hitter == null) return null
         return when {
             resp.startsWith("SenderWin", ignoreCase = true) -> hitter == Hitter.LOCAL
@@ -1185,8 +1322,8 @@ class EttLogParser(
                 "PrePoint" -> GameState.PRE_POINT
                 "PostToss" -> GameState.POST_TOSS
                 "PotentialStrictFaultHeight" -> GameState.POTENTIAL_STRICT_FAULT_HEIGHT
-                "PostServiceHit" -> GameState.POST_SERVICE_HIT
-                "PostServiceBounce" -> GameState.POST_SERVICE_BOUNCE
+                "PostServiceHit", "PostServiceStrictHitHeight" -> GameState.POST_SERVICE_HIT
+                "PostServiceBounce", "PostServiceStrictBounceHeight", "PotentialLet" -> GameState.POST_SERVICE_BOUNCE
                 "PostHit" -> GameState.POST_HIT
                 "PostBounce" -> GameState.POST_BOUNCE
                 else -> GameState.NULL_STATE
