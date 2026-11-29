@@ -1,0 +1,101 @@
+package com.ettcounter.common
+
+import android.app.Application
+import com.ettcounter.common.data.db.EttCounterDatabase
+import com.ettcounter.common.data.prefs.QuestEndpointStore
+import com.ettcounter.common.model.ServerConnectionState
+import com.ettcounter.common.sync.HttpLogSyncManager
+import com.ettcounter.common.sync.QuestEndpointFormatter
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+// Shared Application base initializing Room, DataStore endpoint config, and HTTP log sync dependencies.
+open class CommonEttCounterApplication(
+    // True for standalone Android phone/tablet app (requires Quest IP), false for on-headset Meta Quest app.
+    val requiresRemoteQuestHost: Boolean = false
+) : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initialEndpointReady = CompletableDeferred<String>()
+
+    // Backing state flow tracking the latest HTTP log sync status.
+    private val _connectionState = MutableStateFlow<ServerConnectionState>(ServerConnectionState.Idle)
+    // Observable sync status displayed in the UI header and status banner.
+    val connectionState: StateFlow<ServerConnectionState> = _connectionState.asStateFlow()
+
+    // Persisted raw Quest IP/host input (used when requiresRemoteQuestHost is true).
+    private val _questHostInput = MutableStateFlow("")
+    val questHostInput: StateFlow<String> = _questHostInput.asStateFlow()
+
+    // DataStore wrapper persisting the remote Meta Quest host IP.
+    val endpointStore: QuestEndpointStore by lazy { QuestEndpointStore(this) }
+
+    // Singleton Room database instance for persisted shots, matches, and sessions.
+    val database: EttCounterDatabase by lazy { EttCounterDatabase.getInstance(this) }
+
+    // Coordinator that fetches and ingests ETT log files from the configured HTTP server.
+    val syncManager: HttpLogSyncManager by lazy {
+        HttpLogSyncManager(
+            dao = database.dao(),
+            baseUrlProvider = ::resolveActiveBaseUrl,
+            onProgressState = { state -> _connectionState.value = state }
+        )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (requiresRemoteQuestHost) {
+            appScope.launch {
+                val initial = endpointStore.rawHostFlow.first()
+                _questHostInput.value = initial
+                if (_connectionState.value is ServerConnectionState.Idle &&
+                    QuestEndpointFormatter.parse(initial) !is QuestEndpointFormatter.EndpointParseResult.Valid
+                ) {
+                    _connectionState.value = ServerConnectionState.HostNotConfigured
+                }
+                initialEndpointReady.complete(initial)
+            }
+        } else {
+            initialEndpointReady.complete("127.0.0.1")
+        }
+    }
+
+    // Resolves the HTTP base URL for sync requests, or null when a remote Quest IP is required but unconfigured.
+    fun resolveActiveBaseUrl(): String? {
+        if (!requiresRemoteQuestHost) {
+            return HttpLogSyncManager.DEFAULT_BASE_URL
+        }
+        val parsed = QuestEndpointFormatter.parse(_questHostInput.value)
+        return (parsed as? QuestEndpointFormatter.EndpointParseResult.Valid)?.baseUrl
+    }
+
+    // Resolves the user-facing host:port label for diagnostics and status chips, if configured.
+    fun resolveEndpointDisplay(rawInput: String = _questHostInput.value): String? {
+        if (!requiresRemoteQuestHost) {
+            return "127.0.0.1:${QuestEndpointFormatter.DEFAULT_ETT_PORT}"
+        }
+        val parsed = QuestEndpointFormatter.parse(rawInput)
+        return (parsed as? QuestEndpointFormatter.EndpointParseResult.Valid)?.displayHostPort
+    }
+
+    // Waits for initial DataStore endpoint load so foreground sync doesn't flash stale errors.
+    suspend fun awaitInitialEndpointLoaded(): String = initialEndpointReady.await()
+
+    // Updates the in-memory and persisted remote Quest host input immediately.
+    suspend fun persistQuestHost(cleanedInput: String) {
+        _questHostInput.value = cleanedInput
+        endpointStore.setRawHost(cleanedInput)
+    }
+
+    // Updates the shared connection state after a sync cycle or history reset.
+    fun updateConnectionState(state: ServerConnectionState) {
+        _connectionState.value = state
+    }
+}

@@ -5,10 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import com.ettcounter.app.ui.MainScreen
-import com.ettcounter.app.ui.MainViewModel
-import com.ettcounter.app.ui.theme.EttCounterTheme
+import com.ettcounter.common.ui.MainViewModel
+import com.ettcounter.common.ui.theme.EttCounterTheme
 
-// Main launcher activity hosting the Compose UI and triggering sync when entering the foreground.
+// Main launcher activity hosting the Quest Compose UI and triggering sync when entering the foreground.
 class MainActivity : ComponentActivity() {
 
     // ViewModel driving the today summary, history views, sync, and settings actions.
@@ -28,6 +28,6 @@ class MainActivity : ComponentActivity() {
     // Automatically syncs ETT logs whenever the app launches or returns to the foreground.
     override fun onStart() {
         super.onStart()
-        viewModel.syncNow()
+        viewModel.onForeground()
     }
 }

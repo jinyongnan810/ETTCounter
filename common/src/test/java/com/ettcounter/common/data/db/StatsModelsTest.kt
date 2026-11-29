@@ -1,0 +1,179 @@
+package com.ettcounter.common.data.db
+
+import com.ettcounter.common.model.ServeSpinTier
+import com.ettcounter.common.model.ServeType
+import com.ettcounter.common.model.SpinType
+import com.ettcounter.common.model.StrokeTier
+import com.ettcounter.common.model.Wing
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+// Unit tests verifying MatchShotWinRateSummary (local & opponent POV) and SessionDistributionSummary aggregations.
+class StatsModelsTest {
+
+    @Test
+    fun `aggregates match shot winrates across serve, receive, serve type, wing, spin, and stroke tier`() {
+        val stats = SessionStatsEmbedded(
+            totalRallyShots = 34,
+            serveCount = 10,
+            forehandCount = 20,
+            backhandCount = 10,
+            middleCount = 4,
+            topspinCount = 24,
+            chopCount = 0,
+            flatCount = 10,
+            pendulumBackspinCount = 6,
+            straightTopspinServeCount = 4,
+            serveHeavyCount = 6,
+            serveLightCount = 4,
+            heavyLoopCount = 20,
+            lightTopspinCount = 4,
+            flatBlockCount = 10,
+            totalRallies = 18,
+            within3Count = 9,
+            within5Count = 12,
+            fiveToNineCount = 6,
+            tenPlusCount = 3
+        )
+        val pointWins = PointWinStatsEmbedded(
+            serveTotalPoints = 8,
+            serveWonPoints = 6,
+            serveAceCount = 2,
+            receiveTotalPoints = 10,
+            receiveWonPoints = 4,
+            receiveAceCount = 3,
+            within3Won = 6,
+            within5Won = 7,
+            fiveToNineWon = 3,
+            tenPlusWon = 1
+        )
+        val shotWins = ShotCategoryWinStatsEmbedded(
+            serveDecidedShots = 8,
+            serveWonShots = 6,
+            rallyDecidedShots = 32,
+            rallyWonShots = 18,
+            fhDecidedShots = 20,
+            fhWonShots = 15,
+            midDecidedShots = 4,
+            midWonShots = 1,
+            bhDecidedShots = 8,
+            bhWonShots = 2,
+            topspinDecidedShots = 24,
+            topspinWonShots = 16,
+            chopDecidedShots = 0,
+            chopWonShots = 0,
+            flatDecidedShots = 8,
+            flatWonShots = 2,
+            pendulumBackspinDecidedShots = 4,
+            pendulumBackspinWonShots = 3,
+            straightTopspinServeDecidedShots = 4,
+            straightTopspinServeWonShots = 3,
+            serveHeavyDecidedShots = 4,
+            serveHeavyWonShots = 3,
+            serveLightDecidedShots = 4,
+            serveLightWonShots = 3,
+            heavyLoopDecidedShots = 20,
+            heavyLoopWonShots = 15,
+            lightTopspinDecidedShots = 4,
+            lightTopspinWonShots = 1,
+            flatBlockDecidedShots = 8,
+            flatBlockWonShots = 2
+        )
+
+        val summary = MatchShotWinRateSummary.fromAggregates(stats, pointWins, shotWins)
+
+        // Overall: 44 total, 40 decided, 24 won => 60%
+        assertEquals(44, summary.totalMatchShots)
+        assertEquals(40, summary.totalDecidedShots)
+        assertEquals(24, summary.totalWonShots)
+        assertEquals(60f, summary.overall.winRatePct, 0.01f)
+
+        // Serve, Receive & Rally
+        assertEquals(75f, summary.serve.winRatePct, 0.01f)
+        assertEquals(10, summary.receive.decidedShots)
+        assertEquals(4, summary.receive.wonShots)
+        assertEquals(40f, summary.receive.winRatePct, 0.01f)
+        assertEquals(32, summary.rally.decidedShots)
+        assertEquals(18, summary.rally.wonShots)
+        assertEquals(56.25f, summary.rally.winRatePct, 0.01f)
+
+        // Aces & Rally Length
+        assertEquals(25f, summary.serveAce.winRatePct, 0.01f)
+        assertEquals(30f, summary.receiveAce.winRatePct, 0.01f)
+        assertEquals(66.67f, summary.within3Shots.winRatePct, 0.02f)
+        assertEquals(58.33f, summary.within5Shots.winRatePct, 0.02f)
+        assertEquals(50f, summary.fiveToNineShots.winRatePct, 0.01f)
+        assertEquals(33.33f, summary.tenPlusShots.winRatePct, 0.02f)
+
+        // By Serve Type & Serve Spin Tier
+        assertEquals(75f, summary.byServeType.getValue(ServeType.PENDULUM_BACKSPIN).winRatePct, 0.01f)
+        assertEquals(75f, summary.byServeType.getValue(ServeType.TOPSPIN).winRatePct, 0.01f)
+        assertEquals(0, summary.byServeType.getValue(ServeType.FLAT).decidedShots)
+        assertEquals(75f, summary.byServeSpinTier.getValue(ServeSpinTier.HEAVY).winRatePct, 0.01f)
+        assertEquals(75f, summary.byServeSpinTier.getValue(ServeSpinTier.LIGHT).winRatePct, 0.01f)
+        assertEquals(0, summary.byServeSpinTier.getValue(ServeSpinTier.FLAT).decidedShots)
+
+        // Wing, Spin, StrokeTier
+        assertEquals(75f, summary.byWing.getValue(Wing.FOREHAND).winRatePct, 0.01f)
+        assertEquals(25f, summary.byWing.getValue(Wing.BACKHAND).winRatePct, 0.01f)
+        assertEquals(25f, summary.byWing.getValue(Wing.MIDDLE).winRatePct, 0.01f)
+        assertEquals(24, summary.bySpin.getValue(SpinType.TOPSPIN).decidedShots)
+        assertEquals(16, summary.bySpin.getValue(SpinType.TOPSPIN).wonShots)
+        assertEquals(25f, summary.bySpin.getValue(SpinType.FLAT).winRatePct, 0.01f)
+        assertEquals(75f, summary.byStrokeTier.getValue(StrokeTier.HEAVY_LOOP).winRatePct, 0.01f)
+        assertEquals(25f, summary.byStrokeTier.getValue(StrokeTier.LIGHT_TOPSPIN).winRatePct, 0.01f)
+        assertEquals(25f, summary.byStrokeTier.getValue(StrokeTier.FLAT_BLOCK).winRatePct, 0.01f)
+        assertEquals(0f, summary.byStrokeTier.getValue(StrokeTier.FAST_DRIVE).winRatePct, 0.01f)
+
+        // Opponent POV zero-sum point complements
+        val oppStats = SessionStatsEmbedded(totalRallyShots = 20, serveCount = 10, backhandCount = 20, flatCount = 20, flatBlockCount = 20)
+        val oppShotWins = ShotCategoryWinStatsEmbedded(
+            serveDecidedShots = 10,
+            serveWonShots = 6,
+            rallyDecidedShots = 20,
+            rallyWonShots = 9,
+            bhDecidedShots = 20,
+            bhWonShots = 9,
+            flatDecidedShots = 20,
+            flatWonShots = 9,
+            flatBlockDecidedShots = 20,
+            flatBlockWonShots = 9
+        )
+        val oppSummary = MatchShotWinRateSummary.fromOpponentAggregates(stats, pointWins, oppStats, oppShotWins)
+        assertEquals(60f, oppSummary.serve.winRatePct, 0.01f)
+        assertEquals(8, oppSummary.receive.decidedShots)
+        assertEquals(2, oppSummary.receive.wonShots)
+        assertEquals(25f, oppSummary.receive.winRatePct, 0.01f)
+        // Opponent serve aces = local receive aces (3 / 10 = 30%), opponent receive aces = local serve aces (2 / 8 = 25%)
+        assertEquals(30f, oppSummary.serveAce.winRatePct, 0.01f)
+        assertEquals(25f, oppSummary.receiveAce.winRatePct, 0.01f)
+        // Rally length complement: 9 - 6 = 3 won within 3 shots (33.33%)
+        assertEquals(33.33f, oppSummary.within3Shots.winRatePct, 0.02f)
+        assertEquals(45f, oppSummary.byWing.getValue(Wing.BACKHAND).winRatePct, 0.01f)
+    }
+
+    @Test
+    fun `empty aggregates produce zeroed summary and distribution`() {
+        val summary = MatchShotWinRateSummary.fromAggregates(
+            SessionStatsEmbedded(),
+            PointWinStatsEmbedded(),
+            ShotCategoryWinStatsEmbedded()
+        )
+        assertEquals(0, summary.totalMatchShots)
+        assertEquals(0, summary.totalDecidedShots)
+        assertEquals(0f, summary.overall.winRatePct, 0.01f)
+
+        val dist = SessionDistributionSummary.fromStats(
+            SessionStatsEmbedded(
+                totalRallyShots = 10,
+                serveCount = 4,
+                forehandCount = 6,
+                backhandCount = 4,
+                totalRallies = 4,
+                within3Count = 3
+            )
+        )
+        assertEquals(60f, dist.byWing.getValue(Wing.FOREHAND).sharePct, 0.01f)
+        assertEquals(75f, dist.within3Rallies.sharePct, 0.01f)
+    }
+}

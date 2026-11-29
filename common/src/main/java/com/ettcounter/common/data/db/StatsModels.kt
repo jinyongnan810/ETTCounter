@@ -1,0 +1,495 @@
+package com.ettcounter.common.data.db
+
+import androidx.room.Embedded
+import com.ettcounter.common.model.ServeSpinTier
+import com.ettcounter.common.model.ServeType
+import com.ettcounter.common.model.SpinType
+import com.ettcounter.common.model.StrokeTier
+import com.ettcounter.common.model.Wing
+
+// Aggregated shot, speed, and spin statistics for a single time period bucket.
+data class PeriodCountStats(
+    // Identifier of the aggregated period (date, week, month, or ALL).
+    val periodKey: String,
+    // Total non-serve rally shots in this period.
+    val totalRallyShots: Int,
+    // Count of forehand rally shots in this period.
+    val forehandCount: Int,
+    // Count of backhand rally shots in this period.
+    val backhandCount: Int,
+    // Count of middle-zone rally shots in this period.
+    val middleCount: Int,
+    // Total number of serves recorded in this period.
+    val serveCount: Int,
+    // Count of topspin rally shots in this period.
+    val topspinCount: Int,
+    // Count of chop/backspin rally shots in this period.
+    val chopCount: Int,
+    // Count of flat rally shots in this period.
+    val flatCount: Int,
+    // Number of distinct multiplayer matches in this period.
+    val matchCount: Int,
+    // Number of distinct calendar days with shots or matches in this period.
+    val activeDaysCount: Int,
+    // Mean rally shot speed in meters per second.
+    val avgSpeedMps: Float,
+    // Peak rally shot speed in meters per second.
+    val maxSpeedMps: Float,
+    // Peak rally topspin rate in revolutions per second.
+    val maxTopRevPerSec: Float,
+    // Peak rally backspin magnitude in revolutions per second.
+    val maxBackRevPerSec: Float,
+    // Peak rally horizontal (sidespin) magnitude in revolutions per second.
+    val maxSideRevPerSec: Float
+) {
+    // Percentage of rally shots struck on the forehand wing.
+    val forehandPct: Float
+        get() = if (totalRallyShots > 0) forehandCount * 100f / totalRallyShots else 0f
+
+    // Percentage of rally shots struck on the backhand wing.
+    val backhandPct: Float
+        get() = if (totalRallyShots > 0) backhandCount * 100f / totalRallyShots else 0f
+
+    // Percentage of rally shots struck in the middle deadzone.
+    val middlePct: Float
+        get() = if (totalRallyShots > 0) middleCount * 100f / totalRallyShots else 0f
+}
+
+// Share percentage and numerator/denominator counts for a single category (e.g., Free Practice breakdown).
+data class CategoryShareStat(
+    // Number of shots or rallies in this category.
+    val count: Int,
+    // Total shots or rallies in the parent group.
+    val total: Int
+) {
+    // Share percentage in [0, 100], or 0f when total is zero.
+    val sharePct: Float
+        get() = if (total > 0) count * 100f / total else 0f
+}
+
+// Complete non-winrate category and rally-length distribution derived from SessionStatsEmbedded.
+data class SessionDistributionSummary(
+    val totalRallyShots: Int,
+    val serveCount: Int,
+    val totalRallies: Int,
+    val byWing: Map<Wing, CategoryShareStat>,
+    val bySpin: Map<SpinType, CategoryShareStat>,
+    val byServeType: Map<ServeType, CategoryShareStat>,
+    val byServeSpinTier: Map<ServeSpinTier, CategoryShareStat>,
+    val byStrokeTier: Map<StrokeTier, CategoryShareStat>,
+    val within3Rallies: CategoryShareStat,
+    val within5Rallies: CategoryShareStat,
+    val fiveToNineRallies: CategoryShareStat,
+    val tenPlusRallies: CategoryShareStat
+) {
+    companion object {
+        val EMPTY = fromStats(SessionStatsEmbedded())
+
+        // Builds a SessionDistributionSummary from a SessionStatsEmbedded struct.
+        fun fromStats(stats: SessionStatsEmbedded): SessionDistributionSummary {
+            val rallyTotal = stats.totalRallyShots
+            val serveTotal = stats.serveCount
+            val ralliesTotal = stats.totalRallies
+            return SessionDistributionSummary(
+                totalRallyShots = rallyTotal,
+                serveCount = serveTotal,
+                totalRallies = ralliesTotal,
+                byWing = mapOf(
+                    Wing.FOREHAND to CategoryShareStat(stats.forehandCount, rallyTotal),
+                    Wing.BACKHAND to CategoryShareStat(stats.backhandCount, rallyTotal),
+                    Wing.MIDDLE to CategoryShareStat(stats.middleCount, rallyTotal)
+                ),
+                bySpin = mapOf(
+                    SpinType.TOPSPIN to CategoryShareStat(stats.topspinCount, rallyTotal),
+                    SpinType.CHOP to CategoryShareStat(stats.chopCount, rallyTotal),
+                    SpinType.FLAT to CategoryShareStat(stats.flatCount, rallyTotal)
+                ),
+                byServeType = mapOf(
+                    ServeType.PENDULUM_TOPSPIN to CategoryShareStat(stats.pendulumTopspinCount, serveTotal),
+                    ServeType.PENDULUM_SIDESPIN to CategoryShareStat(stats.pendulumSidespinCount, serveTotal),
+                    ServeType.PENDULUM_BACKSPIN to CategoryShareStat(stats.pendulumBackspinCount, serveTotal),
+                    ServeType.REV_PENDULUM_TOPSPIN to CategoryShareStat(stats.revPendulumTopspinCount, serveTotal),
+                    ServeType.REV_PENDULUM_SIDESPIN to CategoryShareStat(stats.revPendulumSidespinCount, serveTotal),
+                    ServeType.REV_PENDULUM_BACKSPIN to CategoryShareStat(stats.revPendulumBackspinCount, serveTotal),
+                    ServeType.TOPSPIN to CategoryShareStat(stats.straightTopspinServeCount, serveTotal),
+                    ServeType.BACKSPIN to CategoryShareStat(stats.straightBackspinServeCount, serveTotal),
+                    ServeType.FLAT to CategoryShareStat(stats.flatServeCount, serveTotal)
+                ),
+                byServeSpinTier = mapOf(
+                    ServeSpinTier.HEAVY to CategoryShareStat(stats.serveHeavyCount, serveTotal),
+                    ServeSpinTier.LIGHT to CategoryShareStat(stats.serveLightCount, serveTotal),
+                    ServeSpinTier.FLAT to CategoryShareStat(stats.serveFlatTierCount, serveTotal)
+                ),
+                byStrokeTier = mapOf(
+                    StrokeTier.HEAVY_LOOP to CategoryShareStat(stats.heavyLoopCount, rallyTotal),
+                    StrokeTier.LIGHT_TOPSPIN to CategoryShareStat(stats.lightTopspinCount, rallyTotal),
+                    StrokeTier.FAST_DRIVE to CategoryShareStat(stats.fastDriveCount, rallyTotal),
+                    StrokeTier.FLAT_BLOCK to CategoryShareStat(stats.flatBlockCount, rallyTotal),
+                    StrokeTier.PUSH_LIGHT_CHOP to CategoryShareStat(stats.pushLightChopCount, rallyTotal),
+                    StrokeTier.HEAVY_CHOP to CategoryShareStat(stats.heavyChopCount, rallyTotal)
+                ),
+                within3Rallies = CategoryShareStat(stats.within3Count, ralliesTotal),
+                within5Rallies = CategoryShareStat(stats.within5Count, ralliesTotal),
+                fiveToNineRallies = CategoryShareStat(stats.fiveToNineCount, ralliesTotal),
+                tenPlusRallies = CategoryShareStat(stats.tenPlusCount, ralliesTotal)
+            )
+        }
+    }
+}
+
+// UI summary model representing a single calendar day's grouped free-hit practice.
+data class FreePracticeSummaryRow(
+    // Local calendar date key (yyyy-MM-dd).
+    val localDate: String,
+    // Pre-aggregated shot, speed, spin, category, and rally-length metrics.
+    val stats: SessionStatsEmbedded = SessionStatsEmbedded()
+) {
+    val totalRallyShots: Int get() = stats.totalRallyShots
+    val forehandCount: Int get() = stats.forehandCount
+    val backhandCount: Int get() = stats.backhandCount
+    val middleCount: Int get() = stats.middleCount
+    val serveCount: Int get() = stats.serveCount
+    val topspinCount: Int get() = stats.topspinCount
+    val chopCount: Int get() = stats.chopCount
+    val flatCount: Int get() = stats.flatCount
+    val avgSpeedMps: Float get() = stats.avgSpeedMps
+    val maxSpeedMps: Float get() = stats.maxSpeedMps
+    val maxTopRevPerSec: Float get() = stats.maxTopRevPerSec
+    val maxBackRevPerSec: Float get() = stats.maxBackRevPerSec
+    val maxSideRevPerSec: Float get() = stats.maxSideRevPerSec
+    val hasShots: Boolean get() = stats.hasShots
+    val distribution: SessionDistributionSummary get() = SessionDistributionSummary.fromStats(stats)
+
+    companion object {
+        // Maps a Room FreePracticeDayEntity (or null) to a UI FreePracticeSummaryRow.
+        fun fromEntity(localDate: String, entity: FreePracticeDayEntity?): FreePracticeSummaryRow {
+            return FreePracticeSummaryRow(
+                localDate = localDate,
+                stats = entity?.stats ?: SessionStatsEmbedded()
+            )
+        }
+    }
+}
+
+// UI summary model representing a multiplayer match along with local and opponent POV stats.
+data class MatchSummaryRow(
+    // Unique match identifier.
+    val matchId: String,
+    // Local calendar date bucket (yyyy-MM-dd) when the match started.
+    val localDate: String,
+    // Opponent username for the match.
+    val opponentName: String,
+    // Opponent ELO rating string, if available.
+    val opponentElo: String?,
+    // Opponent's detected dominant hand (RIGHT or LEFT), if known.
+    val opponentHand: String?,
+    // Whether the match was ranked.
+    val isRanked: Boolean,
+    // Match win/loss result for the local player, or null if unfinished.
+    val isWinner: Boolean?,
+    // Number of completed sets won by the local player.
+    val localSetsWon: Int,
+    // Number of completed sets won by the opponent.
+    val opponentSetsWon: Int,
+    // Normalized set-by-set score string in local-opponent order (e.g. "11-8, 11-9").
+    val roundScores: String?,
+    // Match start time in epoch milliseconds.
+    val startedAtMs: Long,
+    // Match end time in epoch milliseconds.
+    val endedAtMs: Long,
+    // Local player's aggregated shot & rally metrics.
+    val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
+    // Opponent's aggregated shot & rally metrics.
+    val opponentStats: SessionStatsEmbedded = SessionStatsEmbedded(),
+    // Local player's match win-rate breakdown.
+    val localWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY,
+    // Opponent's match win-rate breakdown (with zero-sum point complements).
+    val opponentWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY
+) {
+    val totalRallyShots: Int get() = stats.totalRallyShots
+    val forehandCount: Int get() = stats.forehandCount
+    val backhandCount: Int get() = stats.backhandCount
+    val middleCount: Int get() = stats.middleCount
+    val serveCount: Int get() = stats.serveCount
+    val topspinCount: Int get() = stats.topspinCount
+    val chopCount: Int get() = stats.chopCount
+    val flatCount: Int get() = stats.flatCount
+    val avgSpeedMps: Float get() = stats.avgSpeedMps
+    val maxSpeedMps: Float get() = stats.maxSpeedMps
+    val maxTopRevPerSec: Float get() = stats.maxTopRevPerSec
+    val maxBackRevPerSec: Float get() = stats.maxBackRevPerSec
+    val maxSideRevPerSec: Float get() = stats.maxSideRevPerSec
+
+    companion object {
+        // Maps a persisted MatchEntity into a UI-ready MatchSummaryRow for both Local and Opponent POVs.
+        fun fromEntity(entity: MatchEntity): MatchSummaryRow = MatchSummaryRow(
+            matchId = entity.matchId,
+            localDate = entity.localDate,
+            opponentName = entity.opponentName,
+            opponentElo = entity.opponentElo,
+            opponentHand = entity.opponentHand,
+            isRanked = entity.isRanked,
+            isWinner = entity.isWinner,
+            localSetsWon = entity.localSetsWon,
+            opponentSetsWon = entity.opponentSetsWon,
+            roundScores = entity.roundScores,
+            startedAtMs = entity.startedAtMs,
+            endedAtMs = entity.endedAtMs,
+            stats = entity.stats,
+            opponentStats = entity.opponentStats,
+            localWinRates = MatchShotWinRateSummary.fromAggregates(
+                stats = entity.stats,
+                pointWins = entity.pointWins,
+                shotWins = entity.shotWins
+            ),
+            opponentWinRates = MatchShotWinRateSummary.fromOpponentAggregates(
+                matchStats = entity.stats,
+                matchPointWins = entity.pointWins,
+                opponentStats = entity.opponentStats,
+                opponentShotWins = entity.opponentShotWins
+            )
+        )
+    }
+}
+
+// Room query projection summing pre-aggregated match stats and win-rate columns across a period.
+data class MatchPeriodWinRateProjection(
+    @Embedded val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
+    @Embedded val pointWins: PointWinStatsEmbedded = PointWinStatsEmbedded(),
+    @Embedded val shotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
+) {
+    // Converts the Room period rollup into a MatchShotWinRateSummary.
+    fun toSummary(): MatchShotWinRateSummary = MatchShotWinRateSummary.fromAggregates(
+        stats = stats,
+        pointWins = pointWins,
+        shotWins = shotWins
+    )
+}
+
+// Parser-to-DAO delta payload for creating or incrementally updating a MatchEntity.
+data class MatchBatchUpdate(
+    val matchId: String,
+    val localDate: String,
+    val localWeek: String,
+    val localMonth: String,
+    val opponentName: String,
+    val opponentElo: String? = null,
+    val opponentHand: String? = null,
+    val isRanked: Boolean? = null,
+    val isWinner: Boolean? = null,
+    val localSetsWon: Int = 0,
+    val opponentSetsWon: Int = 0,
+    val roundScores: String? = null,
+    val hasSnapshotRoundScores: Boolean = false,
+    val startedAtMs: Long,
+    val endedAtMs: Long,
+    val statsDelta: SessionStatsEmbedded = SessionStatsEmbedded(),
+    val pointWinsDelta: PointWinStatsEmbedded = PointWinStatsEmbedded(),
+    val shotWinsDelta: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded(),
+    val opponentStatsDelta: SessionStatsEmbedded = SessionStatsEmbedded(),
+    val opponentShotWinsDelta: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
+)
+
+// Aggregated winrate metrics for a single shot category (e.g., Serve, Forehand, Topspin, Heavy Loop).
+data class ShotTypeWinRate(
+    // Total match shots recorded in this category.
+    val totalShots: Int,
+    // Match shots in this category with a decided point outcome.
+    val decidedShots: Int,
+    // Decided match shots in points won by the player.
+    val wonShots: Int
+) {
+    // Win percentage in [0, 100], or 0f when no decided shots exist.
+    val winRatePct: Float
+        get() = if (decidedShots > 0) wonShots * 100f / decidedShots else 0f
+}
+
+// Complete match shot winrate breakdown across Serve, Receive, Aces, Rally Length, Serve Type, Wing, Spin, and Stroke Tier.
+data class MatchShotWinRateSummary(
+    // Total match shots across all categories in the period.
+    val totalMatchShots: Int,
+    // Decided match shots across all categories in the period.
+    val totalDecidedShots: Int,
+    // Won match shots across all categories in the period.
+    val totalWonShots: Int,
+    // Winrate for serves.
+    val serve: ShotTypeWinRate,
+    // True receive-point winrate when receiving the server's serve (includes aces and serve faults).
+    val receive: ShotTypeWinRate,
+    // Winrate across all non-serve rally shots.
+    val rally: ShotTypeWinRate,
+    // Untouched serve ace rate out of decided serve points.
+    val serveAce: ShotTypeWinRate,
+    // Untouched opponent ace rate conceded out of decided receive points.
+    val receiveAce: ShotTypeWinRate,
+    // Point winrate for points ending within 3 total shots (1..3).
+    val within3Shots: ShotTypeWinRate,
+    // Point winrate for points ending within 5 total shots (1..5).
+    val within5Shots: ShotTypeWinRate,
+    // Point winrate for points ending in 5 to 9 total shots.
+    val fiveToNineShots: ShotTypeWinRate,
+    // Point winrate for points lasting 10 or more total shots.
+    val tenPlusShots: ShotTypeWinRate,
+    // Serve winrates keyed by ServeType enum.
+    val byServeType: Map<ServeType, ShotTypeWinRate>,
+    // Serve winrates keyed by ServeSpinTier enum.
+    val byServeSpinTier: Map<ServeSpinTier, ShotTypeWinRate> = ServeSpinTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
+    // Rally winrates keyed by Wing enum.
+    val byWing: Map<Wing, ShotTypeWinRate>,
+    // Rally winrates keyed by SpinType enum.
+    val bySpin: Map<SpinType, ShotTypeWinRate>,
+    // Rally winrates keyed by StrokeTier enum.
+    val byStrokeTier: Map<StrokeTier, ShotTypeWinRate>
+) {
+    // Overall match shot winrate across serves and rally shots.
+    val overall: ShotTypeWinRate
+        get() = ShotTypeWinRate(totalMatchShots, totalDecidedShots, totalWonShots)
+
+    companion object {
+        val EMPTY = MatchShotWinRateSummary(
+            totalMatchShots = 0,
+            totalDecidedShots = 0,
+            totalWonShots = 0,
+            serve = ShotTypeWinRate(0, 0, 0),
+            receive = ShotTypeWinRate(0, 0, 0),
+            rally = ShotTypeWinRate(0, 0, 0),
+            serveAce = ShotTypeWinRate(0, 0, 0),
+            receiveAce = ShotTypeWinRate(0, 0, 0),
+            within3Shots = ShotTypeWinRate(0, 0, 0),
+            within5Shots = ShotTypeWinRate(0, 0, 0),
+            fiveToNineShots = ShotTypeWinRate(0, 0, 0),
+            tenPlusShots = ShotTypeWinRate(0, 0, 0),
+            byServeType = ServeType.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
+            byServeSpinTier = ServeSpinTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
+            byWing = Wing.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
+            bySpin = SpinType.entries.associateWith { ShotTypeWinRate(0, 0, 0) },
+            byStrokeTier = StrokeTier.entries.associateWith { ShotTypeWinRate(0, 0, 0) }
+        )
+
+        // Builds a MatchShotWinRateSummary from pre-aggregated local stats, point wins, and shot category wins.
+        fun fromAggregates(
+            stats: SessionStatsEmbedded,
+            pointWins: PointWinStatsEmbedded,
+            shotWins: ShotCategoryWinStatsEmbedded
+        ): MatchShotWinRateSummary {
+            val totalShots = stats.serveCount + stats.totalRallyShots
+            val totalDecided = shotWins.serveDecidedShots + shotWins.rallyDecidedShots
+            val totalWon = shotWins.serveWonShots + shotWins.rallyWonShots
+            if (totalShots == 0 && totalDecided == 0 && pointWins.serveTotalPoints == 0 && pointWins.receiveTotalPoints == 0) {
+                return EMPTY
+            }
+            return buildSummary(
+                totalMatchShots = totalShots,
+                totalDecidedShots = totalDecided,
+                totalWonShots = totalWon,
+                stats = stats,
+                shotWins = shotWins,
+                receive = ShotTypeWinRate(pointWins.receiveTotalPoints, pointWins.receiveTotalPoints, pointWins.receiveWonPoints),
+                serveAce = ShotTypeWinRate(pointWins.serveTotalPoints, pointWins.serveTotalPoints, pointWins.serveAceCount),
+                receiveAce = ShotTypeWinRate(pointWins.receiveTotalPoints, pointWins.receiveTotalPoints, pointWins.receiveAceCount),
+                within3 = ShotTypeWinRate(stats.within3Count, stats.within3Count, pointWins.within3Won),
+                within5 = ShotTypeWinRate(stats.within5Count, stats.within5Count, pointWins.within5Won),
+                fiveToNine = ShotTypeWinRate(stats.fiveToNineCount, stats.fiveToNineCount, pointWins.fiveToNineWon),
+                tenPlus = ShotTypeWinRate(stats.tenPlusCount, stats.tenPlusCount, pointWins.tenPlusWon)
+            )
+        }
+
+        // Builds a MatchShotWinRateSummary for the opponent POV using zero-sum complements of match point stats.
+        fun fromOpponentAggregates(
+            matchStats: SessionStatsEmbedded,
+            matchPointWins: PointWinStatsEmbedded,
+            opponentStats: SessionStatsEmbedded,
+            opponentShotWins: ShotCategoryWinStatsEmbedded
+        ): MatchShotWinRateSummary {
+            val totalShots = opponentStats.serveCount + opponentStats.totalRallyShots
+            val totalDecided = opponentShotWins.serveDecidedShots + opponentShotWins.rallyDecidedShots
+            val totalWon = opponentShotWins.serveWonShots + opponentShotWins.rallyWonShots
+            if (totalShots == 0 && totalDecided == 0 && matchPointWins.serveTotalPoints == 0 && matchPointWins.receiveTotalPoints == 0) {
+                return EMPTY
+            }
+            val oppServeTotal = matchPointWins.receiveTotalPoints
+            val oppServeWon = (oppServeTotal - matchPointWins.receiveWonPoints).coerceAtLeast(0)
+            val oppServeAce = matchPointWins.receiveAceCount
+            val oppReceiveTotal = matchPointWins.serveTotalPoints
+            val oppReceiveWon = (oppReceiveTotal - matchPointWins.serveWonPoints).coerceAtLeast(0)
+            val oppReceiveAce = matchPointWins.serveAceCount
+
+            return buildSummary(
+                totalMatchShots = totalShots,
+                totalDecidedShots = totalDecided,
+                totalWonShots = totalWon,
+                stats = opponentStats,
+                shotWins = opponentShotWins,
+                receive = ShotTypeWinRate(oppReceiveTotal, oppReceiveTotal, oppReceiveWon),
+                serveAce = ShotTypeWinRate(oppServeTotal, oppServeTotal, oppServeAce),
+                receiveAce = ShotTypeWinRate(oppReceiveTotal, oppReceiveTotal, oppReceiveAce),
+                within3 = ShotTypeWinRate(matchStats.within3Count, matchStats.within3Count, (matchStats.within3Count - matchPointWins.within3Won).coerceAtLeast(0)),
+                within5 = ShotTypeWinRate(matchStats.within5Count, matchStats.within5Count, (matchStats.within5Count - matchPointWins.within5Won).coerceAtLeast(0)),
+                fiveToNine = ShotTypeWinRate(matchStats.fiveToNineCount, matchStats.fiveToNineCount, (matchStats.fiveToNineCount - matchPointWins.fiveToNineWon).coerceAtLeast(0)),
+                tenPlus = ShotTypeWinRate(matchStats.tenPlusCount, matchStats.tenPlusCount, (matchStats.tenPlusCount - matchPointWins.tenPlusWon).coerceAtLeast(0))
+            )
+        }
+
+        private fun buildSummary(
+            totalMatchShots: Int,
+            totalDecidedShots: Int,
+            totalWonShots: Int,
+            stats: SessionStatsEmbedded,
+            shotWins: ShotCategoryWinStatsEmbedded,
+            receive: ShotTypeWinRate,
+            serveAce: ShotTypeWinRate,
+            receiveAce: ShotTypeWinRate,
+            within3: ShotTypeWinRate,
+            within5: ShotTypeWinRate,
+            fiveToNine: ShotTypeWinRate,
+            tenPlus: ShotTypeWinRate
+        ): MatchShotWinRateSummary = MatchShotWinRateSummary(
+            totalMatchShots = totalMatchShots,
+            totalDecidedShots = totalDecidedShots,
+            totalWonShots = totalWonShots,
+            serve = ShotTypeWinRate(stats.serveCount, shotWins.serveDecidedShots, shotWins.serveWonShots),
+            receive = receive,
+            rally = ShotTypeWinRate(stats.totalRallyShots, shotWins.rallyDecidedShots, shotWins.rallyWonShots),
+            serveAce = serveAce,
+            receiveAce = receiveAce,
+            within3Shots = within3,
+            within5Shots = within5,
+            fiveToNineShots = fiveToNine,
+            tenPlusShots = tenPlus,
+            byServeType = mapOf(
+                ServeType.PENDULUM_TOPSPIN to ShotTypeWinRate(stats.pendulumTopspinCount, shotWins.pendulumTopspinDecidedShots, shotWins.pendulumTopspinWonShots),
+                ServeType.PENDULUM_SIDESPIN to ShotTypeWinRate(stats.pendulumSidespinCount, shotWins.pendulumSidespinDecidedShots, shotWins.pendulumSidespinWonShots),
+                ServeType.PENDULUM_BACKSPIN to ShotTypeWinRate(stats.pendulumBackspinCount, shotWins.pendulumBackspinDecidedShots, shotWins.pendulumBackspinWonShots),
+                ServeType.REV_PENDULUM_TOPSPIN to ShotTypeWinRate(stats.revPendulumTopspinCount, shotWins.revPendulumTopspinDecidedShots, shotWins.revPendulumTopspinWonShots),
+                ServeType.REV_PENDULUM_SIDESPIN to ShotTypeWinRate(stats.revPendulumSidespinCount, shotWins.revPendulumSidespinDecidedShots, shotWins.revPendulumSidespinWonShots),
+                ServeType.REV_PENDULUM_BACKSPIN to ShotTypeWinRate(stats.revPendulumBackspinCount, shotWins.revPendulumBackspinDecidedShots, shotWins.revPendulumBackspinWonShots),
+                ServeType.TOPSPIN to ShotTypeWinRate(stats.straightTopspinServeCount, shotWins.straightTopspinServeDecidedShots, shotWins.straightTopspinServeWonShots),
+                ServeType.BACKSPIN to ShotTypeWinRate(stats.straightBackspinServeCount, shotWins.straightBackspinServeDecidedShots, shotWins.straightBackspinServeWonShots),
+                ServeType.FLAT to ShotTypeWinRate(stats.flatServeCount, shotWins.flatServeDecidedShots, shotWins.flatServeWonShots)
+            ),
+            byServeSpinTier = mapOf(
+                ServeSpinTier.HEAVY to ShotTypeWinRate(stats.serveHeavyCount, shotWins.serveHeavyDecidedShots, shotWins.serveHeavyWonShots),
+                ServeSpinTier.LIGHT to ShotTypeWinRate(stats.serveLightCount, shotWins.serveLightDecidedShots, shotWins.serveLightWonShots),
+                ServeSpinTier.FLAT to ShotTypeWinRate(stats.serveFlatTierCount, shotWins.serveFlatTierDecidedShots, shotWins.serveFlatTierWonShots)
+            ),
+            byWing = mapOf(
+                Wing.FOREHAND to ShotTypeWinRate(stats.forehandCount, shotWins.fhDecidedShots, shotWins.fhWonShots),
+                Wing.BACKHAND to ShotTypeWinRate(stats.backhandCount, shotWins.bhDecidedShots, shotWins.bhWonShots),
+                Wing.MIDDLE to ShotTypeWinRate(stats.middleCount, shotWins.midDecidedShots, shotWins.midWonShots)
+            ),
+            bySpin = mapOf(
+                SpinType.TOPSPIN to ShotTypeWinRate(stats.topspinCount, shotWins.topspinDecidedShots, shotWins.topspinWonShots),
+                SpinType.CHOP to ShotTypeWinRate(stats.chopCount, shotWins.chopDecidedShots, shotWins.chopWonShots),
+                SpinType.FLAT to ShotTypeWinRate(stats.flatCount, shotWins.flatDecidedShots, shotWins.flatWonShots)
+            ),
+            byStrokeTier = mapOf(
+                StrokeTier.HEAVY_LOOP to ShotTypeWinRate(stats.heavyLoopCount, shotWins.heavyLoopDecidedShots, shotWins.heavyLoopWonShots),
+                StrokeTier.LIGHT_TOPSPIN to ShotTypeWinRate(stats.lightTopspinCount, shotWins.lightTopspinDecidedShots, shotWins.lightTopspinWonShots),
+                StrokeTier.FAST_DRIVE to ShotTypeWinRate(stats.fastDriveCount, shotWins.fastDriveDecidedShots, shotWins.fastDriveWonShots),
+                StrokeTier.FLAT_BLOCK to ShotTypeWinRate(stats.flatBlockCount, shotWins.flatBlockDecidedShots, shotWins.flatBlockWonShots),
+                StrokeTier.PUSH_LIGHT_CHOP to ShotTypeWinRate(stats.pushLightChopCount, shotWins.pushLightChopDecidedShots, shotWins.pushLightChopWonShots),
+                StrokeTier.HEAVY_CHOP to ShotTypeWinRate(stats.heavyChopCount, shotWins.heavyChopDecidedShots, shotWins.heavyChopWonShots)
+            )
+        )
+    }
+}

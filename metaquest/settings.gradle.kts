@@ -17,7 +17,14 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
     }
+    versionCatalogs {
+        create("libs") {
+            from(files("../common/libs.versions.toml"))
+        }
+    }
 }
 
 rootProject.name = "ETTCounter"
 include(":app")
+include(":common")
+project(":common").projectDir = file("../common")

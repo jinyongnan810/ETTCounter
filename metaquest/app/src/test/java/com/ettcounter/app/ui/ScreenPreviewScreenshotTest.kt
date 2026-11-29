@@ -19,8 +19,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ettcounter.app.ui.components.LocalInlineModalOverlay
-import com.ettcounter.app.ui.theme.LocalPreviewFontFamily
+import com.ettcounter.common.ui.components.LocalInlineModalOverlay
+import com.ettcounter.common.ui.theme.LocalPreviewFontFamily
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test

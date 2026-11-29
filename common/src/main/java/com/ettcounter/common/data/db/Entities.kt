@@ -1,0 +1,502 @@
+package com.ettcounter.common.data.db
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.Ignore
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.ettcounter.common.model.ServeSpinTier
+import com.ettcounter.common.model.ServeType
+import com.ettcounter.common.model.SpinType
+import com.ettcounter.common.model.StrokeTier
+import com.ettcounter.common.model.Wing
+import com.ettcounter.common.parser.ClassifiedShot
+import kotlin.math.abs
+
+// Room entity tracking ingestion byte offsets and parser watermarks for each log file.
+@Entity(tableName = "ingested_files")
+data class IngestedFileEntity(
+    // Log file name serving as the unique primary key.
+    @PrimaryKey val fileName: String,
+    // File start timestamp parsed from the file name in epoch milliseconds.
+    val fileStartTimeMs: Long,
+    // Total byte offset consumed so far from the log file.
+    val lastByteOffset: Long,
+    // Wall-clock timestamp in milliseconds of the last processed log line.
+    val lastWallTimeMs: Long,
+    // In-game elapsed milliseconds of the last processed log line.
+    val lastElapsedMs: Long,
+    // Frame index of the last processed log line.
+    val lastFrame: Long,
+    // Last detected dominant hand name recorded while reading this file.
+    val lastPaddleHand: String?,
+    // Last detected table side name recorded while reading this file.
+    val lastTableSide: String?,
+    // True once the file is no longer active or its closing log line was seen.
+    val isFinalized: Boolean,
+    // Epoch millisecond timestamp when this watermark record was last saved.
+    val updatedAtMs: Long,
+    // Last local player account ID observed while reading this or earlier files.
+    val lastLocalPlayerId: String? = null,
+    // Last local player username observed while reading this or earlier files.
+    val lastLocalPlayerName: String? = null,
+    // Active multiplayer match ID at the end of this log file batch, if any.
+    val activeMatchId: String? = null,
+    // Active multiplayer opponent display name at the end of this batch, if any.
+    val activeOpponent: String? = null,
+    // Active multiplayer opponent ELO string at the end of this batch, if known.
+    val activeOpponentElo: String? = null,
+    // Active multiplayer opponent dominant hand (RIGHT/LEFT) at the end of this batch, if known.
+    val activeOpponentHand: String? = null
+)
+
+// Shared pre-aggregated shot, speed, spin, category, and rally-length metrics stored as native SQLite columns.
+data class SessionStatsEmbedded(
+    val totalRallyShots: Int = 0,
+    val serveCount: Int = 0,
+    val forehandCount: Int = 0,
+    val middleCount: Int = 0,
+    val backhandCount: Int = 0,
+    val topspinCount: Int = 0,
+    val chopCount: Int = 0,
+    val flatCount: Int = 0,
+    val sumRallySpeedMps: Double = 0.0,
+    val maxSpeedMps: Float = 0f,
+    val maxTopRevPerSec: Float = 0f,
+    val maxBackRevPerSec: Float = 0f,
+    val maxSideRevPerSec: Float = 0f,
+    // 9 ServeType counters
+    val pendulumTopspinCount: Int = 0,
+    val pendulumSidespinCount: Int = 0,
+    val pendulumBackspinCount: Int = 0,
+    val revPendulumTopspinCount: Int = 0,
+    val revPendulumSidespinCount: Int = 0,
+    val revPendulumBackspinCount: Int = 0,
+    val straightTopspinServeCount: Int = 0,
+    val straightBackspinServeCount: Int = 0,
+    val flatServeCount: Int = 0,
+    // 3 ServeSpinTier counters
+    val serveHeavyCount: Int = 0,
+    val serveLightCount: Int = 0,
+    val serveFlatTierCount: Int = 0,
+    // 6 StrokeTier counters (rally only)
+    val heavyLoopCount: Int = 0,
+    val lightTopspinCount: Int = 0,
+    val fastDriveCount: Int = 0,
+    val flatBlockCount: Int = 0,
+    val pushLightChopCount: Int = 0,
+    val heavyChopCount: Int = 0,
+    // Rally length distribution (cumulative within3 / within5, exclusive 5..9 / 10+)
+    val totalRallies: Int = 0,
+    val within3Count: Int = 0,
+    val within5Count: Int = 0,
+    val fiveToNineCount: Int = 0,
+    val tenPlusCount: Int = 0
+) {
+    // Weighted mean rally speed in m/s derived from accumulated speed sum and rally shot count.
+    @get:Ignore
+    val avgSpeedMps: Float
+        get() = if (totalRallyShots > 0) (sumRallySpeedMps / totalRallyShots).toFloat() else 0f
+
+    // True when at least one rally shot or serve was recorded.
+    @get:Ignore
+    val hasShots: Boolean
+        get() = totalRallyShots > 0 || serveCount > 0
+
+    // True when any shot, serve, or rally length count is non-zero.
+    @get:Ignore
+    val isNonZero: Boolean
+        get() = totalRallyShots > 0 || serveCount > 0 || totalRallies > 0
+
+    // Adds delta counts and updates peak speed/spin maxima.
+    fun mergeWith(delta: SessionStatsEmbedded): SessionStatsEmbedded = SessionStatsEmbedded(
+        totalRallyShots = totalRallyShots + delta.totalRallyShots,
+        serveCount = serveCount + delta.serveCount,
+        forehandCount = forehandCount + delta.forehandCount,
+        middleCount = middleCount + delta.middleCount,
+        backhandCount = backhandCount + delta.backhandCount,
+        topspinCount = topspinCount + delta.topspinCount,
+        chopCount = chopCount + delta.chopCount,
+        flatCount = flatCount + delta.flatCount,
+        sumRallySpeedMps = sumRallySpeedMps + delta.sumRallySpeedMps,
+        maxSpeedMps = maxOf(maxSpeedMps, delta.maxSpeedMps),
+        maxTopRevPerSec = maxOf(maxTopRevPerSec, delta.maxTopRevPerSec),
+        maxBackRevPerSec = maxOf(maxBackRevPerSec, delta.maxBackRevPerSec),
+        maxSideRevPerSec = maxOf(maxSideRevPerSec, delta.maxSideRevPerSec),
+        pendulumTopspinCount = pendulumTopspinCount + delta.pendulumTopspinCount,
+        pendulumSidespinCount = pendulumSidespinCount + delta.pendulumSidespinCount,
+        pendulumBackspinCount = pendulumBackspinCount + delta.pendulumBackspinCount,
+        revPendulumTopspinCount = revPendulumTopspinCount + delta.revPendulumTopspinCount,
+        revPendulumSidespinCount = revPendulumSidespinCount + delta.revPendulumSidespinCount,
+        revPendulumBackspinCount = revPendulumBackspinCount + delta.revPendulumBackspinCount,
+        straightTopspinServeCount = straightTopspinServeCount + delta.straightTopspinServeCount,
+        straightBackspinServeCount = straightBackspinServeCount + delta.straightBackspinServeCount,
+        flatServeCount = flatServeCount + delta.flatServeCount,
+        serveHeavyCount = serveHeavyCount + delta.serveHeavyCount,
+        serveLightCount = serveLightCount + delta.serveLightCount,
+        serveFlatTierCount = serveFlatTierCount + delta.serveFlatTierCount,
+        heavyLoopCount = heavyLoopCount + delta.heavyLoopCount,
+        lightTopspinCount = lightTopspinCount + delta.lightTopspinCount,
+        fastDriveCount = fastDriveCount + delta.fastDriveCount,
+        flatBlockCount = flatBlockCount + delta.flatBlockCount,
+        pushLightChopCount = pushLightChopCount + delta.pushLightChopCount,
+        heavyChopCount = heavyChopCount + delta.heavyChopCount,
+        totalRallies = totalRallies + delta.totalRallies,
+        within3Count = within3Count + delta.within3Count,
+        within5Count = within5Count + delta.within5Count,
+        fiveToNineCount = fiveToNineCount + delta.fiveToNineCount,
+        tenPlusCount = tenPlusCount + delta.tenPlusCount
+    )
+
+    // Accumulates a single classified shot into serve or rally metrics.
+    fun withShot(shot: ClassifiedShot): SessionStatsEmbedded {
+        if (shot.isServe) {
+            val st = shot.serveType
+            val tier = shot.serveSpinTier
+            return copy(
+                serveCount = serveCount + 1,
+                pendulumTopspinCount = pendulumTopspinCount + if (st == ServeType.PENDULUM_TOPSPIN) 1 else 0,
+                pendulumSidespinCount = pendulumSidespinCount + if (st == ServeType.PENDULUM_SIDESPIN) 1 else 0,
+                pendulumBackspinCount = pendulumBackspinCount + if (st == ServeType.PENDULUM_BACKSPIN) 1 else 0,
+                revPendulumTopspinCount = revPendulumTopspinCount + if (st == ServeType.REV_PENDULUM_TOPSPIN) 1 else 0,
+                revPendulumSidespinCount = revPendulumSidespinCount + if (st == ServeType.REV_PENDULUM_SIDESPIN) 1 else 0,
+                revPendulumBackspinCount = revPendulumBackspinCount + if (st == ServeType.REV_PENDULUM_BACKSPIN) 1 else 0,
+                straightTopspinServeCount = straightTopspinServeCount + if (st == ServeType.TOPSPIN) 1 else 0,
+                straightBackspinServeCount = straightBackspinServeCount + if (st == ServeType.BACKSPIN) 1 else 0,
+                flatServeCount = flatServeCount + if (st == ServeType.FLAT) 1 else 0,
+                serveHeavyCount = serveHeavyCount + if (tier == ServeSpinTier.HEAVY) 1 else 0,
+                serveLightCount = serveLightCount + if (tier == ServeSpinTier.LIGHT) 1 else 0,
+                serveFlatTierCount = serveFlatTierCount + if (tier == ServeSpinTier.FLAT) 1 else 0
+            )
+        }
+        val topPeak = if (shot.topRevPerSec > 0f) shot.topRevPerSec else 0f
+        val backPeak = if (shot.topRevPerSec < 0f) -shot.topRevPerSec else 0f
+        val sidePeak = abs(shot.sideRevPerSec)
+        return copy(
+            totalRallyShots = totalRallyShots + 1,
+            forehandCount = forehandCount + if (shot.wing == Wing.FOREHAND) 1 else 0,
+            middleCount = middleCount + if (shot.wing == Wing.MIDDLE) 1 else 0,
+            backhandCount = backhandCount + if (shot.wing == Wing.BACKHAND) 1 else 0,
+            topspinCount = topspinCount + if (shot.spinType == SpinType.TOPSPIN) 1 else 0,
+            chopCount = chopCount + if (shot.spinType == SpinType.CHOP) 1 else 0,
+            flatCount = flatCount + if (shot.spinType == SpinType.FLAT) 1 else 0,
+            sumRallySpeedMps = sumRallySpeedMps + shot.speedMps.toDouble(),
+            maxSpeedMps = maxOf(maxSpeedMps, shot.speedMps),
+            maxTopRevPerSec = maxOf(maxTopRevPerSec, topPeak),
+            maxBackRevPerSec = maxOf(maxBackRevPerSec, backPeak),
+            maxSideRevPerSec = maxOf(maxSideRevPerSec, sidePeak),
+            heavyLoopCount = heavyLoopCount + if (shot.strokeTier == StrokeTier.HEAVY_LOOP) 1 else 0,
+            lightTopspinCount = lightTopspinCount + if (shot.strokeTier == StrokeTier.LIGHT_TOPSPIN) 1 else 0,
+            fastDriveCount = fastDriveCount + if (shot.strokeTier == StrokeTier.FAST_DRIVE) 1 else 0,
+            flatBlockCount = flatBlockCount + if (shot.strokeTier == StrokeTier.FLAT_BLOCK) 1 else 0,
+            pushLightChopCount = pushLightChopCount + if (shot.strokeTier == StrokeTier.PUSH_LIGHT_CHOP) 1 else 0,
+            heavyChopCount = heavyChopCount + if (shot.strokeTier == StrokeTier.HEAVY_CHOP) 1 else 0
+        )
+    }
+
+    // Increments totalRallies and matching rally-length buckets for a closed rally with totalShots contacts.
+    fun withRallyLength(totalShots: Int): SessionStatsEmbedded {
+        if (totalShots <= 0) return this
+        return copy(
+            totalRallies = totalRallies + 1,
+            within3Count = within3Count + if (totalShots <= 3) 1 else 0,
+            within5Count = within5Count + if (totalShots <= 5) 1 else 0,
+            fiveToNineCount = fiveToNineCount + if (totalShots in 5..9) 1 else 0,
+            tenPlusCount = tenPlusCount + if (totalShots >= 10) 1 else 0
+        )
+    }
+}
+
+// Point-level serve, receive, ace, and rally-length win counts for a multiplayer match.
+data class PointWinStatsEmbedded(
+    val serveTotalPoints: Int = 0,
+    val serveWonPoints: Int = 0,
+    val serveAceCount: Int = 0,
+    val receiveTotalPoints: Int = 0,
+    val receiveWonPoints: Int = 0,
+    val receiveAceCount: Int = 0,
+    val within3Won: Int = 0,
+    val within5Won: Int = 0,
+    val fiveToNineWon: Int = 0,
+    val tenPlusWon: Int = 0
+) {
+    // Sums two PointWinStatsEmbedded instances field by field.
+    fun mergeWith(delta: PointWinStatsEmbedded): PointWinStatsEmbedded = PointWinStatsEmbedded(
+        serveTotalPoints = serveTotalPoints + delta.serveTotalPoints,
+        serveWonPoints = serveWonPoints + delta.serveWonPoints,
+        serveAceCount = serveAceCount + delta.serveAceCount,
+        receiveTotalPoints = receiveTotalPoints + delta.receiveTotalPoints,
+        receiveWonPoints = receiveWonPoints + delta.receiveWonPoints,
+        receiveAceCount = receiveAceCount + delta.receiveAceCount,
+        within3Won = within3Won + delta.within3Won,
+        within5Won = within5Won + delta.within5Won,
+        fiveToNineWon = fiveToNineWon + delta.fiveToNineWon,
+        tenPlusWon = tenPlusWon + delta.tenPlusWon
+    )
+
+    // Records a single decided multiplayer point outcome.
+    fun withDecidedPoint(
+        isLocalServe: Boolean,
+        localWon: Boolean,
+        totalShotCount: Int
+    ): PointWinStatsEmbedded = PointWinStatsEmbedded(
+        serveTotalPoints = serveTotalPoints + if (isLocalServe) 1 else 0,
+        serveWonPoints = serveWonPoints + if (isLocalServe && localWon) 1 else 0,
+        serveAceCount = serveAceCount + if (isLocalServe && totalShotCount == 1 && localWon) 1 else 0,
+        receiveTotalPoints = receiveTotalPoints + if (!isLocalServe) 1 else 0,
+        receiveWonPoints = receiveWonPoints + if (!isLocalServe && localWon) 1 else 0,
+        receiveAceCount = receiveAceCount + if (!isLocalServe && totalShotCount == 1 && !localWon) 1 else 0,
+        within3Won = within3Won + if (localWon && totalShotCount in 1..3) 1 else 0,
+        within5Won = within5Won + if (localWon && totalShotCount in 1..5) 1 else 0,
+        fiveToNineWon = fiveToNineWon + if (localWon && totalShotCount in 5..9) 1 else 0,
+        tenPlusWon = tenPlusWon + if (localWon && totalShotCount >= 10) 1 else 0
+    )
+}
+
+// Per-category decided and won shot counts embedded on matches for local and opponent POVs.
+data class ShotCategoryWinStatsEmbedded(
+    val serveDecidedShots: Int = 0,
+    val serveWonShots: Int = 0,
+    val rallyDecidedShots: Int = 0,
+    val rallyWonShots: Int = 0,
+    val fhDecidedShots: Int = 0,
+    val fhWonShots: Int = 0,
+    val midDecidedShots: Int = 0,
+    val midWonShots: Int = 0,
+    val bhDecidedShots: Int = 0,
+    val bhWonShots: Int = 0,
+    val topspinDecidedShots: Int = 0,
+    val topspinWonShots: Int = 0,
+    val chopDecidedShots: Int = 0,
+    val chopWonShots: Int = 0,
+    val flatDecidedShots: Int = 0,
+    val flatWonShots: Int = 0,
+    val pendulumTopspinDecidedShots: Int = 0,
+    val pendulumTopspinWonShots: Int = 0,
+    val pendulumSidespinDecidedShots: Int = 0,
+    val pendulumSidespinWonShots: Int = 0,
+    val pendulumBackspinDecidedShots: Int = 0,
+    val pendulumBackspinWonShots: Int = 0,
+    val revPendulumTopspinDecidedShots: Int = 0,
+    val revPendulumTopspinWonShots: Int = 0,
+    val revPendulumSidespinDecidedShots: Int = 0,
+    val revPendulumSidespinWonShots: Int = 0,
+    val revPendulumBackspinDecidedShots: Int = 0,
+    val revPendulumBackspinWonShots: Int = 0,
+    val straightTopspinServeDecidedShots: Int = 0,
+    val straightTopspinServeWonShots: Int = 0,
+    val straightBackspinServeDecidedShots: Int = 0,
+    val straightBackspinServeWonShots: Int = 0,
+    val flatServeDecidedShots: Int = 0,
+    val flatServeWonShots: Int = 0,
+    val serveHeavyDecidedShots: Int = 0,
+    val serveHeavyWonShots: Int = 0,
+    val serveLightDecidedShots: Int = 0,
+    val serveLightWonShots: Int = 0,
+    val serveFlatTierDecidedShots: Int = 0,
+    val serveFlatTierWonShots: Int = 0,
+    val heavyLoopDecidedShots: Int = 0,
+    val heavyLoopWonShots: Int = 0,
+    val lightTopspinDecidedShots: Int = 0,
+    val lightTopspinWonShots: Int = 0,
+    val fastDriveDecidedShots: Int = 0,
+    val fastDriveWonShots: Int = 0,
+    val flatBlockDecidedShots: Int = 0,
+    val flatBlockWonShots: Int = 0,
+    val pushLightChopDecidedShots: Int = 0,
+    val pushLightChopWonShots: Int = 0,
+    val heavyChopDecidedShots: Int = 0,
+    val heavyChopWonShots: Int = 0
+) {
+    // Sums two ShotCategoryWinStatsEmbedded instances field by field.
+    fun mergeWith(delta: ShotCategoryWinStatsEmbedded): ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded(
+        serveDecidedShots = serveDecidedShots + delta.serveDecidedShots,
+        serveWonShots = serveWonShots + delta.serveWonShots,
+        rallyDecidedShots = rallyDecidedShots + delta.rallyDecidedShots,
+        rallyWonShots = rallyWonShots + delta.rallyWonShots,
+        fhDecidedShots = fhDecidedShots + delta.fhDecidedShots,
+        fhWonShots = fhWonShots + delta.fhWonShots,
+        midDecidedShots = midDecidedShots + delta.midDecidedShots,
+        midWonShots = midWonShots + delta.midWonShots,
+        bhDecidedShots = bhDecidedShots + delta.bhDecidedShots,
+        bhWonShots = bhWonShots + delta.bhWonShots,
+        topspinDecidedShots = topspinDecidedShots + delta.topspinDecidedShots,
+        topspinWonShots = topspinWonShots + delta.topspinWonShots,
+        chopDecidedShots = chopDecidedShots + delta.chopDecidedShots,
+        chopWonShots = chopWonShots + delta.chopWonShots,
+        flatDecidedShots = flatDecidedShots + delta.flatDecidedShots,
+        flatWonShots = flatWonShots + delta.flatWonShots,
+        pendulumTopspinDecidedShots = pendulumTopspinDecidedShots + delta.pendulumTopspinDecidedShots,
+        pendulumTopspinWonShots = pendulumTopspinWonShots + delta.pendulumTopspinWonShots,
+        pendulumSidespinDecidedShots = pendulumSidespinDecidedShots + delta.pendulumSidespinDecidedShots,
+        pendulumSidespinWonShots = pendulumSidespinWonShots + delta.pendulumSidespinWonShots,
+        pendulumBackspinDecidedShots = pendulumBackspinDecidedShots + delta.pendulumBackspinDecidedShots,
+        pendulumBackspinWonShots = pendulumBackspinWonShots + delta.pendulumBackspinWonShots,
+        revPendulumTopspinDecidedShots = revPendulumTopspinDecidedShots + delta.revPendulumTopspinDecidedShots,
+        revPendulumTopspinWonShots = revPendulumTopspinWonShots + delta.revPendulumTopspinWonShots,
+        revPendulumSidespinDecidedShots = revPendulumSidespinDecidedShots + delta.revPendulumSidespinDecidedShots,
+        revPendulumSidespinWonShots = revPendulumSidespinWonShots + delta.revPendulumSidespinWonShots,
+        revPendulumBackspinDecidedShots = revPendulumBackspinDecidedShots + delta.revPendulumBackspinDecidedShots,
+        revPendulumBackspinWonShots = revPendulumBackspinWonShots + delta.revPendulumBackspinWonShots,
+        straightTopspinServeDecidedShots = straightTopspinServeDecidedShots + delta.straightTopspinServeDecidedShots,
+        straightTopspinServeWonShots = straightTopspinServeWonShots + delta.straightTopspinServeWonShots,
+        straightBackspinServeDecidedShots = straightBackspinServeDecidedShots + delta.straightBackspinServeDecidedShots,
+        straightBackspinServeWonShots = straightBackspinServeWonShots + delta.straightBackspinServeWonShots,
+        flatServeDecidedShots = flatServeDecidedShots + delta.flatServeDecidedShots,
+        flatServeWonShots = flatServeWonShots + delta.flatServeWonShots,
+        serveHeavyDecidedShots = serveHeavyDecidedShots + delta.serveHeavyDecidedShots,
+        serveHeavyWonShots = serveHeavyWonShots + delta.serveHeavyWonShots,
+        serveLightDecidedShots = serveLightDecidedShots + delta.serveLightDecidedShots,
+        serveLightWonShots = serveLightWonShots + delta.serveLightWonShots,
+        serveFlatTierDecidedShots = serveFlatTierDecidedShots + delta.serveFlatTierDecidedShots,
+        serveFlatTierWonShots = serveFlatTierWonShots + delta.serveFlatTierWonShots,
+        heavyLoopDecidedShots = heavyLoopDecidedShots + delta.heavyLoopDecidedShots,
+        heavyLoopWonShots = heavyLoopWonShots + delta.heavyLoopWonShots,
+        lightTopspinDecidedShots = lightTopspinDecidedShots + delta.lightTopspinDecidedShots,
+        lightTopspinWonShots = lightTopspinWonShots + delta.lightTopspinWonShots,
+        fastDriveDecidedShots = fastDriveDecidedShots + delta.fastDriveDecidedShots,
+        fastDriveWonShots = fastDriveWonShots + delta.fastDriveWonShots,
+        flatBlockDecidedShots = flatBlockDecidedShots + delta.flatBlockDecidedShots,
+        flatBlockWonShots = flatBlockWonShots + delta.flatBlockWonShots,
+        pushLightChopDecidedShots = pushLightChopDecidedShots + delta.pushLightChopDecidedShots,
+        pushLightChopWonShots = pushLightChopWonShots + delta.pushLightChopWonShots,
+        heavyChopDecidedShots = heavyChopDecidedShots + delta.heavyChopDecidedShots,
+        heavyChopWonShots = heavyChopWonShots + delta.heavyChopWonShots
+    )
+
+    // Records a single decided shot outcome for either a serve or a rally stroke.
+    fun withDecidedShot(shot: ClassifiedShot, won: Boolean): ShotCategoryWinStatsEmbedded {
+        val w = if (won) 1 else 0
+        if (shot.isServe) {
+            val st = shot.serveType
+            val tier = shot.serveSpinTier
+            return copy(
+                serveDecidedShots = serveDecidedShots + 1,
+                serveWonShots = serveWonShots + w,
+                pendulumTopspinDecidedShots = pendulumTopspinDecidedShots + if (st == ServeType.PENDULUM_TOPSPIN) 1 else 0,
+                pendulumTopspinWonShots = pendulumTopspinWonShots + if (st == ServeType.PENDULUM_TOPSPIN) w else 0,
+                pendulumSidespinDecidedShots = pendulumSidespinDecidedShots + if (st == ServeType.PENDULUM_SIDESPIN) 1 else 0,
+                pendulumSidespinWonShots = pendulumSidespinWonShots + if (st == ServeType.PENDULUM_SIDESPIN) w else 0,
+                pendulumBackspinDecidedShots = pendulumBackspinDecidedShots + if (st == ServeType.PENDULUM_BACKSPIN) 1 else 0,
+                pendulumBackspinWonShots = pendulumBackspinWonShots + if (st == ServeType.PENDULUM_BACKSPIN) w else 0,
+                revPendulumTopspinDecidedShots = revPendulumTopspinDecidedShots + if (st == ServeType.REV_PENDULUM_TOPSPIN) 1 else 0,
+                revPendulumTopspinWonShots = revPendulumTopspinWonShots + if (st == ServeType.REV_PENDULUM_TOPSPIN) w else 0,
+                revPendulumSidespinDecidedShots = revPendulumSidespinDecidedShots + if (st == ServeType.REV_PENDULUM_SIDESPIN) 1 else 0,
+                revPendulumSidespinWonShots = revPendulumSidespinWonShots + if (st == ServeType.REV_PENDULUM_SIDESPIN) w else 0,
+                revPendulumBackspinDecidedShots = revPendulumBackspinDecidedShots + if (st == ServeType.REV_PENDULUM_BACKSPIN) 1 else 0,
+                revPendulumBackspinWonShots = revPendulumBackspinWonShots + if (st == ServeType.REV_PENDULUM_BACKSPIN) w else 0,
+                straightTopspinServeDecidedShots = straightTopspinServeDecidedShots + if (st == ServeType.TOPSPIN) 1 else 0,
+                straightTopspinServeWonShots = straightTopspinServeWonShots + if (st == ServeType.TOPSPIN) w else 0,
+                straightBackspinServeDecidedShots = straightBackspinServeDecidedShots + if (st == ServeType.BACKSPIN) 1 else 0,
+                straightBackspinServeWonShots = straightBackspinServeWonShots + if (st == ServeType.BACKSPIN) w else 0,
+                flatServeDecidedShots = flatServeDecidedShots + if (st == ServeType.FLAT) 1 else 0,
+                flatServeWonShots = flatServeWonShots + if (st == ServeType.FLAT) w else 0,
+                serveHeavyDecidedShots = serveHeavyDecidedShots + if (tier == ServeSpinTier.HEAVY) 1 else 0,
+                serveHeavyWonShots = serveHeavyWonShots + if (tier == ServeSpinTier.HEAVY) w else 0,
+                serveLightDecidedShots = serveLightDecidedShots + if (tier == ServeSpinTier.LIGHT) 1 else 0,
+                serveLightWonShots = serveLightWonShots + if (tier == ServeSpinTier.LIGHT) w else 0,
+                serveFlatTierDecidedShots = serveFlatTierDecidedShots + if (tier == ServeSpinTier.FLAT) 1 else 0,
+                serveFlatTierWonShots = serveFlatTierWonShots + if (tier == ServeSpinTier.FLAT) w else 0
+            )
+        }
+        return copy(
+            rallyDecidedShots = rallyDecidedShots + 1,
+            rallyWonShots = rallyWonShots + w,
+            fhDecidedShots = fhDecidedShots + if (shot.wing == Wing.FOREHAND) 1 else 0,
+            fhWonShots = fhWonShots + if (shot.wing == Wing.FOREHAND) w else 0,
+            midDecidedShots = midDecidedShots + if (shot.wing == Wing.MIDDLE) 1 else 0,
+            midWonShots = midWonShots + if (shot.wing == Wing.MIDDLE) w else 0,
+            bhDecidedShots = bhDecidedShots + if (shot.wing == Wing.BACKHAND) 1 else 0,
+            bhWonShots = bhWonShots + if (shot.wing == Wing.BACKHAND) w else 0,
+            topspinDecidedShots = topspinDecidedShots + if (shot.spinType == SpinType.TOPSPIN) 1 else 0,
+            topspinWonShots = topspinWonShots + if (shot.spinType == SpinType.TOPSPIN) w else 0,
+            chopDecidedShots = chopDecidedShots + if (shot.spinType == SpinType.CHOP) 1 else 0,
+            chopWonShots = chopWonShots + if (shot.spinType == SpinType.CHOP) w else 0,
+            flatDecidedShots = flatDecidedShots + if (shot.spinType == SpinType.FLAT) 1 else 0,
+            flatWonShots = flatWonShots + if (shot.spinType == SpinType.FLAT) w else 0,
+            heavyLoopDecidedShots = heavyLoopDecidedShots + if (shot.strokeTier == StrokeTier.HEAVY_LOOP) 1 else 0,
+            heavyLoopWonShots = heavyLoopWonShots + if (shot.strokeTier == StrokeTier.HEAVY_LOOP) w else 0,
+            lightTopspinDecidedShots = lightTopspinDecidedShots + if (shot.strokeTier == StrokeTier.LIGHT_TOPSPIN) 1 else 0,
+            lightTopspinWonShots = lightTopspinWonShots + if (shot.strokeTier == StrokeTier.LIGHT_TOPSPIN) w else 0,
+            fastDriveDecidedShots = fastDriveDecidedShots + if (shot.strokeTier == StrokeTier.FAST_DRIVE) 1 else 0,
+            fastDriveWonShots = fastDriveWonShots + if (shot.strokeTier == StrokeTier.FAST_DRIVE) w else 0,
+            flatBlockDecidedShots = flatBlockDecidedShots + if (shot.strokeTier == StrokeTier.FLAT_BLOCK) 1 else 0,
+            flatBlockWonShots = flatBlockWonShots + if (shot.strokeTier == StrokeTier.FLAT_BLOCK) w else 0,
+            pushLightChopDecidedShots = pushLightChopDecidedShots + if (shot.strokeTier == StrokeTier.PUSH_LIGHT_CHOP) 1 else 0,
+            pushLightChopWonShots = pushLightChopWonShots + if (shot.strokeTier == StrokeTier.PUSH_LIGHT_CHOP) w else 0,
+            heavyChopDecidedShots = heavyChopDecidedShots + if (shot.strokeTier == StrokeTier.HEAVY_CHOP) 1 else 0,
+            heavyChopWonShots = heavyChopWonShots + if (shot.strokeTier == StrokeTier.HEAVY_CHOP) w else 0
+        )
+    }
+}
+
+// Room entity aggregating all free-hit practice (non-match) shots for a single calendar day.
+@Entity(
+    tableName = "free_practice_days",
+    indices = [
+        Index("localWeek"),
+        Index("localMonth")
+    ]
+)
+data class FreePracticeDayEntity(
+    // Local calendar date bucket (yyyy-MM-dd) serving as the primary key.
+    @PrimaryKey val localDate: String,
+    // Local ISO week bucket (yyyy-Www).
+    val localWeek: String,
+    // Local calendar month bucket (yyyy-MM).
+    val localMonth: String,
+    // Aggregated free-hit practice shot, speed, spin, category, and rally-length metrics.
+    @Embedded val stats: SessionStatsEmbedded = SessionStatsEmbedded()
+)
+
+// Room entity representing a multiplayer match with pre-aggregated local and opponent statistics.
+@Entity(
+    tableName = "matches",
+    indices = [
+        Index("localDate"),
+        Index("localWeek"),
+        Index("localMonth"),
+        Index("startedAtMs"),
+        Index("opponentName")
+    ]
+)
+data class MatchEntity(
+    // Unique match ID supplied by the ETT server payload.
+    @PrimaryKey val matchId: String,
+    // Local calendar date bucket (yyyy-MM-dd) when the match started.
+    val localDate: String,
+    // Local ISO week bucket (yyyy-Www) when the match started.
+    val localWeek: String,
+    // Local calendar month bucket (yyyy-MM) when the match started.
+    val localMonth: String,
+    // Opponent's display name for this match.
+    val opponentName: String,
+    // Opponent's ELO rating string at match time, if provided.
+    val opponentElo: String?,
+    // Opponent's detected dominant hand (RIGHT or LEFT), if known.
+    val opponentHand: String? = null,
+    // Whether the match was a ranked game.
+    val isRanked: Boolean,
+    // True if the local player won, false if lost, or null if unfinished.
+    val isWinner: Boolean?,
+    // Number of completed games/sets won by the local player.
+    val localSetsWon: Int = 0,
+    // Number of completed games/sets won by the opponent.
+    val opponentSetsWon: Int = 0,
+    // Normalized set-by-set score string in local-opponent order (e.g. "11-8, 11-9").
+    val roundScores: String? = null,
+    // Match start timestamp in epoch milliseconds.
+    val startedAtMs: Long,
+    // Match end or latest update timestamp in epoch milliseconds.
+    val endedAtMs: Long,
+    // Local player's aggregated shot, speed, spin, category, and rally-length metrics.
+    @Embedded val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
+    // Local player's point-level serve, receive, ace, and rally-length win metrics.
+    @Embedded val pointWins: PointWinStatsEmbedded = PointWinStatsEmbedded(),
+    // Local player's per-category decided/won shot counts.
+    @Embedded val shotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded(),
+    // Opponent's aggregated shot, speed, spin, category, and rally-length metrics.
+    @Embedded(prefix = "opp_") val opponentStats: SessionStatsEmbedded = SessionStatsEmbedded(),
+    // Opponent's per-category decided/won shot counts.
+    @Embedded(prefix = "opp_") val opponentShotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
+)
