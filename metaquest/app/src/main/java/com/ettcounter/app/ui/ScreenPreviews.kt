@@ -111,7 +111,6 @@ fun HistoryWinRatesZoneSpinPreview() {
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
             isSyncing = false,
-            initialHistoryWinRatesExpanded = true,
             initialWinRateTab = WinRateDetailTab.ZONE_SPIN,
             scrollFraction = 0.55f
         )
@@ -128,7 +127,6 @@ fun HistoryWinRatesServeTypesPreview() {
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
             isSyncing = false,
-            initialHistoryWinRatesExpanded = true,
             initialWinRateTab = WinRateDetailTab.SERVE_TYPES,
             scrollFraction = 0.55f
         )
@@ -145,7 +143,6 @@ fun HistoryWinRatesStrokeTiersPreview() {
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
             isSyncing = false,
-            initialHistoryWinRatesExpanded = true,
             initialWinRateTab = WinRateDetailTab.STROKE_TIERS,
             scrollFraction = 0.55f
         )
@@ -162,7 +159,6 @@ fun HistoryWinRatesRallyLengthPreview() {
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
             isSyncing = false,
-            initialHistoryWinRatesExpanded = true,
             initialWinRateTab = WinRateDetailTab.RALLY_LENGTH,
             scrollFraction = 0.55f
         )
@@ -179,7 +175,6 @@ fun HistoryMonthListsBottomPreview() {
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyMonthUiState,
             isSyncing = false,
-            initialHistoryWinRatesExpanded = true,
             scrollFraction = 1f
         )
     }

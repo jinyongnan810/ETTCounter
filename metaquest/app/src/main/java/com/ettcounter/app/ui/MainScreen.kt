@@ -111,7 +111,6 @@ internal fun MainScreenContent(
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
     initialShowWinRateHelp: Boolean = false,
-    initialHistoryWinRatesExpanded: Boolean = false,
     initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
@@ -168,7 +167,6 @@ internal fun MainScreenContent(
                     MainTab.HISTORY -> HistoryAndStatsContent(
                         history = history,
                         statusBanner = statusBanner,
-                        initialWinRatesExpanded = initialHistoryWinRatesExpanded,
                         initialWinRateTab = initialWinRateTab,
                         initialMatchPov = initialMatchPov,
                         scrollFraction = scrollFraction,
@@ -412,7 +410,6 @@ private fun TodayContent(
 private fun HistoryAndStatsContent(
     history: HistoryUiState,
     statusBanner: @Composable () -> Unit,
-    initialWinRatesExpanded: Boolean = false,
     initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
@@ -613,7 +610,6 @@ private fun HistoryAndStatsContent(
 
         MatchShotWinRatesCard(
             winRates = history.matchShotWinRates,
-            initiallyExpanded = initialWinRatesExpanded,
             initialTab = initialWinRateTab,
             onShowHelp = onShowWinRateHelp
         )

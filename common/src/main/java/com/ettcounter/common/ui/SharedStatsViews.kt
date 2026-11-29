@@ -35,8 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -118,11 +116,11 @@ fun rememberPreviewableScrollState(scrollFraction: Float): ScrollState {
         else -> (scrollFraction * 900f).roundToInt()
     }
     val state = rememberScrollState(initialOffset)
-    LaunchedEffect(scrollFraction, state.maxValue) {
-        if (scrollFraction <= 0f) {
-            if (state.value != 0) state.scrollTo(0)
-        } else if (state.maxValue in 1 until Int.MAX_VALUE) {
-            state.scrollTo((state.maxValue * scrollFraction.coerceIn(0f, 1f)).roundToInt())
+    if (scrollFraction > 0f) {
+        LaunchedEffect(scrollFraction, state.maxValue) {
+            if (state.maxValue in 1 until Int.MAX_VALUE) {
+                state.scrollTo((state.maxValue * scrollFraction.coerceIn(0f, 1f)).roundToInt())
+            }
         }
     }
     return state
@@ -565,16 +563,14 @@ fun ShotProfileContent(
     }
 }
 
-// Displays glanceable match win-rate KPIs with an expandable categorized detail panel.
+// Displays glanceable match win-rate KPIs with an always-visible categorized detail panel.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MatchShotWinRatesCard(
     winRates: MatchShotWinRateSummary,
-    initiallyExpanded: Boolean = false,
     initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     onShowHelp: () -> Unit = {}
 ) {
-    var isExpanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
     val hasData = winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0
@@ -595,14 +591,8 @@ fun MatchShotWinRatesCard(
                     tint = EttColors.TextSecondary
                 )
             },
-            trailing = if (hasDecidedData && !isCompact) {
-                {
-                    MatchWinRatesTrailingBadges(
-                        winRates = winRates,
-                        isExpanded = isExpanded,
-                        onToggleExpand = { isExpanded = !isExpanded }
-                    )
-                }
+            trailing = if (hasDecidedData) {
+                { MatchWinRateOverallBadge(winRates = winRates) }
             } else null
         ) {
             when {
@@ -625,20 +615,6 @@ fun MatchShotWinRatesCard(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (isCompact) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                MatchWinRatesTrailingBadges(
-                                    winRates = winRates,
-                                    isExpanded = isExpanded,
-                                    onToggleExpand = { isExpanded = !isExpanded }
-                                )
-                            }
-                        }
-
                         // 4 Glanceable KPI Tiles (Row on wide, 2x2 on compact phones)
                         if (isCompact) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -726,17 +702,16 @@ fun MatchShotWinRatesCard(
                             }
                         }
 
-                        // Expandable Detailed Breakdown with Segmented Category Switcher
-                        AnimatedVisibility(visible = isExpanded) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(EttColors.Background.copy(alpha = 0.55f))
-                                    .border(1.dp, EttColors.Border, RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
+                        // Detailed Breakdown with Segmented Category Switcher
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(EttColors.Background.copy(alpha = 0.55f))
+                                .border(1.dp, EttColors.Border, RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1023,62 +998,26 @@ fun MatchShotWinRatesCard(
                         }
                     }
                 }
-            }
         }
     }
 }
 
 @Composable
-private fun MatchWinRatesTrailingBadges(
-    winRates: MatchShotWinRateSummary,
-    isExpanded: Boolean,
-    onToggleExpand: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun MatchWinRateOverallBadge(winRates: MatchShotWinRateSummary) {
+    val overallColor = winRateColor(winRates.overall)
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(overallColor.copy(alpha = 0.14f))
+            .border(1.dp, overallColor.copy(alpha = 0.45f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        val overallColor = winRateColor(winRates.overall)
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(overallColor.copy(alpha = 0.14f))
-                .border(1.dp, overallColor.copy(alpha = 0.45f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.match_winrate_overall_badge, winRates.overall.winRatePct),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = overallColor
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(EttColors.SurfaceVariant)
-                .border(1.dp, EttColors.Border, CircleShape)
-                .clickable(onClick = onToggleExpand)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = stringResource(
-                    if (isExpanded) R.string.action_hide_details else R.string.action_show_details
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = EttColors.Middle
-            )
-            Icon(
-                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = null,
-                tint = EttColors.Middle,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+        Text(
+            text = stringResource(R.string.match_winrate_overall_badge, winRates.overall.winRatePct),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = overallColor
+        )
     }
 }
 
@@ -2699,7 +2638,6 @@ fun MatchDetailView(
 
         MatchShotWinRatesCard(
             winRates = activeWinRates,
-            initiallyExpanded = true,
             initialTab = initialWinRateTab,
             onShowHelp = onShowWinRateHelp
         )

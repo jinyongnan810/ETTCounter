@@ -150,7 +150,6 @@ internal fun AndroidMainScreenContent(
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
     initialShowWinRateHelp: Boolean = false,
-    initialHistoryWinRatesExpanded: Boolean = false,
     initialWinRateTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
@@ -220,7 +219,6 @@ internal fun AndroidMainScreenContent(
                             layoutTier = layoutTier,
                             useMasterDetail = useMasterDetail,
                             statusBanner = statusBanner,
-                            initialWinRatesExpanded = initialHistoryWinRatesExpanded,
                             initialWinRateTab = initialWinRateTab,
                             initialMatchPov = initialMatchPov,
                             scrollFraction = scrollFraction,
@@ -644,7 +642,6 @@ private fun AndroidHistoryContent(
     layoutTier: WindowLayoutTier,
     useMasterDetail: Boolean,
     statusBanner: @Composable () -> Unit,
-    initialWinRatesExpanded: Boolean,
     initialWinRateTab: WinRateDetailTab,
     initialMatchPov: MatchPov,
     scrollFraction: Float,
@@ -907,7 +904,6 @@ private fun AndroidHistoryContent(
 
         MatchShotWinRatesCard(
             winRates = history.matchShotWinRates,
-            initiallyExpanded = initialWinRatesExpanded,
             initialTab = initialWinRateTab,
             onShowHelp = onShowWinRateHelp
         )
