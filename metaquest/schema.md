@@ -9,7 +9,7 @@ ETTCounter persists pre-analyzed **Eleven Table Tennis** statistics in a local S
 - **Exported Room schema:** [`5.json`](app/schemas/com.ettcounter.app.data.db.EttCounterDatabase/5.json)
 - **Current schema version:** `5`
 
-> **Design Note:** Raw per-shot (`shot_events`) and per-point (`match_points`) tables were removed in v5 in favor of pre-aggregated session statistics (`free_practice_days` and `matches`) to keep annual database growth around ~2–3 MB/year instead of ~250–300 MB/year. See [`0001-pre-aggregated-session-statistics.md`](docs/decisions/0001-pre-aggregated-session-statistics.md).
+> **Design Note:** Raw per-shot (`shot_events`) and per-point (`match_points`) tables were removed in v5 in favor of pre-aggregated session statistics (`free_practice_days` and `matches`) to keep annual database growth around ~2–3 MB/year instead of ~250–300 MB/year. See [`0001-pre-aggregated-session-statistics.md`](../docs/decisions/0001-pre-aggregated-session-statistics.md).
 
 ---
 
