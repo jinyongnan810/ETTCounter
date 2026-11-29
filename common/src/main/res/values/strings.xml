@@ -108,6 +108,7 @@
     <string name="period_badge_serves">Serves</string>
     <string name="period_badge_rallies">Rallies</string>
     <string name="period_badge_matches">Matches</string>
+    <string name="period_badge_matches_record_value">%1$d (%2$dW-%3$dL)</string>
     <string name="period_summary_days_badge">%1$d active days</string>
     <string name="period_summary_details">Days: %1$d · Matches: %2$d · Peak %3$.1f m/s</string>
     <string name="chart_title_day">Activity Heatmap</string>
@@ -163,7 +164,6 @@
     <string name="practice_kpi_zones">Zone Share</string>
     <string name="practice_group_volume">Shot &amp; Rally Volume</string>
     <string name="practice_group_rally_length">Rally Length (Between Tosses)</string>
-    <string name="practice_label_toss_rallies">Toss-Started Rallies</string>
     <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
     <string name="practice_empty_rallies">No toss-started rallies recorded</string>
     <string name="tooltip_practice_serves">Serves struck right after a serve toss during free practice or warmup.</string>

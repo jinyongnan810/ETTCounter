@@ -108,6 +108,7 @@
     <string name="period_badge_serves">サーブ</string>
     <string name="period_badge_rallies">ラリー</string>
     <string name="period_badge_matches">試合</string>
+    <string name="period_badge_matches_record_value">%1$d (%2$d勝%3$d敗)</string>
     <string name="period_summary_days_badge">プレイ日数 %1$d日</string>
     <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
     <string name="chart_title_day">アクティビティ</string>
@@ -163,7 +164,6 @@
     <string name="practice_kpi_zones">エリア比率</string>
     <string name="practice_group_volume">打球・ラリー内訳</string>
     <string name="practice_group_rally_length">ラリー長（トス間合計打数）</string>
-    <string name="practice_label_toss_rallies">トス開始ラリー</string>
     <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
     <string name="practice_empty_rallies">トス開始ラリーの記録なし</string>
     <string name="tooltip_practice_serves">フリー練習やウォームアップでトス直後に打たれたサーブ数です。</string>

@@ -79,6 +79,7 @@ import com.ettcounter.common.ui.CalendarLegend
 import com.ettcounter.common.ui.ConnectionHelpDialog
 import com.ettcounter.common.ui.ConnectionStatusBanner
 import com.ettcounter.common.ui.ConnectionStatusPill
+import com.ettcounter.common.ui.DEFAULT_QUEST_IP_PREFIX
 import com.ettcounter.common.ui.DayActivitySelection
 import com.ettcounter.common.ui.DayInPeriodCardRow
 import com.ettcounter.common.ui.FreePracticeCardRow
@@ -130,6 +131,7 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
     val questHostInput by viewModel.questHostInput.collectAsStateWithLifecycle()
     val resolvedEndpointDisplay by viewModel.resolvedEndpointDisplay.collectAsStateWithLifecycle()
     val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
+    val ipSetupDismissed by viewModel.ipSetupDismissed.collectAsStateWithLifecycle()
 
     AndroidMainScreenContent(
         connectionState = connectionState,
@@ -140,10 +142,12 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
         questHostInput = questHostInput,
         resolvedEndpointDisplay = resolvedEndpointDisplay,
         diagnosticsDismissed = diagnosticsDismissed,
+        ipSetupDismissed = ipSetupDismissed,
         onSelectTab = viewModel::selectTab,
         onSyncNow = viewModel::syncNow,
         onSaveQuestHost = viewModel::saveQuestHost,
         onDismissDiagnostics = viewModel::dismissDiagnosticsPanel,
+        onDismissIpSetup = viewModel::dismissIpSetupPanel,
         onSelectTodayActivity = viewModel::selectTodayActivity,
         onSelectGranularity = viewModel::selectGranularity,
         onPrevPeriod = viewModel::selectPreviousPeriod,
@@ -165,6 +169,7 @@ internal fun AndroidMainScreenContent(
     questHostInput: String = "",
     resolvedEndpointDisplay: String? = null,
     diagnosticsDismissed: Boolean = false,
+    ipSetupDismissed: Boolean = false,
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
     initialShowWinRateHelp: Boolean = false,
@@ -176,6 +181,7 @@ internal fun AndroidMainScreenContent(
     onSyncNow: () -> Unit = {},
     onSaveQuestHost: (String) -> Boolean = { true },
     onDismissDiagnostics: () -> Unit = {},
+    onDismissIpSetup: () -> Unit = {},
     onSelectTodayActivity: (DayActivitySelection?) -> Unit = {},
     onSelectGranularity: (PeriodGranularity) -> Unit = {},
     onPrevPeriod: () -> Unit = {},
@@ -212,7 +218,9 @@ internal fun AndroidMainScreenContent(
                 onSaveHost = onSaveQuestHost,
                 onEditIp = { showSettings = true },
                 diagnosticsDismissed = diagnosticsDismissed,
-                onDismissDiagnostics = onDismissDiagnostics
+                onDismissDiagnostics = onDismissDiagnostics,
+                ipSetupDismissed = ipSetupDismissed,
+                onDismissIpSetup = onDismissIpSetup
             )
         }
 
@@ -578,19 +586,15 @@ private fun AndroidTodayContent(
         val wins = today.matches.count { it.isWinner == true }
         val losses = today.matches.count { it.isWinner == false }
 
-        val totalSubtitle = if (wins + losses > 0) {
-            stringResource(R.string.subtitle_serves_rallies_matches_record, serves, totalRally, matchesCount, wins, losses)
-        } else {
-            stringResource(R.string.subtitle_serves_rallies_matches, serves, totalRally, matchesCount)
-        }
-
         HeroZoneSummaryRow(
             totalRally = totalRally,
             serves = serves,
             forehand = forehand,
             middle = middle,
             backhand = backhand,
-            totalSubtitle = totalSubtitle
+            matchesCount = matchesCount,
+            wins = wins,
+            losses = losses
         )
 
         val shotProfileCard: @Composable (Modifier) -> Unit = { cardMod ->
@@ -1045,7 +1049,9 @@ private fun AndroidSettingsDialog(
     onSaveHost: (String) -> Boolean,
     onClearAll: () -> Unit
 ) {
-    var hostInput by remember(savedHostInput) { mutableStateOf(savedHostInput) }
+    var hostInput by remember(savedHostInput) {
+        mutableStateOf(savedHostInput.ifBlank { DEFAULT_QUEST_IP_PREFIX })
+    }
     var hostError by remember { mutableStateOf(false) }
     var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
 

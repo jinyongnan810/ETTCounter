@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +75,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ettcounter.common.R
@@ -109,6 +113,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 const val COLLAPSED_LIST_LIMIT = 8
+const val DEFAULT_QUEST_IP_PREFIX = "192.168."
 
 // Category tabs shown inside the expanded win-rate and practice breakdown panels.
 enum class WinRateDetailTab(@StringRes val labelRes: Int) {
@@ -180,14 +185,17 @@ fun ConnectionStatusBanner(
     onSaveHost: ((String) -> Boolean)? = null,
     onEditIp: (() -> Unit)? = null,
     diagnosticsDismissed: Boolean = false,
-    onDismissDiagnostics: (() -> Unit)? = null
+    onDismissDiagnostics: (() -> Unit)? = null,
+    ipSetupDismissed: Boolean = false,
+    onDismissIpSetup: (() -> Unit)? = null
 ) {
     when (connectionState) {
         ServerConnectionState.HostNotConfigured -> {
-            if (onSaveHost != null) {
+            if (onSaveHost != null && !ipSetupDismissed) {
                 QuestIpSetupCard(
                     initialHostInput = savedHostInput,
-                    onSubmitHost = onSaveHost
+                    onSubmitHost = onSaveHost,
+                    onDismiss = onDismissIpSetup
                 )
             }
         }
@@ -236,9 +244,12 @@ fun ConnectionStatusBanner(
 fun QuestIpSetupCard(
     initialHostInput: String,
     onSubmitHost: (String) -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null
 ) {
-    var hostInput by remember(initialHostInput) { mutableStateOf(initialHostInput) }
+    var hostInput by remember(initialHostInput) {
+        mutableStateOf(initialHostInput.ifBlank { DEFAULT_QUEST_IP_PREFIX })
+    }
     var showError by remember { mutableStateOf(false) }
 
     val submit = {
@@ -259,7 +270,8 @@ fun QuestIpSetupCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
@@ -276,20 +288,27 @@ fun QuestIpSetupCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ip_setup_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = EttColors.TextPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.ip_setup_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = EttColors.TextSecondary
+                Text(
+                    text = stringResource(R.string.ip_setup_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onDismiss != null) {
+                    QuestIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        onClick = onDismiss,
+                        size = 30.dp
                     )
                 }
             }
+            Text(
+                text = stringResource(R.string.ip_setup_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = EttColors.TextSecondary
+            )
 
             OutlinedTextField(
                 value = hostInput,
@@ -437,7 +456,51 @@ fun ConnectionStatusPill(
     }
 }
 
+// Lays out weighted cards in a single row at their exact natural max height (safe with FlowRow wrapping).
+@Composable
+private fun EqualHeightCardRow(
+    weights: List<Float>,
+    spacing: Dp = 10.dp,
+    modifier: Modifier = Modifier,
+    cards: List<@Composable () -> Unit>
+) {
+    SubcomposeLayout(modifier = modifier.fillMaxWidth()) { constraints ->
+        val spacingPx = spacing.roundToPx()
+        val totalSpacingPx = spacingPx * (cards.size - 1).coerceAtLeast(0)
+        val availableWidth = (constraints.maxWidth - totalSpacingPx).coerceAtLeast(0)
+        val totalWeight = weights.sum().coerceAtLeast(0.001f)
+        val widths = weights.mapIndexed { idx, w ->
+            if (idx == weights.lastIndex) {
+                val used = weights.dropLast(1).sumOf { (availableWidth * (it / totalWeight)).roundToInt() }
+                (availableWidth - used).coerceAtLeast(0)
+            } else {
+                (availableWidth * (w / totalWeight)).roundToInt().coerceAtLeast(0)
+            }
+        }
+        val rowHeight = cards.mapIndexed { idx, content ->
+            val w = widths[idx]
+            subcompose("measure_$idx", content).maxOfOrNull {
+                it.measure(Constraints(minWidth = w, maxWidth = w)).height
+            } ?: 0
+        }.maxOrNull() ?: 0
+        val placeables = cards.mapIndexed { idx, content ->
+            val w = widths[idx]
+            subcompose("place_$idx", content).map {
+                it.measure(Constraints.fixed(width = w, height = rowHeight))
+            }
+        }
+        layout(constraints.maxWidth, rowHeight) {
+            var x = 0
+            placeables.forEachIndexed { idx, list ->
+                list.forEach { it.placeRelative(x, 0) }
+                x += widths[idx] + spacingPx
+            }
+        }
+    }
+}
+
 // Displays 4 glanceable hero cards in a 4-column row on wide screens or a 2x2 grid on narrow phones.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HeroZoneSummaryRow(
     totalRally: Int,
@@ -445,107 +508,100 @@ fun HeroZoneSummaryRow(
     forehand: Int,
     middle: Int,
     backhand: Int,
-    totalSubtitle: String
+    matchesCount: Int? = null,
+    wins: Int = 0,
+    losses: Int = 0
 ) {
     val denom = totalRally.coerceAtLeast(1)
     val totalShots = serves + totalRally
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= 560.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HeroCounterCard(
-                    title = stringResource(R.string.card_serves_rallies_title),
-                    count = totalShots,
-                    subtitle = totalSubtitle,
-                    accent = EttColors.TextPrimary,
-                    tooltip = stringResource(R.string.tooltip_serves_rallies),
-                    progress = null,
-                    modifier = Modifier.weight(1.2f)
-                )
-                HeroCounterCard(
-                    title = stringResource(R.string.card_forehand_title),
-                    count = forehand,
-                    pct = if (totalRally > 0) forehand * 100f / denom else 0f,
-                    accent = EttColors.Forehand,
-                    tooltip = stringResource(Wing.FOREHAND.tooltipRes),
-                    progress = if (totalRally > 0) forehand.toFloat() / denom else 0f,
-                    modifier = Modifier.weight(1f)
-                )
-                HeroCounterCard(
-                    title = stringResource(R.string.card_middle_title),
-                    count = middle,
-                    pct = if (totalRally > 0) middle * 100f / denom else 0f,
-                    accent = EttColors.Middle,
-                    tooltip = stringResource(Wing.MIDDLE.tooltipRes),
-                    progress = if (totalRally > 0) middle.toFloat() / denom else 0f,
-                    modifier = Modifier.weight(1f)
-                )
-                HeroCounterCard(
-                    title = stringResource(R.string.card_backhand_title),
-                    count = backhand,
-                    pct = if (totalRally > 0) backhand * 100f / denom else 0f,
-                    accent = EttColors.Backhand,
-                    tooltip = stringResource(Wing.BACKHAND.tooltipRes),
-                    progress = if (totalRally > 0) backhand.toFloat() / denom else 0f,
-                    modifier = Modifier.weight(1f)
+    val servesRalliesCapsules: @Composable () -> Unit = {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StatCountChip(
+                label = stringResource(R.string.period_badge_serves),
+                valueText = serves.toString()
+            )
+            StatCountChip(
+                label = stringResource(R.string.period_badge_rallies),
+                valueText = totalRally.toString()
+            )
+            if (matchesCount != null) {
+                val matchValue = if (wins + losses > 0) {
+                    stringResource(R.string.period_badge_matches_record_value, matchesCount, wins, losses)
+                } else {
+                    matchesCount.toString()
+                }
+                StatCountChip(
+                    label = stringResource(R.string.period_badge_matches),
+                    valueText = matchValue
                 )
             }
+        }
+    }
+
+    val servesRalliesCard: @Composable () -> Unit = {
+        HeroCounterCard(
+            title = stringResource(R.string.card_serves_rallies_title),
+            count = totalShots,
+            subtitleContent = servesRalliesCapsules,
+            accent = EttColors.TextPrimary,
+            tooltip = stringResource(R.string.tooltip_serves_rallies),
+            progress = null,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+    val forehandCard: @Composable () -> Unit = {
+        HeroCounterCard(
+            title = stringResource(R.string.card_forehand_title),
+            count = forehand,
+            pct = if (totalRally > 0) forehand * 100f / denom else 0f,
+            accent = EttColors.Forehand,
+            tooltip = stringResource(Wing.FOREHAND.tooltipRes),
+            progress = if (totalRally > 0) forehand.toFloat() / denom else 0f,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+    val middleCard: @Composable () -> Unit = {
+        HeroCounterCard(
+            title = stringResource(R.string.card_middle_title),
+            count = middle,
+            pct = if (totalRally > 0) middle * 100f / denom else 0f,
+            accent = EttColors.Middle,
+            tooltip = stringResource(Wing.MIDDLE.tooltipRes),
+            progress = if (totalRally > 0) middle.toFloat() / denom else 0f,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+    val backhandCard: @Composable () -> Unit = {
+        HeroCounterCard(
+            title = stringResource(R.string.card_backhand_title),
+            count = backhand,
+            pct = if (totalRally > 0) backhand * 100f / denom else 0f,
+            accent = EttColors.Backhand,
+            tooltip = stringResource(Wing.BACKHAND.tooltipRes),
+            progress = if (totalRally > 0) backhand.toFloat() / denom else 0f,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth >= 560.dp) {
+            EqualHeightCardRow(
+                weights = listOf(1.2f, 1f, 1f, 1f),
+                cards = listOf(servesRalliesCard, forehandCard, middleCard, backhandCard)
+            )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    HeroCounterCard(
-                        title = stringResource(R.string.card_serves_rallies_title),
-                        count = totalShots,
-                        subtitle = totalSubtitle,
-                        accent = EttColors.TextPrimary,
-                        tooltip = stringResource(R.string.tooltip_serves_rallies),
-                        progress = null,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                    HeroCounterCard(
-                        title = stringResource(R.string.card_forehand_title),
-                        count = forehand,
-                        pct = if (totalRally > 0) forehand * 100f / denom else 0f,
-                        accent = EttColors.Forehand,
-                        tooltip = stringResource(Wing.FOREHAND.tooltipRes),
-                        progress = if (totalRally > 0) forehand.toFloat() / denom else 0f,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    HeroCounterCard(
-                        title = stringResource(R.string.card_middle_title),
-                        count = middle,
-                        pct = if (totalRally > 0) middle * 100f / denom else 0f,
-                        accent = EttColors.Middle,
-                        tooltip = stringResource(Wing.MIDDLE.tooltipRes),
-                        progress = if (totalRally > 0) middle.toFloat() / denom else 0f,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                    HeroCounterCard(
-                        title = stringResource(R.string.card_backhand_title),
-                        count = backhand,
-                        pct = if (totalRally > 0) backhand * 100f / denom else 0f,
-                        accent = EttColors.Backhand,
-                        tooltip = stringResource(Wing.BACKHAND.tooltipRes),
-                        progress = if (totalRally > 0) backhand.toFloat() / denom else 0f,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                }
+                EqualHeightCardRow(
+                    weights = listOf(1f, 1f),
+                    cards = listOf(servesRalliesCard, forehandCard)
+                )
+                EqualHeightCardRow(
+                    weights = listOf(1f, 1f),
+                    cards = listOf(middleCard, backhandCard)
+                )
             }
         }
     }
@@ -570,17 +626,17 @@ fun PeriodSummaryCardContent(stats: PeriodCountStats) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            PeriodCountChip(
+            StatCountChip(
                 label = stringResource(R.string.period_badge_serves),
-                count = stats.serveCount
+                valueText = stats.serveCount.toString()
             )
-            PeriodCountChip(
+            StatCountChip(
                 label = stringResource(R.string.period_badge_rallies),
-                count = stats.totalRallyShots
+                valueText = stats.totalRallyShots.toString()
             )
-            PeriodCountChip(
+            StatCountChip(
                 label = stringResource(R.string.period_badge_matches),
-                count = stats.matchCount
+                valueText = stats.matchCount.toString()
             )
         }
 
@@ -601,7 +657,7 @@ fun PeriodSummaryCardContent(stats: PeriodCountStats) {
 }
 
 @Composable
-private fun PeriodCountChip(label: String, count: Int) {
+private fun StatCountChip(label: String, valueText: String) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -619,7 +675,7 @@ private fun PeriodCountChip(label: String, count: Int) {
             softWrap = false
         )
         Text(
-            text = count.toString(),
+            text = valueText,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = EttColors.TextPrimary,
@@ -2197,12 +2253,7 @@ fun FreePracticeDetailView(
                             serves = freePractice.serveCount,
                             forehand = freePractice.forehandCount,
                             middle = freePractice.middleCount,
-                            backhand = freePractice.backhandCount,
-                            totalSubtitle = stringResource(
-                                R.string.subtitle_serves_rallies,
-                                freePractice.serveCount,
-                                freePractice.totalRallyShots
-                            )
+                            backhand = freePractice.backhandCount
                         )
 
                         SectionCard(
@@ -2767,12 +2818,6 @@ fun FreePracticeBreakdownCard(
                                             accent = EttColors.TextPrimary,
                                             stats = CategoryShareStat(distribution.totalRallyShots, totalStrokes),
                                             tooltip = stringResource(R.string.tooltip_rally)
-                                        ),
-                                        ShareRateItem(
-                                            label = stringResource(R.string.practice_label_toss_rallies),
-                                            accent = EttColors.Forehand,
-                                            stats = CategoryShareStat(distribution.totalRallies, distribution.totalRallies),
-                                            tooltip = stringResource(R.string.tooltip_practice_rallies)
                                         )
                                     )
                                 )
@@ -3004,12 +3049,7 @@ fun MatchDetailView(
                             serves = activeStats.serveCount,
                             forehand = activeStats.forehandCount,
                             middle = activeStats.middleCount,
-                            backhand = activeStats.backhandCount,
-                            totalSubtitle = stringResource(
-                                R.string.subtitle_serves_rallies,
-                                activeStats.serveCount,
-                                activeStats.totalRallyShots
-                            )
+                            backhand = activeStats.backhandCount
                         )
 
                         SectionCard(
@@ -3306,6 +3346,7 @@ fun HeroCounterCard(
     modifier: Modifier = Modifier,
     pct: Float? = null,
     subtitle: String? = null,
+    subtitleContent: (@Composable () -> Unit)? = null,
     progress: Float? = null
 ) {
     val borderColor = if (progress != null) accent.copy(alpha = 0.42f) else EttColors.Border
@@ -3376,6 +3417,8 @@ fun HeroCounterCard(
                         )
                     }
                 }
+            } else if (subtitleContent != null) {
+                subtitleContent()
             } else if (subtitle != null) {
                 Text(
                     text = subtitle,

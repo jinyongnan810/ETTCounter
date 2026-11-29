@@ -15,6 +15,7 @@ class QuestEndpointStore(private val context: Context) {
 
     private val questHostKey = stringPreferencesKey("quest_host_input")
     private val diagnosticsDismissedKey = booleanPreferencesKey("diagnostics_dismissed")
+    private val ipSetupDismissedKey = booleanPreferencesKey("ip_setup_dismissed")
 
     // Emits the stored raw Quest IP/host input, or empty string when not configured.
     val rawHostFlow: Flow<String> = context.questSettingsDataStore.data.map { prefs ->
@@ -24,6 +25,11 @@ class QuestEndpointStore(private val context: Context) {
     // Emits whether the user has permanently dismissed the connection-failed diagnostics panel.
     val diagnosticsDismissedFlow: Flow<Boolean> = context.questSettingsDataStore.data.map { prefs ->
         prefs[diagnosticsDismissedKey] ?: false
+    }
+
+    // Emits whether the user has permanently dismissed the Quest IP setup onboarding panel.
+    val ipSetupDismissedFlow: Flow<Boolean> = context.questSettingsDataStore.data.map { prefs ->
+        prefs[ipSetupDismissedKey] ?: false
     }
 
     // Saves or clears the stored Quest IP/host input.
@@ -42,6 +48,13 @@ class QuestEndpointStore(private val context: Context) {
     suspend fun setDiagnosticsDismissed(dismissed: Boolean) {
         context.questSettingsDataStore.edit { prefs ->
             prefs[diagnosticsDismissedKey] = dismissed
+        }
+    }
+
+    // Persists whether the Quest IP setup panel has been closed by the user.
+    suspend fun setIpSetupDismissed(dismissed: Boolean) {
+        context.questSettingsDataStore.edit { prefs ->
+            prefs[ipSetupDismissedKey] = dismissed
         }
     }
 }

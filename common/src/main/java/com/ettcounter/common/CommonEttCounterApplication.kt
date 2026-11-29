@@ -38,6 +38,10 @@ open class CommonEttCounterApplication(
     private val _diagnosticsDismissed = MutableStateFlow(false)
     val diagnosticsDismissed: StateFlow<Boolean> = _diagnosticsDismissed.asStateFlow()
 
+    // Persisted flag tracking whether the Quest IP setup banner was dismissed by the user.
+    private val _ipSetupDismissed = MutableStateFlow(false)
+    val ipSetupDismissed: StateFlow<Boolean> = _ipSetupDismissed.asStateFlow()
+
     // DataStore wrapper persisting the remote Meta Quest host IP.
     val endpointStore: QuestEndpointStore by lazy { QuestEndpointStore(this) }
 
@@ -57,6 +61,7 @@ open class CommonEttCounterApplication(
         super.onCreate()
         appScope.launch {
             _diagnosticsDismissed.value = endpointStore.diagnosticsDismissedFlow.first()
+            _ipSetupDismissed.value = endpointStore.ipSetupDismissedFlow.first()
             if (requiresRemoteQuestHost) {
                 val initial = endpointStore.rawHostFlow.first()
                 _questHostInput.value = initial
@@ -108,5 +113,11 @@ open class CommonEttCounterApplication(
     suspend fun dismissDiagnosticsPanel() {
         _diagnosticsDismissed.value = true
         endpointStore.setDiagnosticsDismissed(true)
+    }
+
+    // Marks the Quest IP setup panel as permanently dismissed by the user.
+    suspend fun dismissIpSetupPanel() {
+        _ipSetupDismissed.value = true
+        endpointStore.setIpSetupDismissed(true)
     }
 }

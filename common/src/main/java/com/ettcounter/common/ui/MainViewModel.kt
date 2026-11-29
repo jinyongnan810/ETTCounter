@@ -123,6 +123,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Whether the user has permanently dismissed the connection-failed diagnostics panel.
     val diagnosticsDismissed: StateFlow<Boolean> = app.diagnosticsDismissed
 
+    // Whether the user has permanently dismissed the Quest IP setup onboarding panel.
+    val ipSetupDismissed: StateFlow<Boolean> = app.ipSetupDismissed
+
     // Today's local date key (yyyy-MM-dd), refreshed on sync to handle midnight rollovers.
     private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
     // Mutable state backing the currently drilled-down activity on the Today tab.
@@ -432,6 +435,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissDiagnosticsPanel() {
         viewModelScope.launch(Dispatchers.IO) {
             app.dismissDiagnosticsPanel()
+        }
+    }
+
+    // Permanently hides the Quest IP setup onboarding panel after the user closes it.
+    fun dismissIpSetupPanel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.dismissIpSetupPanel()
         }
     }
 
