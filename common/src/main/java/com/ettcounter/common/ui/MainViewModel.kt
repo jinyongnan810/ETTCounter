@@ -68,12 +68,18 @@ sealed interface DayActivitySelection {
 
 // Combined UI state backing the History & Stats tab.
 data class HistoryUiState(
-    // Active time aggregation granularity (Day, Week, Month, or All-Time).
+    // Active time aggregation granularity (Day, Week, Month, or Year).
     val granularity: PeriodGranularity = PeriodGranularity.DAY,
     // Ordered list of aggregated period rows for the selected granularity.
     val periodStatsList: List<PeriodCountStats> = emptyList(),
-    // Index of the currently inspected period within periodStatsList.
+    // Index of the currently inspected period within periodStatsList (or -1 if zero-data calendar period).
     val selectedPeriodIndex: Int = 0,
+    // Active period bucket key (date, ISO week, month, or year) even when that bucket has zero shots.
+    val selectedPeriodKey: String? = null,
+    // Whether stepping backward to an older period is available.
+    val canGoPreviousPeriod: Boolean = false,
+    // Whether stepping forward to a newer period is available.
+    val canGoNextPeriod: Boolean = false,
     // Aggregated stats for the currently selected period, or null if empty.
     val selectedPeriodStats: PeriodCountStats? = null,
     // Sub-period or historical stats rendered in the stacked bar chart.
@@ -170,8 +176,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Mutable state backing the active history granularity filter.
     private val _granularity = MutableStateFlow(PeriodGranularity.DAY)
-    // Mutable state backing the selected period index in the history list.
-    private val _selectedPeriodIndex = MutableStateFlow(0)
+    // Mutable state backing the selected period key in the history view (null defaults to newest).
+    private val _selectedPeriodKey = MutableStateFlow<String?>(null)
     // Mutable state backing the currently drilled-down day activity (free practice or match).
     private val _selectedActivity = MutableStateFlow<DayActivitySelection?>(null)
     // Mutable state tracking whether a log sync operation is currently running.
@@ -185,8 +191,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val weeklyStatsFlow = dao.observeWeeklyStats()
     // Stream of monthly stats rows from Room.
     private val monthlyStatsFlow = dao.observeMonthlyStats()
-    // Stream of all-time aggregate stats from Room.
-    private val allTimeStatsFlow = dao.observeAllTimeStats()
+    // Stream of calendar-year stats rows from Room.
+    private val yearlyStatsFlow = dao.observeYearlyStats()
 
     // Maps the selected granularity to the corresponding Room stats list flow.
     private val periodStatsListFlow: Flow<List<PeriodCountStats>> = _granularity.flatMapLatest { g ->
@@ -194,13 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PeriodGranularity.DAY -> dailyStatsFlow
             PeriodGranularity.WEEK -> weeklyStatsFlow
             PeriodGranularity.MONTH -> monthlyStatsFlow
-            PeriodGranularity.ALL_TIME -> allTimeStatsFlow.map { all ->
-                if (all.totalRallyShots > 0 || all.serveCount > 0 || all.matchCount > 0) {
-                    listOf(all)
-                } else {
-                    emptyList()
-                }
-            }
+            PeriodGranularity.YEAR -> yearlyStatsFlow
         }
     }
 
@@ -208,19 +208,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedPeriodKeyFlow: Flow<Pair<PeriodGranularity, String?>> = combine(
         _granularity,
         periodStatsListFlow,
-        _selectedPeriodIndex
-    ) { gran, list, idx ->
-        val safeIdx = idx.coerceIn(0, (list.size - 1).coerceAtLeast(0))
-        gran to list.getOrNull(safeIdx)?.periodKey
+        _selectedPeriodKey
+    ) { gran, list, requestedKey ->
+        gran to resolveActivePeriodKey(gran, list, requestedKey)
     }
 
-    // Streams the daily, weekly, or monthly comparison bars displayed in the history chart.
+    // Streams the daily, weekly, monthly, or yearly comparison bars displayed in the history chart.
     private val chartBreakdownFlow: Flow<List<PeriodCountStats>> = selectedPeriodKeyFlow.flatMapLatest { (gran, _) ->
         when (gran) {
             PeriodGranularity.DAY -> dailyStatsFlow.map { it.reversed() }
             PeriodGranularity.WEEK -> weeklyStatsFlow.map { it.reversed() }
             PeriodGranularity.MONTH -> monthlyStatsFlow.map { it.reversed() }
-            PeriodGranularity.ALL_TIME -> monthlyStatsFlow.map { it.reversed() }
+            PeriodGranularity.YEAR -> yearlyStatsFlow.map { it.reversed() }
         }
     }
 
@@ -246,13 +245,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Streams active days within the selected Week, Month, or All-Time period (newest first).
+    // Streams active days within the selected Week, Month, or Year period (newest first).
     private val daysInPeriodFlow: Flow<List<PeriodCountStats>> = selectedPeriodKeyFlow.flatMapLatest { (gran, key) ->
         when (gran) {
             PeriodGranularity.DAY -> flowOf(emptyList())
             PeriodGranularity.WEEK -> if (key != null) dao.observeDailyBreakdownInWeek(key).map { it.reversed() } else flowOf(emptyList())
             PeriodGranularity.MONTH -> if (key != null) dao.observeDailyBreakdownInMonth(key).map { it.reversed() } else flowOf(emptyList())
-            PeriodGranularity.ALL_TIME -> dailyStatsFlow
+            PeriodGranularity.YEAR -> if (key != null) dao.observeDailyBreakdownInYear(key).map { it.reversed() } else flowOf(emptyList())
         }
     }
 
@@ -269,7 +268,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private data class PeriodHeaderState(
         val granularity: PeriodGranularity,
         val periodStatsList: List<PeriodCountStats>,
-        val selectedPeriodIndex: Int,
+        val requestedPeriodKey: String?,
         val chartBreakdown: List<PeriodCountStats>,
         val matchShotWinRates: MatchShotWinRateSummary
     )
@@ -285,11 +284,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val periodHeaderStateFlow: Flow<PeriodHeaderState> = combine(
         _granularity,
         periodStatsListFlow,
-        _selectedPeriodIndex,
+        _selectedPeriodKey,
         chartBreakdownFlow,
         matchShotWinRatesFlow
-    ) { gran, list, rawIdx, chartData, matchWinRates ->
-        PeriodHeaderState(gran, list, rawIdx, chartData, matchWinRates)
+    ) { gran, list, requestedKey, chartData, matchWinRates ->
+        PeriodHeaderState(gran, list, requestedKey, chartData, matchWinRates)
     }
 
     private val dayActivityStateFlow: Flow<DayActivityState> = combine(
@@ -306,15 +305,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         periodHeaderStateFlow,
         dayActivityStateFlow
     ) { header, dayState ->
-        val safeIdx = header.selectedPeriodIndex.coerceIn(0, (header.periodStatsList.size - 1).coerceAtLeast(0))
-        val selectedStats = header.periodStatsList.getOrNull(safeIdx)
+        val activeKey = resolveActivePeriodKey(header.granularity, header.periodStatsList, header.requestedPeriodKey)
+        val matchedIdx = if (activeKey != null) {
+            header.periodStatsList.indexOfFirst { it.periodKey == activeKey }
+        } else {
+            -1
+        }
+        val selectedStats = if (matchedIdx >= 0) header.periodStatsList[matchedIdx] else null
+        val (canPrev, canNext) = computeStepBounds(header.granularity, header.periodStatsList, activeKey, matchedIdx)
         val selectedMatch = (dayState.selectedActivity as? DayActivitySelection.Match)?.let { sel ->
             dayState.matches.firstOrNull { it.matchId == sel.matchId }
         }
         HistoryUiState(
             granularity = header.granularity,
             periodStatsList = header.periodStatsList,
-            selectedPeriodIndex = safeIdx,
+            selectedPeriodIndex = matchedIdx.coerceAtLeast(0),
+            selectedPeriodKey = activeKey,
+            canGoPreviousPeriod = canPrev,
+            canGoNextPeriod = canNext,
             selectedPeriodStats = selectedStats,
             chartBreakdown = header.chartBreakdown,
             freePracticeForSelectedDay = dayState.freePractice,
@@ -327,6 +335,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HistoryUiState())
 
+    private fun resolveActivePeriodKey(
+        granularity: PeriodGranularity,
+        list: List<PeriodCountStats>,
+        requestedKey: String?
+    ): String? {
+        return if (granularity == PeriodGranularity.DAY) {
+            if (requestedKey != null && list.any { it.periodKey == requestedKey }) {
+                requestedKey
+            } else {
+                list.firstOrNull()?.periodKey
+            }
+        } else {
+            requestedKey ?: list.firstOrNull()?.periodKey ?: TimeBucketFormatter.currentPeriodKey(granularity)
+        }
+    }
+
+    private fun computeStepBounds(
+        granularity: PeriodGranularity,
+        list: List<PeriodCountStats>,
+        activeKey: String?,
+        matchedIdx: Int
+    ): Pair<Boolean, Boolean> {
+        if (activeKey == null) return false to false
+        if (granularity == PeriodGranularity.DAY) {
+            val canPrev = matchedIdx >= 0 && matchedIdx + 1 < list.size
+            val canNext = matchedIdx > 0
+            return canPrev to canNext
+        }
+        val minBase = when (granularity) {
+            PeriodGranularity.WEEK -> "2020-W01"
+            PeriodGranularity.MONTH -> "2020-01"
+            PeriodGranularity.YEAR -> "2020"
+            PeriodGranularity.DAY -> ""
+        }
+        val earliestData = list.lastOrNull()?.periodKey
+        val minKey = if (earliestData != null && earliestData < minBase) earliestData else minBase
+        val currentKey = TimeBucketFormatter.currentPeriodKey(granularity)
+        val latestData = list.firstOrNull()?.periodKey
+        val maxKey = if (latestData != null && latestData > currentKey) latestData else currentKey
+        return (activeKey > minKey) to (activeKey < maxKey)
+    }
+
     // Switches the active top-level UI tab.
     fun selectTab(tab: MainTab) {
         _selectedTab.value = tab
@@ -335,51 +385,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Changes the history granularity and resets period and activity selections.
     fun selectGranularity(granularity: PeriodGranularity) {
         _granularity.value = granularity
-        _selectedPeriodIndex.value = 0
+        _selectedPeriodKey.value = null
         _selectedActivity.value = null
     }
 
-    // Steps backward to an older period in the history list.
+    // Steps backward to an older period in the history view.
     fun selectPreviousPeriod() {
-        val listSize = historyState.value.periodStatsList.size
-        if (_selectedPeriodIndex.value + 1 < listSize) {
-            _selectedPeriodIndex.value += 1
+        val state = historyState.value
+        if (!state.canGoPreviousPeriod) return
+        val targetKey = if (state.granularity == PeriodGranularity.DAY) {
+            state.periodStatsList.getOrNull(state.selectedPeriodIndex + 1)?.periodKey
+        } else {
+            state.selectedPeriodKey?.let { TimeBucketFormatter.stepPeriodKey(state.granularity, it, -1) }
+        }
+        if (targetKey != null) {
+            _selectedPeriodKey.value = targetKey
             _selectedActivity.value = null
         }
     }
 
-    // Steps forward to a newer period in the history list.
+    // Steps forward to a newer period in the history view.
     fun selectNextPeriod() {
-        if (_selectedPeriodIndex.value > 0) {
-            _selectedPeriodIndex.value -= 1
+        val state = historyState.value
+        if (!state.canGoNextPeriod) return
+        val targetKey = if (state.granularity == PeriodGranularity.DAY) {
+            state.periodStatsList.getOrNull(state.selectedPeriodIndex - 1)?.periodKey
+        } else {
+            state.selectedPeriodKey?.let { TimeBucketFormatter.stepPeriodKey(state.granularity, it, +1) }
+        }
+        if (targetKey != null) {
+            _selectedPeriodKey.value = targetKey
             _selectedActivity.value = null
         }
     }
 
-    // Selects a period by key or drills into Day/Month view when tapping a breakdown bar or day row.
+    // Selects a period by key or drills into Day view when tapping an active day row.
     fun selectPeriodByKey(periodKey: String) {
-        val idx = historyState.value.periodStatsList.indexOfFirst { it.periodKey == periodKey }
-        if (idx >= 0) {
-            _selectedPeriodIndex.value = idx
-            _selectedActivity.value = null
-        } else if (periodKey.length == 10) {
+        if (periodKey.length == 10 && _granularity.value != PeriodGranularity.DAY) {
             _granularity.value = PeriodGranularity.DAY
-            _selectedPeriodIndex.value = 0
+            _selectedPeriodKey.value = periodKey
             _selectedActivity.value = null
-            viewModelScope.launch {
-                val daily = dailyStatsFlow.first()
-                val dayIdx = daily.indexOfFirst { it.periodKey == periodKey }
-                if (dayIdx >= 0) _selectedPeriodIndex.value = dayIdx
-            }
-        } else if (periodKey.length == 7 && _granularity.value == PeriodGranularity.ALL_TIME) {
-            _granularity.value = PeriodGranularity.MONTH
-            _selectedPeriodIndex.value = 0
+        } else {
+            _selectedPeriodKey.value = periodKey
             _selectedActivity.value = null
-            viewModelScope.launch {
-                val monthly = monthlyStatsFlow.first()
-                val monthIdx = monthly.indexOfFirst { it.periodKey == periodKey }
-                if (monthIdx >= 0) _selectedPeriodIndex.value = monthIdx
-            }
         }
     }
 

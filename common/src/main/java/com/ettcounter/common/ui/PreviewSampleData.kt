@@ -517,6 +517,12 @@ object PreviewSampleData {
         PeriodCountStats("2026-04", 2410, 1150, 1020, 240, 280, 1380, 590, 440, 14, 8, 7.9f, 14.2f, 89.5f, 40.5f, 31.2f)
     )
 
+    val yearlyStats: List<PeriodCountStats> = listOf(
+        PeriodCountStats("2026", 28396, 13724, 11869, 2803, 3316, 16650, 6698, 5048, 174, 89, 8.5f, 16.4f, 112.5f, 54.0f, 41.2f),
+        PeriodCountStats("2025", 19420, 9380, 8110, 1930, 2280, 11240, 4680, 3500, 118, 62, 8.1f, 15.2f, 98.5f, 46.0f, 35.0f),
+        PeriodCountStats("2024", 11250, 5410, 4720, 1120, 1310, 6420, 2780, 2050, 68, 38, 7.7f, 14.1f, 88.0f, 40.0f, 31.0f)
+    )
+
     val todayUiState = TodayUiState(
         localDate = SELECTED_DATE,
         stats = todayStats,
@@ -538,6 +544,9 @@ object PreviewSampleData {
         granularity = PeriodGranularity.DAY,
         periodStatsList = novemberDailyStats.reversed(),
         selectedPeriodIndex = 0,
+        selectedPeriodKey = SELECTED_DATE,
+        canGoPreviousPeriod = true,
+        canGoNextPeriod = false,
         selectedPeriodStats = todayStats,
         chartBreakdown = novemberDailyStats,
         freePracticeForSelectedDay = todayFreePractice,
@@ -550,6 +559,9 @@ object PreviewSampleData {
         granularity = PeriodGranularity.WEEK,
         periodStatsList = weeklyStats,
         selectedPeriodIndex = 0,
+        selectedPeriodKey = weeklyStats.first().periodKey,
+        canGoPreviousPeriod = true,
+        canGoNextPeriod = false,
         selectedPeriodStats = weeklyStats.first(),
         chartBreakdown = weeklyStats.reversed(),
         daysInSelectedPeriod = novemberDailyStats.takeLast(4).reversed(),
@@ -560,8 +572,24 @@ object PreviewSampleData {
         granularity = PeriodGranularity.MONTH,
         periodStatsList = monthlyStats,
         selectedPeriodIndex = 0,
+        selectedPeriodKey = monthlyStats.first().periodKey,
+        canGoPreviousPeriod = true,
+        canGoNextPeriod = false,
         selectedPeriodStats = monthlyStats.first(),
         chartBreakdown = monthlyStats.reversed(),
+        daysInSelectedPeriod = novemberDailyStats.reversed(),
+        matchShotWinRates = matchWinRates
+    )
+
+    val historyYearUiState = HistoryUiState(
+        granularity = PeriodGranularity.YEAR,
+        periodStatsList = yearlyStats,
+        selectedPeriodIndex = 0,
+        selectedPeriodKey = yearlyStats.first().periodKey,
+        canGoPreviousPeriod = true,
+        canGoNextPeriod = false,
+        selectedPeriodStats = yearlyStats.first(),
+        chartBreakdown = yearlyStats.reversed(),
         daysInSelectedPeriod = novemberDailyStats.reversed(),
         matchShotWinRates = matchWinRates
     )

@@ -184,8 +184,8 @@ enum class PeriodGranularity(
     WEEK(R.string.granularity_week),
     // Group statistics by calendar month.
     MONTH(R.string.granularity_month),
-    // Aggregate all recorded data together.
-    ALL_TIME(R.string.granularity_all_time)
+    // Group statistics by calendar year.
+    YEAR(R.string.granularity_year)
 }
 
 // Represents the current status of log syncing from the ETT HTTP server.

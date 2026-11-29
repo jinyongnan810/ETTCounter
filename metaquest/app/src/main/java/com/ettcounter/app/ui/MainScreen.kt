@@ -79,6 +79,7 @@ import com.ettcounter.common.ui.components.QuestPillButton
 import com.ettcounter.common.ui.components.QuestSegmentedControl
 import com.ettcounter.common.ui.rememberPreviewableScrollState
 import com.ettcounter.common.ui.theme.EttColors
+import com.ettcounter.common.util.TimeBucketFormatter
 
 // Root Compose screen coordinating the Quest top bar, diagnostics banners, tabs, and spatial modals.
 @Composable
@@ -461,6 +462,11 @@ private fun HistoryAndStatsContent(
     ) {
         statusBanner()
 
+        val activePeriodKey = history.selectedPeriodKey ?: history.selectedPeriodStats?.periodKey
+        val weekRangeSubtitle = if (history.granularity == PeriodGranularity.WEEK && activePeriodKey != null) {
+            TimeBucketFormatter.formatIsoWeekDateRange(activePeriodKey)
+        } else null
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -481,21 +487,32 @@ private fun HistoryAndStatsContent(
                     icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = stringResource(R.string.cd_previous_period),
                     onClick = onPrevPeriod,
-                    enabled = history.selectedPeriodIndex + 1 < history.periodStatsList.size,
+                    enabled = history.canGoPreviousPeriod,
                     size = 34.dp
                 )
-                Text(
-                    text = history.selectedPeriodStats?.periodKey ?: stringResource(R.string.label_no_data),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EttColors.TextPrimary,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(horizontal = 4.dp)
-                )
+                ) {
+                    Text(
+                        text = activePeriodKey ?: stringResource(R.string.label_no_data),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.TextPrimary
+                    )
+                    if (weekRangeSubtitle != null) {
+                        Text(
+                            text = weekRangeSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EttColors.TextSecondary
+                        )
+                    }
+                }
                 QuestIconButton(
                     icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = stringResource(R.string.cd_next_period),
                     onClick = onNextPeriod,
-                    enabled = history.selectedPeriodIndex > 0,
+                    enabled = history.canGoNextPeriod,
                     size = 34.dp
                 )
             }
@@ -505,6 +522,36 @@ private fun HistoryAndStatsContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            SectionCard(
+                title = stringResource(
+                    when (history.granularity) {
+                        PeriodGranularity.DAY -> R.string.chart_title_day
+                        PeriodGranularity.WEEK -> R.string.chart_title_week
+                        PeriodGranularity.MONTH -> R.string.chart_title_month
+                        PeriodGranularity.YEAR -> R.string.chart_title_year
+                    }
+                ),
+                trailing = if (history.granularity == PeriodGranularity.DAY) {
+                    { CalendarLegend() }
+                } else null,
+                modifier = Modifier.weight(1.1f)
+            ) {
+                if (history.granularity == PeriodGranularity.DAY) {
+                    MonthCalendarChart(
+                        items = history.chartBreakdown,
+                        selectedKey = activePeriodKey,
+                        onSelectPeriod = onSelectPeriodKey
+                    )
+                } else {
+                    PeriodStackedBarChart(
+                        granularity = history.granularity,
+                        items = history.chartBreakdown,
+                        selectedKey = activePeriodKey,
+                        onSelectPeriod = onSelectPeriodKey
+                    )
+                }
+            }
+
             val selectedStats = history.selectedPeriodStats
             SectionCard(
                 title = stringResource(R.string.section_period_summary, stringResource(history.granularity.labelRes)),
@@ -579,35 +626,6 @@ private fun HistoryAndStatsContent(
                     }
                 }
             }
-
-            SectionCard(
-                title = stringResource(
-                    when (history.granularity) {
-                        PeriodGranularity.DAY -> R.string.chart_title_day
-                        PeriodGranularity.WEEK -> R.string.chart_title_week
-                        PeriodGranularity.MONTH -> R.string.chart_title_month
-                        PeriodGranularity.ALL_TIME -> R.string.chart_title_all_time
-                    }
-                ),
-                trailing = if (history.granularity == PeriodGranularity.DAY) {
-                    { CalendarLegend() }
-                } else null,
-                modifier = Modifier.weight(1.1f)
-            ) {
-                if (history.granularity == PeriodGranularity.DAY) {
-                    MonthCalendarChart(
-                        items = history.chartBreakdown,
-                        selectedKey = history.selectedPeriodStats?.periodKey,
-                        onSelectPeriod = onSelectPeriodKey
-                    )
-                } else {
-                    PeriodStackedBarChart(
-                        items = history.chartBreakdown,
-                        selectedKey = history.selectedPeriodStats?.periodKey,
-                        onSelectPeriod = onSelectPeriodKey
-                    )
-                }
-            }
         }
 
         MatchShotWinRatesCard(
@@ -657,7 +675,7 @@ private fun HistoryAndStatsContent(
                             PeriodGranularity.DAY -> R.string.period_list_title_day
                             PeriodGranularity.WEEK -> R.string.period_list_title_week
                             PeriodGranularity.MONTH -> R.string.period_list_title_month
-                            PeriodGranularity.ALL_TIME -> R.string.period_list_title_all_time
+                            PeriodGranularity.YEAR -> R.string.period_list_title_year
                         },
                         history.periodStatsList.size
                     ),
@@ -670,7 +688,7 @@ private fun HistoryAndStatsContent(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         visiblePeriods.forEach { p ->
-                            val isSel = p.periodKey == history.selectedPeriodStats?.periodKey
+                            val isSel = p.periodKey == activePeriodKey
                             PeriodSummaryRow(
                                 period = p,
                                 isSelected = isSel,

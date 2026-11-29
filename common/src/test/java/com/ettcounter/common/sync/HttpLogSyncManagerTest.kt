@@ -490,6 +490,7 @@ class HttpLogSyncManagerTest {
         override fun observeDailyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         override fun observeWeeklyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         override fun observeMonthlyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        override fun observeYearlyStats(): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         override fun observeAllTimeStats(): Flow<PeriodCountStats> = flowOf(
             PeriodCountStats("ALL", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, 0f, 0f)
         )
@@ -498,6 +499,7 @@ class HttpLogSyncManagerTest {
         )
         override fun observeDailyBreakdownInWeek(localWeek: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         override fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
+        override fun observeDailyBreakdownInYear(localYear: String): Flow<List<PeriodCountStats>> = flowOf(emptyList())
         override fun observeMatchPeriodWinRates(granularity: String, periodKey: String): Flow<MatchPeriodWinRateProjection> =
             flowOf(MatchPeriodWinRateProjection())
         override fun observeFreePracticeDay(localDate: String): Flow<FreePracticeDayEntity?> = flowOf(null)

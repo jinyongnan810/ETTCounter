@@ -256,6 +256,49 @@ interface EttCounterDao {
     )
     fun observeMonthlyStats(): Flow<List<PeriodCountStats>>
 
+    // Streams yearly aggregated shot and match statistics ordered from newest to oldest year.
+    @Query(
+        """
+        SELECT
+            periodKey,
+            SUM(totalRallyShots) AS totalRallyShots,
+            SUM(forehandCount) AS forehandCount,
+            SUM(backhandCount) AS backhandCount,
+            SUM(middleCount) AS middleCount,
+            SUM(serveCount) AS serveCount,
+            SUM(topspinCount) AS topspinCount,
+            SUM(chopCount) AS chopCount,
+            SUM(flatCount) AS flatCount,
+            SUM(matchCount) AS matchCount,
+            COUNT(DISTINCT localDate) AS activeDaysCount,
+            CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
+            MAX(maxSpeedMps) AS maxSpeedMps,
+            MAX(maxTopRevPerSec) AS maxTopRevPerSec,
+            MAX(maxBackRevPerSec) AS maxBackRevPerSec,
+            MAX(maxSideRevPerSec) AS maxSideRevPerSec
+        FROM (
+            SELECT
+                SUBSTR(localDate, 1, 4) AS periodKey, localDate,
+                totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
+                topspinCount, chopCount, flatCount,
+                0 AS matchCount,
+                sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
+            FROM free_practice_days
+            UNION ALL
+            SELECT
+                SUBSTR(localDate, 1, 4) AS periodKey, localDate,
+                totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
+                topspinCount, chopCount, flatCount,
+                1 AS matchCount,
+                sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
+            FROM matches
+        )
+        GROUP BY periodKey
+        ORDER BY periodKey DESC
+        """
+    )
+    fun observeYearlyStats(): Flow<List<PeriodCountStats>>
+
     // Streams all-time aggregated shot and match statistics across all recorded days.
     @Query(
         """
@@ -428,6 +471,51 @@ interface EttCounterDao {
     )
     fun observeDailyBreakdownInMonth(localMonth: String): Flow<List<PeriodCountStats>>
 
+    // Streams daily breakdown stats within a given calendar year ordered chronologically.
+    @Query(
+        """
+        SELECT
+            periodKey,
+            SUM(totalRallyShots) AS totalRallyShots,
+            SUM(forehandCount) AS forehandCount,
+            SUM(backhandCount) AS backhandCount,
+            SUM(middleCount) AS middleCount,
+            SUM(serveCount) AS serveCount,
+            SUM(topspinCount) AS topspinCount,
+            SUM(chopCount) AS chopCount,
+            SUM(flatCount) AS flatCount,
+            SUM(matchCount) AS matchCount,
+            1 AS activeDaysCount,
+            CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
+            MAX(maxSpeedMps) AS maxSpeedMps,
+            MAX(maxTopRevPerSec) AS maxTopRevPerSec,
+            MAX(maxBackRevPerSec) AS maxBackRevPerSec,
+            MAX(maxSideRevPerSec) AS maxSideRevPerSec
+        FROM (
+            SELECT
+                localDate AS periodKey,
+                totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
+                topspinCount, chopCount, flatCount,
+                0 AS matchCount,
+                sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
+            FROM free_practice_days
+            WHERE SUBSTR(localDate, 1, 4) = :localYear
+            UNION ALL
+            SELECT
+                localDate AS periodKey,
+                totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
+                topspinCount, chopCount, flatCount,
+                1 AS matchCount,
+                sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
+            FROM matches
+            WHERE SUBSTR(localDate, 1, 4) = :localYear
+        )
+        GROUP BY periodKey
+        ORDER BY periodKey ASC
+        """
+    )
+    fun observeDailyBreakdownInYear(localYear: String): Flow<List<PeriodCountStats>>
+
     // Streams aggregated match-only win-rate statistics across the requested granularity & periodKey.
     @Query(
         """
@@ -532,7 +620,7 @@ interface EttCounterDao {
             COALESCE(SUM(heavyChopWonShots), 0) AS heavyChopWonShots
         FROM matches
         WHERE (
-            :granularity = 'ALL_TIME'
+            (:granularity = 'YEAR' AND SUBSTR(localDate, 1, 4) = :periodKey)
             OR (:granularity = 'DAY' AND localDate = :periodKey)
             OR (:granularity = 'WEEK' AND localWeek = :periodKey)
             OR (:granularity = 'MONTH' AND localMonth = :periodKey)

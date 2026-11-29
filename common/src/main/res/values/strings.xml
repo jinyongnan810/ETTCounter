@@ -97,7 +97,7 @@
     <string name="granularity_day">Day</string>
     <string name="granularity_week">Week</string>
     <string name="granularity_month">Month</string>
-    <string name="granularity_all_time">All Time</string>
+    <string name="granularity_year">Year</string>
     <string name="label_no_data">No Data</string>
     <string name="section_period_summary">%1$s Summary</string>
     <string name="empty_recorded_data">No recorded data yet.</string>
@@ -110,7 +110,7 @@
     <string name="chart_title_day">Activity Heatmap</string>
     <string name="chart_title_week">Weekly Comparison (by Zone)</string>
     <string name="chart_title_month">Monthly Comparison (by Zone)</string>
-    <string name="chart_title_all_time">All-Time Monthly Trend</string>
+    <string name="chart_title_year">Yearly Comparison (by Zone)</string>
     <string name="calendar_month_format">MMMM yyyy</string>
     <string name="cd_previous_month">Previous Month</string>
     <string name="cd_next_month">Next Month</string>
@@ -131,7 +131,7 @@
     <string name="period_list_title_day">All Days (%1$d)</string>
     <string name="period_list_title_week">All Weeks (%1$d)</string>
     <string name="period_list_title_month">All Months (%1$d)</string>
-    <string name="period_list_title_all_time">All Time (%1$d)</string>
+    <string name="period_list_title_year">All Years (%1$d)</string>
     <string name="period_row_subtitle">%1$d matches · %2$d srv</string>
     <string name="period_row_counts">%1$d (FH %2$d / Mid %3$d / BH %4$d)</string>
     <string name="shots_count_short">%1$d shots</string>

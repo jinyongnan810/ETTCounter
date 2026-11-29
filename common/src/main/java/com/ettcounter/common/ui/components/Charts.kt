@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,8 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ettcounter.common.R
 import com.ettcounter.common.data.db.PeriodCountStats
+import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.ui.theme.EttColors
+import com.ettcounter.common.util.TimeBucketFormatter
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -433,122 +437,214 @@ fun StackedRatioBar(
     }
 }
 
-// Renders an interactive stacked bar chart of forehand/middle/backhand counts across periods.
+private const val BAR_PAGE_SIZE = 7
+private const val MIN_SEVEN_BAR_PAGES = 12
+
+private fun zeroPeriodCountStats(periodKey: String): PeriodCountStats = PeriodCountStats(
+    periodKey = periodKey,
+    totalRallyShots = 0,
+    forehandCount = 0,
+    backhandCount = 0,
+    middleCount = 0,
+    serveCount = 0,
+    topspinCount = 0,
+    chopCount = 0,
+    flatCount = 0,
+    matchCount = 0,
+    activeDaysCount = 0,
+    avgSpeedMps = 0f,
+    maxSpeedMps = 0f,
+    maxTopRevPerSec = 0f,
+    maxBackRevPerSec = 0f,
+    maxSideRevPerSec = 0f
+)
+
+// Builds chronological 7-bar pages (including zero-shot periods) ordered oldest page -> newest page.
+internal fun buildSevenBarPages(
+    granularity: PeriodGranularity,
+    items: List<PeriodCountStats>,
+    selectedKey: String?,
+    referenceDate: LocalDate = LocalDate.now()
+): List<List<PeriodCountStats>> {
+    val byKey = items.associateBy { it.periodKey }
+    val currentKey = TimeBucketFormatter.currentPeriodKey(granularity, referenceDate)
+    val latestKey = listOfNotNull(
+        currentKey,
+        items.maxOfOrNull { it.periodKey },
+        selectedKey
+    ).maxOrNull() ?: currentKey
+    val earliestCandidate = listOfNotNull(
+        items.minOfOrNull { it.periodKey },
+        selectedKey
+    ).minOrNull() ?: latestKey
+
+    val pagesNewestFirst = mutableListOf<List<PeriodCountStats>>()
+    var pageEndKey = latestKey
+    var pageCount = 0
+    while (pageCount < MIN_SEVEN_BAR_PAGES || pageEndKey >= earliestCandidate) {
+        val pageKeys = (0 until BAR_PAGE_SIZE).mapNotNull { offset ->
+            TimeBucketFormatter.stepPeriodKey(granularity, pageEndKey, -(BAR_PAGE_SIZE - 1 - offset))
+        }
+        if (pageKeys.isEmpty()) break
+        pagesNewestFirst.add(pageKeys.map { key -> byKey[key] ?: zeroPeriodCountStats(key) })
+        pageCount++
+        val prevEnd = TimeBucketFormatter.stepPeriodKey(granularity, pageKeys.first(), -1) ?: break
+        if (prevEnd >= pageEndKey) break
+        pageEndKey = prevEnd
+        if (pageCount >= 200) break
+    }
+    return pagesNewestFirst.reversed()
+}
+
+// Renders an interactive swipeable 7-bar stacked chart of forehand/middle/backhand counts across periods.
 @Composable
 fun PeriodStackedBarChart(
+    granularity: PeriodGranularity,
     items: List<PeriodCountStats>,
     selectedKey: String?,
     onSelectPeriod: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    referenceDate: LocalDate = LocalDate.now()
 ) {
-    val displayItems = items.takeLast(14)
-    val maxTotal = displayItems.maxOfOrNull { it.totalRallyShots }?.coerceAtLeast(1) ?: 1
-
-    if (displayItems.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(150.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(EttColors.SurfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(R.string.empty_chart_history),
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary
-            )
+    val pages = remember(granularity, items, selectedKey, referenceDate) {
+        buildSevenBarPages(
+            granularity = granularity,
+            items = items,
+            selectedKey = selectedKey,
+            referenceDate = referenceDate
+        )
+    }
+    val maxTotal = remember(items) {
+        (items.maxOfOrNull { it.totalRallyShots } ?: 0).coerceAtLeast(1)
+    }
+    val targetPageForSelected = remember(pages, selectedKey) {
+        if (selectedKey == null) {
+            (pages.size - 1).coerceAtLeast(0)
+        } else {
+            val found = pages.indexOfFirst { page -> page.any { it.periodKey == selectedKey } }
+            if (found >= 0) found else (pages.size - 1).coerceAtLeast(0)
         }
-        return
+    }
+    val pagerState = rememberPagerState(
+        initialPage = targetPageForSelected,
+        pageCount = { pages.size }
+    )
+
+    LaunchedEffect(selectedKey, targetPageForSelected) {
+        if (selectedKey != null && targetPageForSelected in pages.indices && pagerState.currentPage != targetPageForSelected) {
+            pagerState.animateScrollToPage(targetPageForSelected)
+        }
     }
 
-    Row(
+    HorizontalPager(
+        state = pagerState,
         modifier = modifier
             .fillMaxWidth()
             .height(168.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(EttColors.SurfaceVariant.copy(alpha = 0.65f))
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        displayItems.forEach { item ->
-            val isSelected = item.periodKey == selectedKey
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(
-                        if (isSelected) EttColors.Middle.copy(alpha = 0.14f) else Color.Transparent
-                    )
-                    .clickable { onSelectPeriod(item.periodKey) }
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                Text(
-                    text = item.totalRallyShots.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) EttColors.TextPrimary else EttColors.TextSecondary,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Canvas(
+    ) { pageIndex ->
+        val displayItems = pages[pageIndex]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            displayItems.forEach { item ->
+                val isSelected = item.periodKey == selectedKey
+                val hasShots = item.totalRallyShots > 0
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.7f)
                         .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (isSelected) EttColors.Middle.copy(alpha = 0.14f) else Color.Transparent
+                        )
+                        .clickable { onSelectPeriod(item.periodKey) }
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
                 ) {
-                    val ratio = item.totalRallyShots.toFloat() / maxTotal.toFloat()
-                    val totalBarH = (size.height * ratio).coerceAtLeast(4f)
-                    val topY = size.height - totalBarH
-                    val fhFrac = if (item.totalRallyShots > 0) {
-                        item.forehandCount.toFloat() / item.totalRallyShots
-                    } else 0f
-                    val bhFrac = if (item.totalRallyShots > 0) {
-                        item.backhandCount.toFloat() / item.totalRallyShots
-                    } else 0f
+                    Text(
+                        text = formatCompactShotCount(item.totalRallyShots),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when {
+                            isSelected -> EttColors.TextPrimary
+                            hasShots -> EttColors.TextSecondary
+                            else -> EttColors.TextSecondary.copy(alpha = 0.55f)
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth(0.7f)
+                            .weight(1f)
+                    ) {
+                        if (!hasShots) {
+                            val stubH = 4f
+                            drawRoundRect(
+                                color = EttColors.Border,
+                                topLeft = Offset(0f, size.height - stubH),
+                                size = Size(size.width, stubH),
+                                cornerRadius = CornerRadius(4f, 4f)
+                            )
+                        } else {
+                            val ratio = item.totalRallyShots.toFloat() / maxTotal.toFloat()
+                            val totalBarH = (size.height * ratio).coerceAtLeast(4f)
+                            val topY = size.height - totalBarH
+                            val fhFrac = item.forehandCount.toFloat() / item.totalRallyShots
+                            val bhFrac = item.backhandCount.toFloat() / item.totalRallyShots
 
-                    val fhH = totalBarH * fhFrac
-                    val bhH = totalBarH * bhFrac
-                    val midH = (totalBarH - fhH - bhH).coerceAtLeast(0f)
+                            val fhH = totalBarH * fhFrac
+                            val bhH = totalBarH * bhFrac
+                            val midH = (totalBarH - fhH - bhH).coerceAtLeast(0f)
 
-                    // Bottom: Forehand, Middle: Middle, Top: Backhand
-                    if (bhH > 0f) {
-                        drawRoundRect(
-                            color = EttColors.Backhand,
-                            topLeft = Offset(0f, topY),
-                            size = Size(size.width, bhH),
-                            cornerRadius = CornerRadius(4f, 4f)
-                        )
+                            // Bottom: Forehand, Middle: Middle, Top: Backhand
+                            if (bhH > 0f) {
+                                drawRoundRect(
+                                    color = EttColors.Backhand,
+                                    topLeft = Offset(0f, topY),
+                                    size = Size(size.width, bhH),
+                                    cornerRadius = CornerRadius(4f, 4f)
+                                )
+                            }
+                            if (midH > 0f) {
+                                drawRect(
+                                    color = EttColors.Middle,
+                                    topLeft = Offset(0f, topY + bhH),
+                                    size = Size(size.width, midH)
+                                )
+                            }
+                            if (fhH > 0f) {
+                                drawRoundRect(
+                                    color = EttColors.Forehand,
+                                    topLeft = Offset(0f, topY + bhH + midH),
+                                    size = Size(size.width, fhH),
+                                    cornerRadius = CornerRadius(4f, 4f)
+                                )
+                            }
+                        }
                     }
-                    if (midH > 0f) {
-                        drawRect(
-                            color = EttColors.Middle,
-                            topLeft = Offset(0f, topY + bhH),
-                            size = Size(size.width, midH)
-                        )
-                    }
-                    if (fhH > 0f) {
-                        drawRoundRect(
-                            color = EttColors.Forehand,
-                            topLeft = Offset(0f, topY + bhH + midH),
-                            size = Size(size.width, fhH),
-                            cornerRadius = CornerRadius(4f, 4f)
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = shortPeriodLabel(item.periodKey),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = when {
+                            isSelected -> EttColors.Middle
+                            hasShots -> EttColors.TextSecondary
+                            else -> EttColors.TextSecondary.copy(alpha = 0.65f)
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = shortPeriodLabel(item.periodKey),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (displayItems.size > 8) 9.sp else 11.sp
-                    ),
-                    color = if (isSelected) EttColors.Middle else EttColors.TextSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
-                )
             }
         }
     }

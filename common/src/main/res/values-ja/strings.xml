@@ -97,7 +97,7 @@
     <string name="granularity_day">日別</string>
     <string name="granularity_week">週別</string>
     <string name="granularity_month">月別</string>
-    <string name="granularity_all_time">全期間</string>
+    <string name="granularity_year">年別</string>
     <string name="label_no_data">データなし</string>
     <string name="section_period_summary">%1$sサマリー</string>
     <string name="empty_recorded_data">記録されたデータはまだありません。</string>
@@ -110,7 +110,7 @@
     <string name="chart_title_day">アクティビティ</string>
     <string name="chart_title_week">週別推移・比較（エリア別）</string>
     <string name="chart_title_month">月別推移・比較（エリア別）</string>
-    <string name="chart_title_all_time">全期間 月別推移</string>
+    <string name="chart_title_year">年別推移・比較（エリア別）</string>
     <string name="calendar_month_format">yyyy年M月</string>
     <string name="cd_previous_month">前の月</string>
     <string name="cd_next_month">次の月</string>
@@ -131,7 +131,7 @@
     <string name="period_list_title_day">すべての日 (%1$d)</string>
     <string name="period_list_title_week">すべての週 (%1$d)</string>
     <string name="period_list_title_month">すべての月 (%1$d)</string>
-    <string name="period_list_title_all_time">全期間 (%1$d)</string>
+    <string name="period_list_title_year">すべての年 (%1$d)</string>
     <string name="period_row_subtitle">%1$d 試合 · サーブ %2$d</string>
     <string name="period_row_counts">%1$d (フォア %2$d / ミドル %3$d / バック %4$d)</string>
     <string name="shots_count_short">%1$d球</string>
