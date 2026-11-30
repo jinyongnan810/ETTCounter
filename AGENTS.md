@@ -1,3 +1,3 @@
 Requirements
-- For logic/ui changes, update for both android and metaquest.
-- Keep consistency between android and metaquest implementations(Except where platform-specific differences are necessary).
+- For logic/ui changes, update for both android, metaquest and ios.
+- Keep consistency between android, metaquest and ios implementations(Except where platform-specific differences are necessary).
