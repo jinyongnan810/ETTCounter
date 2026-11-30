@@ -1,0 +1,665 @@
+import SwiftUI
+
+struct FlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 8
+    var verticalSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var totalWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0, currentX + size.width > maxWidth {
+                currentY += lineHeight + verticalSpacing
+                currentX = 0
+                lineHeight = 0
+            }
+            totalWidth = max(totalWidth, currentX + size.width)
+            currentX += size.width + horizontalSpacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return CGSize(width: proposal.width ?? totalWidth, height: currentY + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        var currentX = bounds.minX
+        var currentY = bounds.minY
+        var lineHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > bounds.minX, currentX + size.width > bounds.maxX {
+                currentY += lineHeight + verticalSpacing
+                currentX = bounds.minX
+                lineHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: currentX, y: currentY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            currentX += size.width + horizontalSpacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
+struct SectionCard<TitleAccessory: View, Trailing: View, Content: View>: View {
+    let title: String
+    @ViewBuilder let titleAccessory: () -> TitleAccessory
+    @ViewBuilder let trailing: () -> Trailing
+    @ViewBuilder let content: () -> Content
+
+    init(
+        title: String,
+        @ViewBuilder titleAccessory: @escaping () -> TitleAccessory = { EmptyView() },
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.titleAccessory = titleAccessory
+        self.trailing = trailing
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(EttColors.textPrimary)
+                        .lineLimit(2)
+                    titleAccessory()
+                }
+                Spacer(minLength: 4)
+                trailing()
+            }
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(EttColors.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(EttColors.border, lineWidth: 1)
+        )
+    }
+}
+
+struct StatTooltipWrapper<Content: View>: View {
+    let title: String
+    let description: String
+    @ViewBuilder let content: () -> Content
+
+    @State private var isPresented = false
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            content()
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $isPresented, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(EttColors.middle)
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(EttColors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: 300, alignment: .leading)
+            .background(EttColors.modalSurface)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+struct ConnectionStatusDot: View {
+    let state: ServerConnectionState
+    let endpointDisplay: String?
+    let onTap: () -> Void
+
+    private var shortHost: String? {
+        guard let endpointDisplay else { return nil }
+        let suffix = ":\(QuestEndpointFormatter.defaultEttPort)"
+        if endpointDisplay.hasSuffix(suffix) {
+            return String(endpointDisplay.dropLast(suffix.count))
+        }
+        return endpointDisplay
+    }
+
+    private var statusInfo: (label: String, color: Color) {
+        switch state {
+        case .synced:
+            if let shortHost {
+                return (L10n.format("status_host_synced", shortHost), EttColors.forehand)
+            }
+            return (L10n.string("status_synced"), EttColors.forehand)
+        case let .syncing(_, fileIndex, totalFiles):
+            return (L10n.format("status_sync_progress", Int64(fileIndex), Int64(totalFiles)), EttColors.middle)
+        case .noLogsFound:
+            if let shortHost {
+                return (L10n.format("status_host_empty", shortHost), EttColors.warning)
+            }
+            return (L10n.string("status_port_empty"), EttColors.warning)
+        case .unreachable:
+            if let shortHost {
+                return (L10n.format("status_host_offline", shortHost), EttColors.error)
+            }
+            return (L10n.string("status_port_offline"), EttColors.error)
+        case .hostNotConfigured:
+            return (L10n.string("status_set_ip"), EttColors.warning)
+        case .idle:
+            return (L10n.string("status_idle"), EttColors.textSecondary)
+        }
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            ZStack {
+                Circle()
+                    .fill(statusInfo.color.opacity(0.22))
+                    .frame(width: 20, height: 20)
+                Circle()
+                    .fill(statusInfo.color)
+                    .frame(width: 10, height: 10)
+            }
+            .frame(width: 28, height: 28)
+        }
+        .accessibilityLabel(statusInfo.label)
+    }
+}
+
+struct ConnectionStatusBanner: View {
+    @Environment(ETTCounterStore.self) private var store
+    let containerWidth: CGFloat
+    let onOpenSettings: () -> Void
+
+    var body: some View {
+        switch store.connectionState {
+        case .hostNotConfigured:
+            if !store.ipSetupDismissed {
+                QuestIpSetupCard(
+                    initialHostInput: store.questHostInput,
+                    containerWidth: containerWidth,
+                    onSubmitHost: { store.saveQuestHost($0) },
+                    onDismiss: { store.dismissIpSetupPanel() }
+                )
+            }
+        case .unreachable, .noLogsFound:
+            if !store.diagnosticsDismissed {
+                SetupDiagnosticsCard(
+                    connectionState: store.connectionState,
+                    remoteEndpoint: store.resolvedEndpointDisplay,
+                    containerWidth: containerWidth,
+                    onRetry: { store.syncNow() },
+                    onEditIp: onOpenSettings,
+                    onDismiss: { store.dismissDiagnosticsPanel() }
+                )
+            }
+        case let .syncing(currentFile, fileIndex, totalFiles):
+            HStack(spacing: 10) {
+                ProgressView()
+                    .tint(EttColors.middle)
+                Text(L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles), currentFile))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EttColors.middle)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(EttColors.middle.opacity(0.14))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(EttColors.middle.opacity(0.45), lineWidth: 1)
+            )
+        case .idle, .synced:
+            EmptyView()
+        }
+    }
+}
+
+struct StepPill: View {
+    let label: String
+    let path: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(EttColors.textPrimary)
+            Text(path)
+                .font(.caption)
+                .foregroundStyle(EttColors.middle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(EttColors.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(EttColors.border, lineWidth: 1)
+        )
+    }
+}
+
+struct QuestIpSetupCard: View {
+    let initialHostInput: String
+    let containerWidth: CGFloat
+    let onSubmitHost: (String) -> Bool
+    let onDismiss: () -> Void
+
+    @State private var hostInput: String = ""
+    @State private var showError: Bool = false
+
+    private var isCompact: Bool { containerWidth < 520 }
+
+    private var helperText: (text: String, isError: Bool) {
+        if showError {
+            return (L10n.string("ip_input_error"), true)
+        }
+        if case let .valid(_, _, baseUrl) = QuestEndpointFormatter.parse(hostInput) {
+            return (L10n.format("settings_quest_endpoint_preview", baseUrl), false)
+        }
+        return (L10n.string("ip_input_helper"), false)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(EttColors.middle.opacity(0.16))
+                        .frame(width: 36, height: 36)
+                    Circle()
+                        .strokeBorder(EttColors.middle.opacity(0.4), lineWidth: 1)
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "wifi")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(EttColors.middle)
+                }
+
+                Text(L10n.string("ip_setup_title"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(EttColors.textPrimary)
+
+                Spacer()
+
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(EttColors.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(EttColors.surfaceVariant))
+                }
+                .accessibilityLabel(L10n.string("cd_close"))
+            }
+
+            Text(L10n.string("ip_setup_desc"))
+                .font(.caption)
+                .foregroundStyle(EttColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.string("ip_input_label"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(showError ? EttColors.error : EttColors.middle)
+
+                TextField(L10n.string("ip_input_placeholder"), text: $hostInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.done)
+                    .onSubmit { submit() }
+                    .onChange(of: hostInput) {
+                        if showError { showError = false }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                    .foregroundStyle(EttColors.textPrimary)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(EttColors.background)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(showError ? EttColors.error : EttColors.border, lineWidth: 1)
+                    )
+
+                Text(helperText.text)
+                    .font(.caption2)
+                    .foregroundStyle(helperText.isError ? EttColors.error : EttColors.textSecondary)
+            }
+
+            if isCompact {
+                VStack(spacing: 8) {
+                    StepPill(
+                        label: L10n.string("diag_step_logging_label"),
+                        path: L10n.string("diag_step_logging_path")
+                    )
+                    StepPill(
+                        label: L10n.string("diag_step_sharing_label"),
+                        path: L10n.string("diag_step_sharing_path")
+                    )
+                }
+            } else {
+                HStack(spacing: 12) {
+                    StepPill(
+                        label: L10n.string("diag_step_logging_label"),
+                        path: L10n.string("diag_step_logging_path")
+                    )
+                    StepPill(
+                        label: L10n.string("diag_step_sharing_label"),
+                        path: L10n.string("diag_step_sharing_path")
+                    )
+                }
+            }
+
+            Button(action: submit) {
+                Text(L10n.string("action_connect_sync"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color(hex: 0x052E16))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Capsule().fill(EttColors.forehand))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(EttColors.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(EttColors.middle.opacity(0.45), lineWidth: 1)
+        )
+        .onAppear {
+            hostInput = initialHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : initialHostInput
+        }
+        .onChange(of: initialHostInput) { _, newValue in
+            hostInput = newValue.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : newValue
+        }
+    }
+
+    private func submit() {
+        let ok = onSubmitHost(hostInput)
+        if case .valid = QuestEndpointFormatter.parse(hostInput) {
+            showError = !ok
+        } else {
+            showError = true
+        }
+    }
+}
+
+struct SetupDiagnosticsCard: View {
+    let connectionState: ServerConnectionState
+    let remoteEndpoint: String?
+    let containerWidth: CGFloat
+    let onRetry: () -> Void
+    let onEditIp: () -> Void
+    let onDismiss: () -> Void
+
+    private var isUnreachable: Bool {
+        if case .unreachable = connectionState { return true }
+        return false
+    }
+
+    private var isCompact: Bool { containerWidth < 520 }
+
+    private var titleText: String {
+        if let remoteEndpoint {
+            return L10n.format(isUnreachable ? "diag_title_remote_unreachable" : "diag_title_remote_no_logs", remoteEndpoint)
+        }
+        return L10n.string(isUnreachable ? "diag_title_unreachable" : "diag_title_no_logs")
+    }
+
+    private var detailText: String {
+        if let remoteEndpoint {
+            return L10n.format(isUnreachable ? "diag_detail_remote_unreachable" : "diag_detail_remote_no_logs", remoteEndpoint)
+        }
+        return L10n.string(isUnreachable ? "diag_detail_unreachable" : "diag_detail_no_logs")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(EttColors.warning)
+                Text(titleText)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(EttColors.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+
+                if !isCompact {
+                    actionButtons
+                }
+
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(EttColors.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(EttColors.surfaceVariant))
+                }
+                .accessibilityLabel(L10n.string("cd_close"))
+            }
+
+            Text(detailText)
+                .font(.caption)
+                .foregroundStyle(EttColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if isCompact {
+                VStack(spacing: 8) {
+                    StepPill(
+                        label: L10n.string("diag_step_logging_label"),
+                        path: L10n.string("diag_step_logging_path")
+                    )
+                    StepPill(
+                        label: L10n.string("diag_step_sharing_label"),
+                        path: L10n.string("diag_step_sharing_path")
+                    )
+                }
+                actionButtons
+            } else {
+                HStack(spacing: 12) {
+                    StepPill(
+                        label: L10n.string("diag_step_logging_label"),
+                        path: L10n.string("diag_step_logging_path")
+                    )
+                    StepPill(
+                        label: L10n.string("diag_step_sharing_label"),
+                        path: L10n.string("diag_step_sharing_path")
+                    )
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(EttColors.warning.opacity(0.12))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(EttColors.warning.opacity(0.55), lineWidth: 1)
+        )
+    }
+
+    private var actionButtons: some View {
+        HStack(spacing: 8) {
+            Button(action: onEditIp) {
+                Text(L10n.string("action_edit_ip"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EttColors.textPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(EttColors.surfaceVariant))
+                    .overlay(Capsule().strokeBorder(EttColors.border, lineWidth: 1))
+            }
+
+            Button(action: onRetry) {
+                Label(L10n.string("action_retry"), systemImage: "arrow.clockwise")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(hex: 0x1E293B))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(EttColors.warning))
+            }
+        }
+    }
+}
+
+struct RatioSegment: Identifiable {
+    let id = UUID()
+    let name: String
+    let count: Int
+    let color: Color
+    let tooltip: String?
+}
+
+struct StackedRatioBar: View {
+    let segments: [RatioSegment]
+
+    private var total: Int {
+        max(segments.reduce(0) { $0 + $1.count }, 1)
+    }
+
+    private var hasData: Bool {
+        segments.reduce(0) { $0 + $1.count } > 0
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    if hasData {
+                        ForEach(segments.filter { $0.count > 0 }) { seg in
+                            let frac = CGFloat(seg.count) / CGFloat(total)
+                            Rectangle()
+                                .fill(seg.color)
+                                .frame(width: max(geo.size.width * frac, 2))
+                        }
+                    } else {
+                        Rectangle()
+                            .fill(EttColors.surfaceVariant)
+                    }
+                }
+            }
+            .frame(height: 10)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(EttColors.surfaceVariant)
+            )
+
+            FlowLayout(horizontalSpacing: 12, verticalSpacing: 4) {
+                ForEach(segments) { seg in
+                    let pct = hasData ? Double(seg.count) * 100.0 / Double(total) : 0.0
+                    let labelView = HStack(spacing: 6) {
+                        Circle()
+                            .fill(seg.color)
+                            .frame(width: 8, height: 8)
+                        Text(L10n.format("ratio_segment_format", seg.name, Int64(seg.count), pct))
+                            .font(.caption)
+                            .foregroundStyle(EttColors.textSecondary)
+                    }
+
+                    if let tooltip = seg.tooltip {
+                        StatTooltipWrapper(title: seg.name, description: tooltip) {
+                            labelView
+                        }
+                    } else {
+                        labelView
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct MiniZoneBar: View {
+    let forehand: Int
+    let middle: Int
+    let backhand: Int
+    var width: CGFloat = 52
+    var height: CGFloat = 6
+
+    private var total: Int {
+        forehand + middle + backhand
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                if total <= 0 {
+                    Rectangle().fill(EttColors.surfaceVariant)
+                } else {
+                    if forehand > 0 {
+                        Rectangle()
+                            .fill(EttColors.forehand)
+                            .frame(width: geo.size.width * CGFloat(forehand) / CGFloat(total))
+                    }
+                    if middle > 0 {
+                        Rectangle()
+                            .fill(EttColors.middle)
+                            .frame(width: geo.size.width * CGFloat(middle) / CGFloat(total))
+                    }
+                    if backhand > 0 {
+                        Rectangle()
+                            .fill(EttColors.backhand)
+                            .frame(width: geo.size.width * CGFloat(backhand) / CGFloat(total))
+                    }
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(Capsule())
+        .background(Capsule().fill(EttColors.surfaceVariant))
+    }
+}
+
+struct StatCountChip: View {
+    let label: String
+    let valueText: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(EttColors.textSecondary)
+                .lineLimit(1)
+            Text(valueText)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(EttColors.textPrimary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(EttColors.surfaceVariant.opacity(0.85)))
+        .overlay(Capsule().strokeBorder(EttColors.border, lineWidth: 1))
+    }
+}

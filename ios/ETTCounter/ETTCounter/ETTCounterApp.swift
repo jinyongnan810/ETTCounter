@@ -1,31 +1,37 @@
-//
-//  ETTCounterApp.swift
-//  ETTCounter
-//
-//  Created by Yuunan kin on 2026/11/30.
-//
-
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 @main
 struct ETTCounterApp: App {
-    var sharedModelContainer: ModelContainer = {
+    private let sharedModelContainer: ModelContainer
+    @State private var store: ETTCounterStore
+
+    init() {
         let schema = Schema([
-            Item.self,
+            IngestedFileRecord.self,
+            FreePracticeDayRecord.self,
+            MatchRecord.self,
         ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let modelConfiguration = ModelConfiguration(
+            schema: schema,
+            isStoredInMemoryOnly: false,
+            cloudKitDatabase: .none
+        )
 
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
+            sharedModelContainer = container
+            _store = State(initialValue: ETTCounterStore(modelContext: container.mainContext))
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
-    }()
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(store)
+                .preferredColorScheme(.dark)
         }
         .modelContainer(sharedModelContainer)
     }

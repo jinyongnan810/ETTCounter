@@ -1,61 +1,45 @@
-//
-//  ContentView.swift
-//  ETTCounter
-//
-//  Created by Yuunan kin on 2026/11/30.
-//
-
 import SwiftUI
-import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @Environment(ETTCounterStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var showSettings: Bool = false
+    @State private var showWinRateHelp: Bool = false
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
-                    }
-                }
-                .onDelete(perform: deleteItems)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
-            }
-        } detail: {
-            Text("Select an item")
-        }
-    }
+        @Bindable var bindableStore = store
 
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
+        TabView(selection: $bindableStore.selectedTab) {
+            Tab(MainTab.today.label, systemImage: MainTab.today.systemImage, value: MainTab.today) {
+                TodayView(
+                    onOpenSettings: { showSettings = true },
+                    onShowWinRateHelp: { showWinRateHelp = true }
+                )
+            }
 
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
+            Tab(MainTab.history.label, systemImage: MainTab.history.systemImage, value: MainTab.history) {
+                HistoryView(
+                    onOpenSettings: { showSettings = true },
+                    onShowWinRateHelp: { showWinRateHelp = true }
+                )
             }
         }
+        .tabViewStyle(.sidebarAdaptable)
+        .tint(EttColors.middle)
+        .task {
+            store.onForeground()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                store.onForeground()
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet()
+        }
+        .sheet(isPresented: $showWinRateHelp) {
+            WinRateHelpSheet()
+        }
     }
-}
-
-#Preview {
-    ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
 }

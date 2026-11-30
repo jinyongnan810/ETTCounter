@@ -1,0 +1,4457 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+
+    },
+    "%lld" : {
+
+    },
+    "%lld%%" : {
+
+    },
+    "about_app_desc_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter reads local gameplay logs from Eleven Table Tennis to count your serves and rally shots, analyze contact zones, ball speed, spin, practice breakdowns, and match win rates entirely on your device."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter は、Eleven Table Tennis のローカルログを読み取り、サーブ＆ラリー打球数、打球エリア、打球速度・回転数、フリー練習内訳、試合勝率をすべて端末内で集計・可視化するコンパニオンアプリです。"
+          }
+        }
+      }
+    },
+    "about_app_desc_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What It Does"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリの概要"
+          }
+        }
+      }
+    },
+    "about_app_disclaimer_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter is an unofficial, non-profit open-source companion app. It is not affiliated with, endorsed by, or associated with For Fun Labs, Eleven Table Tennis, or Meta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter は非公式かつ非営利のオープンソースプロジェクトであり、For Fun Labs、Eleven Table Tennis、または Meta とは一切関係ありません。"
+          }
+        }
+      }
+    },
+    "about_app_disclaimer_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unofficial & Non-Profit Project"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非公式・非営利プロジェクト"
+          }
+        }
+      }
+    },
+    "about_app_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About ETTCounter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリについて"
+          }
+        }
+      }
+    },
+    "action_cancel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "action_clear_history" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear History"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴を削除"
+          }
+        }
+      }
+    },
+    "action_confirm_delete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除する"
+          }
+        }
+      }
+    },
+    "action_connect_sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect & Sync"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続して同期"
+          }
+        }
+      }
+    },
+    "action_done" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
+        }
+      }
+    },
+    "action_edit_ip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change IP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP変更"
+          }
+        }
+      }
+    },
+    "action_retry" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試行"
+          }
+        }
+      }
+    },
+    "action_save_sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save & Sync"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存して同期"
+          }
+        }
+      }
+    },
+    "action_show_all_items" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて表示 (%1$lld)"
+          }
+        }
+      }
+    },
+    "action_show_less" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Less"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折りたたむ"
+          }
+        }
+      }
+    },
+    "action_sync" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期"
+          }
+        }
+      }
+    },
+    "action_syncing" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期中…"
+          }
+        }
+      }
+    },
+    "activity_breakdown_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shot Breakdown (%1$lld Rally · %2$lld Serves)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ショット内訳（ラリー %1$lld · サーブ %2$lld）"
+          }
+        }
+      }
+    },
+    "app_name" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter"
+          }
+        }
+      }
+    },
+    "banner_syncing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing ETT logs (%1$lld/%2$lld): %3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTログを同期中 (%1$lld/%2$lld): %3$@"
+          }
+        }
+      }
+    },
+    "calendar_legend_less" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "少"
+          }
+        }
+      }
+    },
+    "calendar_legend_more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多"
+          }
+        }
+      }
+    },
+    "calendar_legend_selected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択中"
+          }
+        }
+      }
+    },
+    "calendar_month_format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MMMM yyyy"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yyyy年M月"
+          }
+        }
+      }
+    },
+    "calendar_weekdays_csv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SU,MO,TU,WE,TH,FR,SA"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日,月,火,水,木,金,土"
+          }
+        }
+      }
+    },
+    "card_backhand_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BH SIDE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バック側"
+          }
+        }
+      }
+    },
+    "card_forehand_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FH SIDE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォア側"
+          }
+        }
+      }
+    },
+    "card_middle_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MIDDLE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミドル"
+          }
+        }
+      }
+    },
+    "card_serves_rallies_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SERVES & RALLIES"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ＆ラリー"
+          }
+        }
+      }
+    },
+    "cd_back" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "戻る"
+          }
+        }
+      }
+    },
+    "cd_close" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
+        }
+      }
+    },
+    "cd_connection_help" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection help"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続ヘルプ"
+          }
+        }
+      }
+    },
+    "cd_next_month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Month"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の月"
+          }
+        }
+      }
+    },
+    "cd_next_period" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Period"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の期間"
+          }
+        }
+      }
+    },
+    "cd_previous_month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Month"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の月"
+          }
+        }
+      }
+    },
+    "cd_previous_period" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Period"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の期間"
+          }
+        }
+      }
+    },
+    "cd_settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
+          }
+        }
+      }
+    },
+    "cd_winrate_help" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How win rate works"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勝率の計算方法"
+          }
+        }
+      }
+    },
+    "chart_title_day" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activity Heatmap"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティビティ"
+          }
+        }
+      }
+    },
+    "chart_title_month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monthly Comparison (by Zone)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月別推移・比較（エリア別）"
+          }
+        }
+      }
+    },
+    "chart_title_week" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekly Comparison (by Zone)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "週別推移・比較（エリア別）"
+          }
+        }
+      }
+    },
+    "chart_title_year" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yearly Comparison (by Zone)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年別推移・比較（エリア別）"
+          }
+        }
+      }
+    },
+    "confirm_clear_history" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all stored shots?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存された打球データをすべて削除しますか？"
+          }
+        }
+      }
+    },
+    "connection_help_body_remote" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make sure your iPhone/iPad and Meta Quest are on the same Wi-Fi network, Eleven Table Tennis is open on Quest, and both settings below are enabled (target: %1$@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone/iPad と Quest が同じWi-Fiにあること、Questで Eleven Table Tennis を起動中であること、次の2つの設定が有効であることを確認してください（接続先: %1$@）。"
+          }
+        }
+      }
+    },
+    "connection_help_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to Connect"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続方法"
+          }
+        }
+      }
+    },
+    "diag_detail_no_logs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected to ETT file server (port 8090), but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTファイルサーバー（ポート 8090）には接続しましたが、ALL-*.log ファイルがまだありません。Eleven Table Tennis で両方の設定を確認し、ラリーを開始してください:"
+          }
+        }
+      }
+    },
+    "diag_detail_remote_no_logs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected to your Quest (%1$@), but no ALL-*.log files were found yet. Verify both settings in Eleven Table Tennis and hit a few balls:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quest (%1$@) に接続できましたが、ALL-*.log ファイルがまだありません。Eleven Table Tennis で次の設定を確認してラリーを開始してください:"
+          }
+        }
+      }
+    },
+    "diag_detail_remote_unreachable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not connect to %1$@. Check that your iPhone/iPad and Quest are on the same Wi-Fi, Eleven Table Tennis is open on Quest, and both settings below are enabled:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ に接続できませんでした。iPhone/iPad と Quest が同じWi-Fiにあること、Questで Eleven Table Tennis を起動中であること、次の2つの設定が有効であることを確認してください:"
+          }
+        }
+      }
+    },
+    "diag_detail_unreachable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not connect to ETT file server. Open Eleven Table Tennis on your Quest and enable both settings:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTファイルサーバーに接続できませんでした。Questで Eleven Table Tennis を開き、次の2つの設定を有効にしてください:"
+          }
+        }
+      }
+    },
+    "diag_step_logging_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Enable Logging"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. ログ記録を有効化"
+          }
+        }
+      }
+    },
+    "diag_step_logging_path" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings → Advanced → Logging"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定 → 詳細 → ログ (Settings → Advanced → Logging)"
+          }
+        }
+      }
+    },
+    "diag_step_sharing_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Enable File Sharing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. ファイル共有を有効化"
+          }
+        }
+      }
+    },
+    "diag_step_sharing_path" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings → Advanced → Network"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定 → 詳細 → ネットワーク (Settings → Advanced → Network)"
+          }
+        }
+      }
+    },
+    "diag_title_no_logs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ETT Log Files Found on Port 8090"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポート 8090 にETTログファイルが見つかりません"
+          }
+        }
+      }
+    },
+    "diag_title_remote_no_logs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected to %1$@ — No ETT Logs Yet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quest (%1$@) に接続済み — ログファイルなし"
+          }
+        }
+      }
+    },
+    "diag_title_remote_unreachable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot Reach Meta Quest (%1$@)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest (%1$@) に接続できません"
+          }
+        }
+      }
+    },
+    "diag_title_unreachable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETT File Server Not Reachable (Port 8090)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTファイルサーバーに接続できません (ポート 8090)"
+          }
+        }
+      }
+    },
+    "empty_day_activity" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No practice or matches recorded for this day."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この日の練習・試合データはありません。"
+          }
+        }
+      }
+    },
+    "empty_match_winrates" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No match shots recorded for this period yet (free practice is excluded)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この期間の試合ショット記録はまだありません（フリー練習は除外されます）。"
+          }
+        }
+      }
+    },
+    "empty_match_winrates_undecided" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld match shots recorded, waiting for point outcomes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試合ショット %1$lld球を記録済み（ポイント勝敗の判定待ち）。"
+          }
+        }
+      }
+    },
+    "empty_recorded_data" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recorded data yet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録されたデータはまだありません。"
+          }
+        }
+      }
+    },
+    "empty_today_activity" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No practice or matches recorded today yet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日の練習・試合記録はまだありません。"
+          }
+        }
+      }
+    },
+    "empty_today_shots" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No shots recorded today yet. Play ETT and pull down to sync."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日の打球記録はまだありません。ETTをプレイしてから下にスワイプして同期してください。"
+          }
+        }
+      }
+    },
+    "free_practice_badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PRACTICE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "練習"
+          }
+        }
+      }
+    },
+    "free_practice_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free Hit Practice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フリー練習"
+          }
+        }
+      }
+    },
+    "granularity_day" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日別"
+          }
+        }
+      }
+    },
+    "granularity_month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月別"
+          }
+        }
+      }
+    },
+    "granularity_week" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "週別"
+          }
+        }
+      }
+    },
+    "granularity_year" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Year"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年別"
+          }
+        }
+      }
+    },
+    "hand_left_short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LH"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左"
+          }
+        }
+      }
+    },
+    "hand_right_short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RH"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右"
+          }
+        }
+      }
+    },
+    "ip_input_error" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid IP address or hostname (e.g. 192.168.1.45)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有効なIPアドレスまたはホスト名を入力してください（例: 192.168.1.45）"
+          }
+        }
+      }
+    },
+    "ip_input_helper" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses port 8090 automatically (or enter ip:port)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポート 8090 を自動使用します（ip:port 形式も可）"
+          }
+        }
+      }
+    },
+    "ip_input_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest IP Address"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest の IPアドレス"
+          }
+        }
+      }
+    },
+    "ip_input_placeholder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e.g. 192.168.1.45"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例: 192.168.1.45"
+          }
+        }
+      }
+    },
+    "ip_setup_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your Meta Quest's Wi-Fi IP address to sync Eleven Table Tennis logs over your local network. Make sure both devices are on the same Wi-Fi and enable Logging + File Sharing in ETT."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じWi-Fiに接続された Meta Quest のIPアドレスを入力して、Eleven Table Tennis のログを同期します。Quest側のETTで「ログ記録」と「ファイル共有」を有効にしてください。"
+          }
+        }
+      }
+    },
+    "ip_setup_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to Your Meta Quest"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest に接続"
+          }
+        }
+      }
+    },
+    "label_no_data" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Data"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データなし"
+          }
+        }
+      }
+    },
+    "match_casual_badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casual"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カジュアル"
+          }
+        }
+      }
+    },
+    "match_detail_date_format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yyyy-MM-dd HH:mm"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yyyy-MM-dd HH:mm"
+          }
+        }
+      }
+    },
+    "match_pov_opponent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opponent: %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手: %1$@"
+          }
+        }
+      }
+    },
+    "match_pov_opponent_hand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opponent: %1$@ (%2$@)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "match_pov_you" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分"
+          }
+        }
+      }
+    },
+    "match_ranked_badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ranked"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ランク戦"
+          }
+        }
+      }
+    },
+    "match_result_incomplete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INCOMPLETE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未完了"
+          }
+        }
+      }
+    },
+    "match_result_loss" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LOSS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "敗北"
+          }
+        }
+      }
+    },
+    "match_result_loss_sets" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LOSS %1$lld–%2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "敗北 %1$lld–%2$lld"
+          }
+        }
+      }
+    },
+    "match_result_win" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WIN"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勝利"
+          }
+        }
+      }
+    },
+    "match_result_win_sets" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WIN %1$lld–%2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勝利 %1$lld–%2$lld"
+          }
+        }
+      }
+    },
+    "match_score_dialog_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Score"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試合スコア"
+          }
+        }
+      }
+    },
+    "match_score_empty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detailed set scores were not recorded for this match."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この試合の各セットスコアは記録されていません。"
+          }
+        }
+      }
+    },
+    "match_score_set_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set %1$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第%1$lldセット"
+          }
+        }
+      }
+    },
+    "match_time_format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HH:mm"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HH:mm"
+          }
+        }
+      }
+    },
+    "match_vs_no_elo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vs %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vs %1$@"
+          }
+        }
+      }
+    },
+    "match_vs_with_elo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vs %1$@ (%2$@ ELO)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vs %1$@ (%2$@ ELO)"
+          }
+        }
+      }
+    },
+    "match_winrate_overall_badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$.0f%% overall"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体 %1$.0f%%"
+          }
+        }
+      }
+    },
+    "metric_speed_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed (m/s)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打球速度 (m/s)"
+          }
+        }
+      }
+    },
+    "metric_speed_value" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avg %1$.1f · Peak %2$.1f"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均 %1$.1f · 最高 %2$.1f"
+          }
+        }
+      }
+    },
+    "metric_spin_back" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back %1$.0f"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下 %1$.0f"
+          }
+        }
+      }
+    },
+    "metric_spin_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peak Spin (rps)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大回転 (回転/秒)"
+          }
+        }
+      }
+    },
+    "metric_spin_side" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Side %1$.0f"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "横 %1$.0f"
+          }
+        }
+      }
+    },
+    "metric_spin_top" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top %1$.0f"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上 %1$.0f"
+          }
+        }
+      }
+    },
+    "period_badge_matches" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試合"
+          }
+        }
+      }
+    },
+    "period_badge_matches_record_value" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld (%2$lldW-%3$lldL)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld (%2$lld勝%3$lld敗)"
+          }
+        }
+      }
+    },
+    "period_badge_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rallies"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー"
+          }
+        }
+      }
+    },
+    "period_badge_serves" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serves"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ"
+          }
+        }
+      }
+    },
+    "period_list_title_day" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Days (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての日 (%1$lld)"
+          }
+        }
+      }
+    },
+    "period_list_title_month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Months (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての月 (%1$lld)"
+          }
+        }
+      }
+    },
+    "period_list_title_week" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Weeks (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての週 (%1$lld)"
+          }
+        }
+      }
+    },
+    "period_list_title_year" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Years (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての年 (%1$lld)"
+          }
+        }
+      }
+    },
+    "period_row_subtitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld matches · %2$lld srv"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld 試合 · サーブ %2$lld"
+          }
+        }
+      }
+    },
+    "period_summary_days_badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld active days"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイ日数 %1$lld日"
+          }
+        }
+      }
+    },
+    "period_summary_total_headline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld Serves & Rallies"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ＆ラリー %1$lld球"
+          }
+        }
+      }
+    },
+    "practice_empty_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No toss-started rallies recorded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス開始ラリーの記録なし"
+          }
+        }
+      }
+    },
+    "practice_group_rally_length" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally Length (Between Tosses)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー長（トス間合計打数）"
+          }
+        }
+      }
+    },
+    "practice_group_volume" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shot & Rally Volume"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打球・ラリー内訳"
+          }
+        }
+      }
+    },
+    "practice_kpi_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toss Rallies"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー回数"
+          }
+        }
+      }
+    },
+    "practice_kpi_rallies_unit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld rallies"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld 回"
+          }
+        }
+      }
+    },
+    "practice_kpi_serves" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serves"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ"
+          }
+        }
+      }
+    },
+    "practice_kpi_serves_sub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy %1$.0f%%"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強回転 %1$.0f%%"
+          }
+        }
+      }
+    },
+    "practice_kpi_short_rally" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short (1–3)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短期 (1〜3打)"
+          }
+        }
+      }
+    },
+    "practice_kpi_zones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zone Share"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エリア比率"
+          }
+        }
+      }
+    },
+    "practice_total_strokes_badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld strokes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計 %1$lld 球"
+          }
+        }
+      }
+    },
+    "privacy_policy_url" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy.md"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy-jp.md"
+          }
+        }
+      }
+    },
+    "ratio_segment_format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$lld (%3$.0f%%)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$lld (%3$.0f%%)"
+          }
+        }
+      }
+    },
+    "section_contact_zone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact Zone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打球エリア"
+          }
+        }
+      }
+    },
+    "section_day_activity" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practice & Matches"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フリー練習＆試合"
+          }
+        }
+      }
+    },
+    "section_days_in_period" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active Days (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイした日 (%1$lld)"
+          }
+        }
+      }
+    },
+    "section_match_winrates" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Win Rates"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試合勝率サマリー"
+          }
+        }
+      }
+    },
+    "section_period_summary" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ Summary"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@サマリー"
+          }
+        }
+      }
+    },
+    "section_practice_breakdown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practice Breakdown"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "練習ショット詳細"
+          }
+        }
+      }
+    },
+    "section_spin_profile" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転タイプ"
+          }
+        }
+      }
+    },
+    "section_today_breakdown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shot Profile"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ショット傾向"
+          }
+        }
+      }
+    },
+    "serve_tier_flat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat / No-Spin (<20)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ナックル (<20)"
+          }
+        }
+      }
+    },
+    "serve_tier_heavy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy Spin (40+ rps)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強回転 (40+ rps)"
+          }
+        }
+      }
+    },
+    "serve_tier_light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light Spin (20–40 rps)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軽・中回転 (20〜40)"
+          }
+        }
+      }
+    },
+    "serve_type_backspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backspin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下回転"
+          }
+        }
+      }
+    },
+    "serve_type_flat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat / No-Spin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ナックル / フラット"
+          }
+        }
+      }
+    },
+    "serve_type_pendulum_backspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum Backspin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "順横＋下回転"
+          }
+        }
+      }
+    },
+    "serve_type_pendulum_sidespin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum Sidespin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "順横回転"
+          }
+        }
+      }
+    },
+    "serve_type_pendulum_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum Topspin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "順横＋上回転"
+          }
+        }
+      }
+    },
+    "serve_type_rev_pendulum_backspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rev. Pendulum Back"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆横＋下回転"
+          }
+        }
+      }
+    },
+    "serve_type_rev_pendulum_sidespin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rev. Pendulum Side"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆横回転"
+          }
+        }
+      }
+    },
+    "serve_type_rev_pendulum_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rev. Pendulum Top"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆横＋上回転"
+          }
+        }
+      }
+    },
+    "serve_type_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Topspin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トップスピン"
+          }
+        }
+      }
+    },
+    "settings_about_button" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About This App"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリについて"
+          }
+        }
+      }
+    },
+    "settings_data_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset local shot & match database"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端末内の打球・試合履歴をリセット"
+          }
+        }
+      }
+    },
+    "settings_data_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recorded Data"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存データ"
+          }
+        }
+      }
+    },
+    "settings_privacy_policy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プライバシーポリシー"
+          }
+        }
+      }
+    },
+    "settings_quest_endpoint_preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint: %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続先: %1$@"
+          }
+        }
+      }
+    },
+    "settings_quest_ip_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quest IP on the same Wi-Fi network (port 8090)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じWi-Fi上の Quest のIPアドレス（ポート 8090）"
+          }
+        }
+      }
+    },
+    "settings_quest_ip_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest Connection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest 接続設定"
+          }
+        }
+      }
+    },
+    "settings_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter 設定"
+          }
+        }
+      }
+    },
+    "settings_version_format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン %1$@"
+          }
+        }
+      }
+    },
+    "shots_count_short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld shots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld球"
+          }
+        }
+      }
+    },
+    "spin_chop" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chop"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カット"
+          }
+        }
+      }
+    },
+    "spin_chop_push" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chop/Push"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カット/ツッツキ"
+          }
+        }
+      }
+    },
+    "spin_flat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フラット"
+          }
+        }
+      }
+    },
+    "spin_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Topspin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トップスピン"
+          }
+        }
+      }
+    },
+    "status_host_empty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · No Logs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · ログなし"
+          }
+        }
+      }
+    },
+    "status_host_offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · Offline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 未接続"
+          }
+        }
+      }
+    },
+    "status_host_synced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · Synced"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 同期済み"
+          }
+        }
+      }
+    },
+    "status_idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待機中"
+          }
+        }
+      }
+    },
+    "status_port_empty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8090 Empty"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8090 ログなし"
+          }
+        }
+      }
+    },
+    "status_port_offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8090 Offline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8090 未接続"
+          }
+        }
+      }
+    },
+    "status_set_ip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Quest IP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quest IP未設定"
+          }
+        }
+      }
+    },
+    "status_sync_progress" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync %1$lld/%2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期 %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "status_synced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期済み"
+          }
+        }
+      }
+    },
+    "subtitle_serves_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serves %1$lld · Rallies %2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ %1$lld · ラリー %2$lld"
+          }
+        }
+      }
+    },
+    "tab_history" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History & Stats"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴＆統計"
+          }
+        }
+      }
+    },
+    "tab_today" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日"
+          }
+        }
+      }
+    },
+    "tier_fast_drive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast Drive / Smash"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スピードドライブ / スマッシュ"
+          }
+        }
+      }
+    },
+    "tier_flat_block" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat Block / Drop"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブロック / ストップ"
+          }
+        }
+      }
+    },
+    "tier_heavy_chop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy Chop"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強カット"
+          }
+        }
+      }
+    },
+    "tier_heavy_loop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop / Heavy Topspin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ループ / 強ドライブ"
+          }
+        }
+      }
+    },
+    "tier_light_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light Topspin / Counter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軽ドライブ / カウンター"
+          }
+        }
+      }
+    },
+    "tier_push_light_chop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push / Light Chop"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツッツキ / 軽カット"
+          }
+        }
+      }
+    },
+    "tooltip_10_plus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point win rate on extended rallies lasting 10 or more total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双方の合計打球数が 10 打以上の長いラリーにおけるポイント勝率。"
+          }
+        }
+      }
+    },
+    "tooltip_5_to_9" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point win rate on medium rallies lasting 5 to 9 total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双方の合計打球数が 5〜9 打だったラリーのポイント勝率。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_10_plus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of toss-started practice rallies lasting 10 or more total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス開始ラリーのうち、双方の合計 10 打以上続いたラリーの割合。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_5_to_9" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of toss-started practice rallies lasting 5 to 9 total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス開始ラリーのうち、双方の合計 5〜9 打続いたラリーの割合。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rallies started by a ball toss (counting both players' hits until the next toss or point end). Toss-less ball-machine feeds still count toward strokes, zones, and tiers, but not rally length."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボールトスから始まったラリーの回数です（次のトスまたは終了まで双方の打球数を計測）。トスなしの球出し練習はショット数・打法のみ集計され、ラリー長には含まれません。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_serves" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serves struck right after a serve toss during free practice or warmup."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フリー練習やウォームアップでトス直後に打たれたサーブ数です。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_within_3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of toss-started practice rallies ending within 1 to 3 total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス開始ラリーのうち、双方の合計 1〜3 打で終わったラリーの割合。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_within_5" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of toss-started practice rallies ending within 1 to 5 total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス開始ラリーのうち、双方の合計 1〜5 打で終わったラリーの割合。"
+          }
+        }
+      }
+    },
+    "tooltip_rally" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All non-serve strokes traveling forward toward the opponent at 1.0+ m/s."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ以外のラリー打球（相手コート方向へ 1.0 m/s 以上で飛んだショット）。"
+          }
+        }
+      }
+    },
+    "tooltip_receive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "True point win rate when receiving the opponent's serve—includes rallies after returning, receive errors, untouched opponent aces, and opponent serve faults."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手サーブを受ける側のポイント勝率です。返球後のラリー、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点を含みます。"
+          }
+        }
+      }
+    },
+    "tooltip_receive_ace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untouched opponent serve aces conceded out of your decided receive points (total shots = 1, lost)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手のサーブ権ポイントのうち、自分が触れなかった被サービスエース（合計1打・失点）の割合。"
+          }
+        }
+      }
+    },
+    "tooltip_receive_opp_fault" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Points won on receive from opponent serve misses and faults (net, out, edge bounce-back, or missed toss) out of your decided receive points."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手のサーブ権ポイントのうち、相手のサーブミス・フォルト（ネット・オーバー・自陣エッジ跳ね返り・空振り）によって得点した割合と回数。"
+          }
+        }
+      }
+    },
+    "tooltip_serve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball struck right after a serve toss (including warmup serves). Excluded from rally Contact Zone, Spin, and Stroke Tier counts."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーの打球エリア・回転・打法別集計からは除外されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_ace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untouched serve aces won out of your decided serve points (total shots = 1, won)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のサーブ権ポイントのうち、相手が触れなかったサービスエース（合計1打・得点）の割合。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_fault" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve misses and faults lost before the opponent touches the ball (net, out, toss fault, or missed toss) out of your decided serve points."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のサーブ権ポイントのうち、相手が触れる前に失点したサーブミス・フォルト（ネット・オーバー・トスフォルト・空振り）の割合と回数。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_tier_flat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low-spin flat or float serve where both topspin/backspin and sidespin stay below 20 rev/s (< 1,200 RPM)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下回転・横回転ともに 20 回転/秒（1,200 RPM）未満のナックル・フラットサーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_tier_heavy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy-spin serve where topspin/backspin or sidespin reaches 40 rev/s (2,400+ RPM) or more on either axis."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下回転または横回転のいずれかの軸が 40 回転/秒（2,400+ RPM）以上の強回転サーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_tier_light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light-to-medium spin serve reaching 20–40 rev/s (1,200–2,400 RPM) on at least one axis, with neither reaching 40 rev/s."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いずれかの軸が 20〜40 回転/秒（1,200〜2,400 RPM）で、40 回転/秒未満の軽・中回転サーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_backspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Straight serve with -20 rev/s or lower backspin (underspin) and minimal sidespin (< 20 rev/s)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下回転が -20 回転/秒以下で、横回転が控えめ（20 回転/秒未満）の直線的な下回転サーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_flat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low-spin flat or float serve with topspin/backspin and sidespin both under 20 rev/s."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下回転・横回転ともに 20 回転/秒未満のナックル・フラットサーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_pendulum_backspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum-direction sidespin (+20 rev/s or more) with backspin (-20 rev/s or lower). Ball-only logs also group Hook/Shovel backspin serves here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペンデュラム方向の横回転（+20 回転/秒以上）と下回転（-20 回転/秒以下）を組み合わせたサーブ。フック/YG系の下回転もここに分類されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_pendulum_sidespin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum-direction sidespin (+20 rev/s or more) with minimal topspin/backspin (-20 to +20 rev/s). Ball-only logs also group Hook/Shovel sidespin serves here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペンデュラム方向の横回転（+20 回転/秒以上）が主体で、上下回転が控えめ（-20〜+20 回転/秒）のサーブ。フック/YG系の横回転もここに分類されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_pendulum_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum-direction sidespin (+20 rev/s or more) with forward topspin (+20 rev/s or more). Ball-only logs also group Hook/Shovel topspin serves here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペンデュラム方向の横回転（+20 回転/秒以上）と上回転（+20 回転/秒以上）を組み合わせたサーブ。フック/YG系の上回転もここに分類されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_rev_pendulum_backspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse-Pendulum sidespin (-20 rev/s or lower) with backspin (-20 rev/s or lower). Ball-only logs also group Backhand/Tomahawk backspin serves here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆ペンデュラム方向の横回転（-20 回転/秒以下）と下回転（-20 回転/秒以下）を組み合わせたサーブ。バック/トマホーク系の下回転もここに分類されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_rev_pendulum_sidespin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse-Pendulum sidespin (-20 rev/s or lower) with minimal topspin/backspin (-20 to +20 rev/s). Ball-only logs also group Backhand/Tomahawk sidespin serves here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆ペンデュラム方向の横回転（-20 回転/秒以下）が主体で、上下回転が控えめ（-20〜+20 回転/秒）のサーブ。バック/トマホーク系の横回転もここに分類されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_rev_pendulum_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse-Pendulum sidespin (-20 rev/s or lower) with forward topspin (+20 rev/s or more). Ball-only logs also group Backhand/Tomahawk topspin serves here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆ペンデュラム方向の横回転（-20 回転/秒以下）と上回転（+20 回転/秒以上）を組み合わせたサーブ。バック/トマホーク系の上回転もここに分類されます。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_type_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Straight serve with +20 rev/s or more forward topspin and minimal sidespin (< 20 rev/s)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前進回転が +20 回転/秒以上で、横回転が控えめ（20 回転/秒未満）の直線的なトップスピンサーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serves_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combined total of serves and forward rally strokes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ打球とラリー打球の合計打球数です。"
+          }
+        }
+      }
+    },
+    "tooltip_speed_spin_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball speed (m/s) and peak topspin, backspin, and horizontal sidespin rates (rev/s; 1 rev/s = 60 RPM) measured immediately after paddle contact on rally shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー打球のインパクト直後のボール初速（m/s）と、上回転（トップ）・下回転（バック）・横回転（水平）の最大回転数（回転/秒、1 回転/秒 = 60 RPM）です。"
+          }
+        }
+      }
+    },
+    "tooltip_speed_spin_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed & Spin Metrics"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度・回転数の計測"
+          }
+        }
+      }
+    },
+    "tooltip_spin_chop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backspin (underspin) of -15 rev/s or lower (900+ RPM underspin)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下回転（カット・ツッツキ）が -15 回転/秒（900 RPM）以上かかったショット。"
+          }
+        }
+      }
+    },
+    "tooltip_spin_flat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low-spin shot between -15 and +30 rev/s (blocks, flat hits, and drop shots)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転が控えめ（-15〜+30 回転/秒）のフラット系・ブロック・ストップ打球。"
+          }
+        }
+      }
+    },
+    "tooltip_spin_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward topspin of +30 rev/s or more (1,800+ RPM) along the ball's flight path."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打球方向に対して +30 回転/秒（1,800 RPM）以上の前進回転がかかったショット。"
+          }
+        }
+      }
+    },
+    "tooltip_tier_fast_drive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High-speed power shot at 12.0+ m/s (~43+ km/h) without heavy loop spin (-15 to +100 rev/s)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初速 12.0 m/s（時速約43 km）以上のスピードドライブ・スマッシュ（-15〜+100 回転/秒）。"
+          }
+        }
+      }
+    },
+    "tooltip_tier_flat_block" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low spin (-15 to +30 rev/s) with ball speed under 12.0 m/s, such as blocks and drop shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転が控えめ（-15〜+30 回転/秒）かつ初速 12.0 m/s 未満のブロック・ストップ。"
+          }
+        }
+      }
+    },
+    "tooltip_tier_heavy_chop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy backspin of -40 rev/s or lower (2,400+ RPM underspin)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強い下回転（-40 回転/秒 / 2,400 RPM 以上）がかかった強カット・ブツ切り。"
+          }
+        }
+      }
+    },
+    "tooltip_tier_heavy_loop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy forward topspin of +100 rev/s or more (6,000+ RPM)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強い前進回転（+100 回転/秒 / 6,000 RPM 以上）がかかったループ・強ドライブ。"
+          }
+        }
+      }
+    },
+    "tooltip_tier_light_topspin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moderate topspin (+30 to +100 rev/s) with ball speed under 12.0 m/s, such as counters and controlled drives."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中程度の前進回転（+30〜+100 回転/秒）かつ初速 12.0 m/s 未満の軽ドライブ・カウンター。"
+          }
+        }
+      }
+    },
+    "tooltip_tier_push_light_chop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moderate backspin between -15 and -40 rev/s (900–2,400 RPM underspin), such as pushes and light chops."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中程度の下回転（-15〜-40 回転/秒 / 900〜2,400 RPM）のツッツキ・軽カット。"
+          }
+        }
+      }
+    },
+    "tooltip_wing_backhand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball struck on your non-dominant side of the table (> 10 cm from center). Based on contact position, not paddle face."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非利き手（バック）側で打球したショット（台のセンターラインから 10 cm 超）。ラケット面ではなく打球位置で判定します。"
+          }
+        }
+      }
+    },
+    "tooltip_wing_forehand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball struck on your auto-detected dominant-hand side of the table (> 10 cm from center). Based on contact position, not paddle face."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログから自動判定された利き手側で打球したショット（台のセンターラインから 10 cm 超）。ラケット面ではなく打球位置で判定します。"
+          }
+        }
+      }
+    },
+    "tooltip_wing_middle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball struck within the ±10 cm center deadzone around the table center line."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "台のセンターライン付近（±10 cm の中央デッドゾーン内）で打球したショット。"
+          }
+        }
+      }
+    },
+    "tooltip_within_3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point win rate on short points ending in 1 to 3 total shots (serves, receives, and 3rd-ball points)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双方の合計打球数が 1〜3 打で決着したポイント（サーブ・レシーブ・3球目攻撃など）の勝率。"
+          }
+        }
+      }
+    },
+    "tooltip_within_5" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point win rate on points ending in 1 to 5 total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双方の合計打球数が 1〜5 打で決着したポイントの勝率。"
+          }
+        }
+      }
+    },
+    "wing_backhand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BH Side"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バック側"
+          }
+        }
+      }
+    },
+    "wing_bh_short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BH Side"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バック側"
+          }
+        }
+      }
+    },
+    "wing_bh_tiny" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BH"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バック"
+          }
+        }
+      }
+    },
+    "wing_fh_short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FH Side"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォア側"
+          }
+        }
+      }
+    },
+    "wing_fh_tiny" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FH"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォア"
+          }
+        }
+      }
+    },
+    "wing_forehand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FH Side"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォア側"
+          }
+        }
+      }
+    },
+    "wing_mid_short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミドル"
+          }
+        }
+      }
+    },
+    "wing_mid_tiny" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mid"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミドル"
+          }
+        }
+      }
+    },
+    "wing_middle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミドル"
+          }
+        }
+      }
+    },
+    "winrate_group_phase" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve, Receive & Rally"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ・レシーブ＆ラリー"
+          }
+        }
+      }
+    },
+    "winrate_group_rally_length" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aces & Rally Length"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エース＆打球数別勝率"
+          }
+        }
+      }
+    },
+    "winrate_group_serve_tier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Spin Intensity"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ回転強度別"
+          }
+        }
+      }
+    },
+    "winrate_group_serve_type" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Serve Type"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ種別"
+          }
+        }
+      }
+    },
+    "winrate_group_spin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Spin (Rally)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転別（ラリー）"
+          }
+        }
+      }
+    },
+    "winrate_group_tier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Stroke Tier (Rally)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打法別（ラリー）"
+          }
+        }
+      }
+    },
+    "winrate_group_wing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Contact Zone (Rally)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打球エリア別（ラリー）"
+          }
+        }
+      }
+    },
+    "winrate_help_rally_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows how often you won the point when you hit a rally shot from that contact zone (FH Side / Middle / BH Side) or spin/tier—not just the final winning ball. For example, FH Side 43% (64/150) means out of 150 FH-side rally shots in decided points, 64 were part of points you won."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "決定打だけでなく、その打球エリア（フォア側 / ミドル / バック側）や回転・打法を打ったポイントで最終的に得点できた割合です。例：フォア側 43% (64/150) は、勝敗が決まったポイントで打ったフォア側150球のうち、64球が得点したポイント内の打球だったことを意味します。"
+          }
+        }
+      }
+    },
+    "winrate_help_rally_length_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve Ace shows untouched aces won out of your serve points; Serve Fault shows serve misses and faults lost before the opponent touches the ball; Aced on Receive shows untouched aces conceded out of your receive points; Opp. Serve Fault shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サービスエース率は自分のサーブ権におけるノータッチエース率、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、被サービスエース率は相手サーブ権でのノータッチ被エース率、相手サーブミスは相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。"
+          }
+        }
+      }
+    },
+    "winrate_help_rally_length_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aces, Faults & Rally Length"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エース・サーブミス＆打球数別勝率"
+          }
+        }
+      }
+    },
+    "winrate_help_rally_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally Shots (Contact Zone, Spin & Stroke Tier)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー打球（打球エリア・回転・打法別）"
+          }
+        }
+      }
+    },
+    "winrate_help_receive_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive % is your true point win rate when your opponent serves—including rallies started by your return, missed receives, untouched aces, and opponent serve faults."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点も含まれます。"
+          }
+        }
+      }
+    },
+    "winrate_help_receive_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レシーブ"
+          }
+        }
+      }
+    },
+    "winrate_help_scope_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only shots played during multiplayer matches are counted. Free-hit practice and warmups are excluded."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マルチプレイの試合中の打球のみを集計します。フリー練習やウォームアップは除外されます。"
+          }
+        }
+      }
+    },
+    "winrate_help_scope_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches Only"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試合中の打球のみ対象"
+          }
+        }
+      }
+    },
+    "winrate_help_serve_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Since you hit one serve per point you serve, Serve % is your true point win rate on your own serve (aces, receive errors, and rallies won after serving). Serves are excluded from Contact Zone, Spin, and Stroke Tier counts."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブは打球エリア・回転・打法別の集計には含まれません。"
+          }
+        }
+      }
+    },
+    "winrate_help_serve_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ"
+          }
+        }
+      }
+    },
+    "winrate_help_serve_type_body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serves are grouped into Pendulum, Reverse Pendulum, and Straight / Flat across 9 categories using a 20+ rev/s spin threshold, plus Spin Intensity tiers (Light 20–40 vs. Heavy 40+ rev/s per axis). Because logs record ball spin rather than racket angle, Hook/Shovel serves group with Pendulum and Backhand/Tomahawk serves group with Reverse Pendulum."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブは 20 回転/秒以上をしきい値として、ペンデュラム（順横）・逆ペンデュラム（逆横）・縦回転/フラットの 9 種類に分類し、各軸の最大回転数から回転強度（軽・中回転 20〜40 / 強回転 40+ 回転/秒）も集計します。なお、ボール回転のみのログではラケット角度が判別できないため、フック/YGサーブはペンデュラム、バック/トマホークサーブは逆ペンデュラムに含まれます。"
+          }
+        }
+      }
+    },
+    "winrate_help_serve_type_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Serve Type & Spin Intensity"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ種別＆回転強度"
+          }
+        }
+      }
+    },
+    "winrate_help_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How Match Shot Win Rate Works"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試合ショット別勝率の見方"
+          }
+        }
+      }
+    },
+    "winrate_kpi_ratio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld pts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld 本"
+          }
+        }
+      }
+    },
+    "winrate_kpi_receive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive Win"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レシーブ得点率"
+          }
+        }
+      }
+    },
+    "winrate_kpi_receive_aced_count" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aced %1$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被エース %1$lld"
+          }
+        }
+      }
+    },
+    "winrate_kpi_receive_opp_fault_count" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opp Fault %1$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手ミス %1$lld"
+          }
+        }
+      }
+    },
+    "winrate_kpi_serve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve Win"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ得点率"
+          }
+        }
+      }
+    },
+    "winrate_kpi_serve_ace_count" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ace %1$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エース %1$lld"
+          }
+        }
+      }
+    },
+    "winrate_kpi_serve_fault_count" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fault %1$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミス %1$lld"
+          }
+        }
+      }
+    },
+    "winrate_kpi_short_rally" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short (1–3)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短期戦 (1〜3打)"
+          }
+        }
+      }
+    },
+    "winrate_kpi_zones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zone Rally Win"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エリア別ラリー勝率"
+          }
+        }
+      }
+    },
+    "winrate_label_10_plus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10+ Shots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10球以上"
+          }
+        }
+      }
+    },
+    "winrate_label_5_to_9" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5–9 Shots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5〜9球"
+          }
+        }
+      }
+    },
+    "winrate_label_rally" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally Shots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー打球"
+          }
+        }
+      }
+    },
+    "winrate_label_receive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レシーブ"
+          }
+        }
+      }
+    },
+    "winrate_label_receive_ace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aced on Receive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被サービスエース率"
+          }
+        }
+      }
+    },
+    "winrate_label_receive_opp_fault" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opp. Serve Fault"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手サーブミス"
+          }
+        }
+      }
+    },
+    "winrate_label_serve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ"
+          }
+        }
+      }
+    },
+    "winrate_label_serve_ace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve Ace"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サービスエース率"
+          }
+        }
+      }
+    },
+    "winrate_label_serve_fault" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve Fault"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブミス"
+          }
+        }
+      }
+    },
+    "winrate_label_within_3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Within 3 Shots (1–3)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3球目以内 (1〜3打)"
+          }
+        }
+      }
+    },
+    "winrate_label_within_5" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Within 5 Shots (1–5)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5球目以内 (1〜5打)"
+          }
+        }
+      }
+    },
+    "winrate_subgroup_pendulum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendulum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペンデュラム"
+          }
+        }
+      }
+    },
+    "winrate_subgroup_rev_pendulum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse Pendulum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆ペンデュラム"
+          }
+        }
+      }
+    },
+    "winrate_subgroup_straight" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Straight / Flat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縦回転・フラット"
+          }
+        }
+      }
+    },
+    "winrate_tab_length" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラリー"
+          }
+        }
+      }
+    },
+    "winrate_tab_serve" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ"
+          }
+        }
+      }
+    },
+    "winrate_tab_tier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stroke"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打法"
+          }
+        }
+      }
+    },
+    "winrate_tab_zone_spin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zone & Spin"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エリア・回転"
+          }
+        }
+      }
+    },
+    "·" : {
+
+    },
+    "—" : {
+
+    }
+  },
+  "version" : "1.0"
+}
