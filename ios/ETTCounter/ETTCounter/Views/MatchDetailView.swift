@@ -133,10 +133,19 @@ struct MatchDetailView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                if let match {
-                    MatchResultCapsuleButton(match: match) {
-                        showScoreSheet = true
+            if let match {
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        MatchResultCapsuleButton(match: match) {
+                            showScoreSheet = true
+                        }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        MatchResultCapsuleButton(match: match) {
+                            showScoreSheet = true
+                        }
                     }
                 }
             }
@@ -181,5 +190,6 @@ private struct MatchResultCapsuleButton: View {
                 .background(Capsule().fill(resultInfo.color.opacity(0.16)))
                 .overlay(Capsule().strokeBorder(resultInfo.color.opacity(0.5), lineWidth: 1))
         }
+        .buttonStyle(.plain)
     }
 }

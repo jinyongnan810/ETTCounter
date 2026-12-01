@@ -54,6 +54,7 @@ private struct MetricBarItem: Identifiable {
 private struct MetricBarGroupView: View {
     let title: String
     let rows: [MetricBarItem]
+    var reserveTitleSpace: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -61,7 +62,7 @@ private struct MetricBarGroupView: View {
                 Text(title)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(EttColors.textSecondary)
-            } else {
+            } else if reserveTitleSpace {
                 Spacer().frame(height: 16)
             }
             ForEach(rows) { item in
@@ -168,12 +169,11 @@ struct MatchShotWinRatesCard: View {
                     kpiGrid
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Picker("", selection: $selectedTab) {
-                            ForEach(WinRateDetailTab.allCases) { tab in
-                                Text(tab.label).tag(tab)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                        CompactSegmentedControl(
+                            options: WinRateDetailTab.allCases,
+                            selection: $selectedTab,
+                            titleForOption: \.label
+                        )
 
                         detailContent
                     }
@@ -349,11 +349,7 @@ struct MatchShotWinRatesCard: View {
                     .foregroundStyle(EttColors.textSecondary)
 
                 if isCompact {
-                    VStack(spacing: 6) {
-                        ForEach(ServeSpinTier.allCases) { tier in
-                            MetricBarGroupView(title: "", rows: [serveTierItem(tier)])
-                        }
-                    }
+                    MetricBarGroupView(title: "", rows: ServeSpinTier.allCases.map(serveTierItem))
                 } else {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(ServeSpinTier.allCases) { tier in
@@ -379,7 +375,7 @@ struct MatchShotWinRatesCard: View {
                 HStack(alignment: .top, spacing: 16) {
                     MetricBarGroupView(title: L10n.string("winrate_group_tier"), rows: Array(allTierItems.prefix(3)))
                         .frame(maxWidth: .infinity)
-                    MetricBarGroupView(title: "", rows: Array(allTierItems.dropFirst(3)))
+                    MetricBarGroupView(title: "", rows: Array(allTierItems.dropFirst(3)), reserveTitleSpace: true)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -595,12 +591,11 @@ struct FreePracticeBreakdownCard: View {
                 kpiGrid
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("", selection: $selectedTab) {
-                        ForEach(WinRateDetailTab.allCases) { tab in
-                            Text(tab.label).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    CompactSegmentedControl(
+                        options: WinRateDetailTab.allCases,
+                        selection: $selectedTab,
+                        titleForOption: \.label
+                    )
 
                     detailContent
                 }
@@ -755,11 +750,7 @@ struct FreePracticeBreakdownCard: View {
                     .foregroundStyle(EttColors.textSecondary)
 
                 if isCompact {
-                    VStack(spacing: 6) {
-                        ForEach(ServeSpinTier.allCases) { tier in
-                            MetricBarGroupView(title: "", rows: [serveTierShareItem(tier)])
-                        }
-                    }
+                    MetricBarGroupView(title: "", rows: ServeSpinTier.allCases.map(serveTierShareItem))
                 } else {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(ServeSpinTier.allCases) { tier in
@@ -785,7 +776,7 @@ struct FreePracticeBreakdownCard: View {
                 HStack(alignment: .top, spacing: 16) {
                     MetricBarGroupView(title: L10n.string("winrate_group_tier"), rows: Array(allTierItems.prefix(3)))
                         .frame(maxWidth: .infinity)
-                    MetricBarGroupView(title: "", rows: Array(allTierItems.dropFirst(3)))
+                    MetricBarGroupView(title: "", rows: Array(allTierItems.dropFirst(3)), reserveTitleSpace: true)
                         .frame(maxWidth: .infinity)
                 }
             }

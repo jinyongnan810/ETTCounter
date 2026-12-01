@@ -2783,6 +2783,7 @@
       }
     },
     "subtitle_serves_rallies" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3166,22 +3167,6 @@
         }
       }
     },
-    "tooltip_serve_unreturned" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serve points won where the opponent failed to return your serve (untouched or touched and missed) out of your decided serve points."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自分のサーブ権ポイントのうち、相手が返球できなかった（ノータッチまたは触れて失敗した）割合と回数。"
-          }
-        }
-      }
-    },
     "tooltip_serve_tier_flat" : {
       "localizations" : {
         "en" : {
@@ -3370,6 +3355,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前進回転が +20 回転/秒以上で、横回転が控えめ（20 回転/秒未満）の直線的なトップスピンサーブ。"
+          }
+        }
+      }
+    },
+    "tooltip_serve_unreturned" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve points won where the opponent failed to return your serve (untouched or touched and missed) out of your decided serve points."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のサーブ権ポイントのうち、相手が返球できなかった（ノータッチまたは触れて失敗した）割合と回数。"
           }
         }
       }
@@ -3806,22 +3807,6 @@
         }
       }
     },
-    "winrate_group_serve_receive_outcomes" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serve & Receive Outcomes"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーブ・レシーブ結果内訳"
-          }
-        }
-      }
-    },
     "winrate_group_rally_length" : {
       "localizations" : {
         "en" : {
@@ -3834,6 +3819,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打球数別勝率"
+          }
+        }
+      }
+    },
+    "winrate_group_serve_receive_outcomes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve & Receive Outcomes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ・レシーブ結果内訳"
           }
         }
       }
@@ -4206,22 +4207,6 @@
         }
       }
     },
-    "winrate_kpi_serve_unreturned_count" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Return %1$lld"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不返球 %1$lld"
-          }
-        }
-      }
-    },
     "winrate_kpi_serve_fault_count" : {
       "localizations" : {
         "en" : {
@@ -4234,6 +4219,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ミス %1$lld"
+          }
+        }
+      }
+    },
+    "winrate_kpi_serve_unreturned_count" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Return %1$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不返球 %1$lld"
           }
         }
       }

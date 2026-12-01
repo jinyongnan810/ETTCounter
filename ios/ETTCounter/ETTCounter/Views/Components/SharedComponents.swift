@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct FlowLayout: Layout {
     var horizontalSpacing: CGFloat = 8
@@ -108,18 +111,20 @@ struct StatTooltipWrapper<Content: View>: View {
             content()
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $isPresented, arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 6) {
+        .popover(isPresented: $isPresented) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(EttColors.middle)
                 Text(description)
                     .font(.caption)
                     .foregroundStyle(EttColors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14)
-            .frame(maxWidth: 300, alignment: .leading)
+            .padding(16)
+            // Compact popovers measure ideal size with an unconstrained width proposal; setting idealWidth
+            // ensures text wraps before height is computed rather than clipping at a single-line height.
+            .frame(idealWidth: 280, maxWidth: 280, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
             .background(EttColors.modalSurface)
             .presentationCompactAdaptation(.popover)
         }
@@ -178,6 +183,7 @@ struct ConnectionStatusDot: View {
             }
             .frame(width: 28, height: 28)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(statusInfo.label)
     }
 }
@@ -199,7 +205,7 @@ struct ConnectionStatusBanner: View {
                 )
             }
         case .unreachable, .noLogsFound:
-            if !store.diagnosticsDismissed {
+            if !store.isSyncing, !store.diagnosticsDismissed {
                 SetupDiagnosticsCard(
                     connectionState: store.connectionState,
                     remoteEndpoint: store.resolvedEndpointDisplay,
@@ -720,3 +726,71 @@ struct StatCountChip: View {
         .overlay(Capsule().strokeBorder(EttColors.border, lineWidth: 1))
     }
 }
+
+#if canImport(UIKit)
+    /// Native segmented control that apportions segment widths by content and uses a compact font so labels do not truncate.
+    struct CompactSegmentedControl<Option: Hashable>: UIViewRepresentable {
+        let options: [Option]
+        @Binding var selection: Option
+        let titleForOption: (Option) -> String
+
+        func makeCoordinator() -> Coordinator {
+            Coordinator(parent: self)
+        }
+
+        func makeUIView(context: Context) -> UISegmentedControl {
+            let control = UISegmentedControl(items: options.map(titleForOption))
+            control.apportionsSegmentWidthsByContent = true
+            let font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+            control.setTitleTextAttributes([
+                .font: font,
+                .foregroundColor: UIColor(EttColors.textSecondary),
+            ], for: .normal)
+            control.setTitleTextAttributes([
+                .font: font,
+                .foregroundColor: UIColor(EttColors.textPrimary),
+            ], for: .selected)
+            control.selectedSegmentIndex = options.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+            control.addTarget(context.coordinator, action: #selector(Coordinator.valueChanged(_:)), for: .valueChanged)
+            return control
+        }
+
+        func updateUIView(_ uiView: UISegmentedControl, context: Context) {
+            context.coordinator.parent = self
+            let desiredTitles = options.map(titleForOption)
+            if uiView.numberOfSegments != desiredTitles.count {
+                uiView.removeAllSegments()
+                for (index, title) in desiredTitles.enumerated() {
+                    uiView.insertSegment(withTitle: title, at: index, animated: false)
+                }
+            } else {
+                for (index, title) in desiredTitles.enumerated() where uiView.titleForSegment(at: index) != title {
+                    uiView.setTitle(title, forSegmentAt: index)
+                }
+            }
+            let targetIndex = options.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+            if uiView.selectedSegmentIndex != targetIndex {
+                uiView.selectedSegmentIndex = targetIndex
+            }
+        }
+
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context _: Context) -> CGSize {
+            let intrinsic = uiView.intrinsicContentSize
+            return CGSize(width: proposal.width ?? intrinsic.width, height: intrinsic.height)
+        }
+
+        final class Coordinator: NSObject {
+            var parent: CompactSegmentedControl
+
+            init(parent: CompactSegmentedControl) {
+                self.parent = parent
+            }
+
+            @objc func valueChanged(_ sender: UISegmentedControl) {
+                let index = sender.selectedSegmentIndex
+                guard index >= 0, index < parent.options.count else { return }
+                parent.selection = parent.options[index]
+            }
+        }
+    }
+#endif

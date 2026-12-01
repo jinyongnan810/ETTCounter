@@ -366,7 +366,6 @@ struct WinRateHelpSheet: View {
 }
 
 struct MatchScoreSheet: View {
-    @Environment(\.dismiss) private var dismiss
     let match: MatchSummaryRow
 
     private var sets: [String] {
@@ -381,6 +380,18 @@ struct MatchScoreSheet: View {
             return L10n.format("match_vs_with_elo", match.opponentName, elo)
         }
         return L10n.format("match_vs_no_elo", match.opponentName)
+    }
+
+    private func setScoreColor(_ scoreText: String) -> Color {
+        let parts = scoreText.split { $0 == "-" || $0 == "–" }
+        if parts.count >= 2,
+           let localPts = Int(parts[0].trimmingCharacters(in: .whitespaces)),
+           let oppPts = Int(parts[1].trimmingCharacters(in: .whitespaces))
+        {
+            if localPts > oppPts { return EttColors.forehand }
+            if localPts < oppPts { return EttColors.error }
+        }
+        return EttColors.textPrimary
     }
 
     var body: some View {
@@ -436,7 +447,7 @@ struct MatchScoreSheet: View {
                                     Spacer()
                                     Text(scoreText)
                                         .font(.headline.weight(.heavy))
-                                        .foregroundStyle(EttColors.textPrimary)
+                                        .foregroundStyle(setScoreColor(scoreText))
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
@@ -453,12 +464,6 @@ struct MatchScoreSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(EttColors.surface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.string("action_done")) { dismiss() }
-                        .foregroundStyle(EttColors.middle)
-                }
-            }
         }
         .presentationDetents([.medium])
     }

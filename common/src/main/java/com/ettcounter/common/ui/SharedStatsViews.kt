@@ -183,6 +183,7 @@ fun SyncPullToRefreshBox(
 fun ConnectionStatusBanner(
     connectionState: ServerConnectionState,
     onRetry: () -> Unit,
+    isSyncing: Boolean = false,
     remoteEndpointDisplay: String? = null,
     savedHostInput: String = "",
     onSaveHost: ((String) -> Boolean)? = null,
@@ -204,7 +205,7 @@ fun ConnectionStatusBanner(
         }
         is ServerConnectionState.Unreachable,
         is ServerConnectionState.NoLogsFound -> {
-            if (!diagnosticsDismissed) {
+            if (!isSyncing && !diagnosticsDismissed) {
                 SetupDiagnosticsCard(
                     connectionState = connectionState,
                     onRetry = onRetry,
@@ -1966,48 +1967,31 @@ fun FreePracticeCardRow(
     ) {
         Column(
             modifier = Modifier.weight(1f).padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.free_practice_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = EttColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(EttColors.Middle.copy(alpha = 0.18f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.free_practice_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = EttColors.Middle,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
             Text(
-                text = stringResource(
-                    R.string.subtitle_serves_rallies,
-                    practice.serveCount,
-                    practice.totalRallyShots
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = EttColors.TextSecondary,
+                text = stringResource(R.string.free_practice_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = EttColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(EttColors.Middle.copy(alpha = 0.18f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.free_practice_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EttColors.Middle,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -2022,7 +2006,7 @@ fun FreePracticeCardRow(
                 text = stringResource(R.string.shots_count_short, practice.totalShots),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = EttColors.Middle,
+                color = EttColors.TextPrimary,
                 maxLines = 1,
                 softWrap = false
             )
@@ -2091,19 +2075,18 @@ fun MatchCardRow(
                 Text(
                     text = fmt.format(Date(match.startedAtMs)),
                     style = MaterialTheme.typography.labelMedium,
-                    color = EttColors.TextSecondary
+                    color = EttColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Text(
-                    text = if (match.opponentElo != null) {
-                        stringResource(R.string.match_vs_with_elo, match.opponentName, match.opponentElo)
-                    } else {
-                        stringResource(R.string.match_vs_no_elo, match.opponentName)
-                    },
+                    text = stringResource(R.string.match_vs_no_elo, match.opponentName),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = EttColors.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
             Row(
@@ -2128,15 +2111,6 @@ fun MatchCardRow(
                         color = resultColor,
                         maxLines = 1,
                         softWrap = false
-                    )
-                }
-                if (!match.roundScores.isNullOrBlank()) {
-                    Text(
-                        text = match.roundScores,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EttColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -3564,7 +3538,9 @@ fun CalendarLegend() {
             Text(
                 text = stringResource(R.string.calendar_legend_less),
                 style = MaterialTheme.typography.labelSmall,
-                color = EttColors.TextSecondary
+                color = EttColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false
             )
             listOf(
                 EttColors.SurfaceVariant,
@@ -3582,7 +3558,9 @@ fun CalendarLegend() {
             Text(
                 text = stringResource(R.string.calendar_legend_more),
                 style = MaterialTheme.typography.labelSmall,
-                color = EttColors.TextSecondary
+                color = EttColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false
             )
         }
         Row(
@@ -3599,7 +3577,9 @@ fun CalendarLegend() {
             Text(
                 text = stringResource(R.string.calendar_legend_selected),
                 style = MaterialTheme.typography.labelSmall,
-                color = EttColors.TextPrimary
+                color = EttColors.TextPrimary,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

@@ -41,22 +41,19 @@ struct FreePracticeCardRow: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(L10n.string("free_practice_title"))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(EttColors.textPrimary)
-                        .lineLimit(1)
-                    Text(L10n.string("free_practice_badge"))
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(EttColors.middle)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(EttColors.middle.opacity(0.18)))
-                }
-                Text(L10n.format("subtitle_serves_rallies", Int64(practice.serveCount), Int64(practice.totalRallyShots)))
-                    .font(.caption)
-                    .foregroundStyle(EttColors.textSecondary)
+                Text(L10n.string("free_practice_title"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(EttColors.textPrimary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(L10n.string("free_practice_badge"))
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(EttColors.middle)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(EttColors.middle.opacity(0.18)))
             }
 
             Spacer(minLength: 8)
@@ -69,8 +66,9 @@ struct FreePracticeCardRow: View {
                 )
                 Text(L10n.format("shots_count_short", Int64(practice.totalShots)))
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(EttColors.middle)
+                    .foregroundStyle(EttColors.textPrimary)
                     .lineLimit(1)
+                    .fixedSize()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(EttColors.textSecondary)
@@ -97,10 +95,7 @@ struct MatchCardRow: View {
     }
 
     private var opponentTitle: String {
-        if let elo = match.opponentElo, !elo.isEmpty {
-            return L10n.format("match_vs_with_elo", match.opponentName, elo)
-        }
-        return L10n.format("match_vs_no_elo", match.opponentName)
+        L10n.format("match_vs_no_elo", match.opponentName)
     }
 
     private var resultInfo: (tag: String, color: Color) {
@@ -128,10 +123,12 @@ struct MatchCardRow: View {
                     Text(timeText)
                         .font(.caption)
                         .foregroundStyle(EttColors.textSecondary)
+                        .fixedSize()
                     Text(opponentTitle)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(EttColors.textPrimary)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                 }
 
                 HStack(spacing: 8) {
@@ -141,15 +138,11 @@ struct MatchCardRow: View {
                     Text(resultInfo.tag)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(resultInfo.color)
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(resultInfo.color.opacity(0.16)))
-                    if let roundScores = match.roundScores, !roundScores.isEmpty {
-                        Text(roundScores)
-                            .font(.caption2)
-                            .foregroundStyle(EttColors.textSecondary)
-                            .lineLimit(1)
-                    }
                 }
             }
 
@@ -165,6 +158,7 @@ struct MatchCardRow: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(EttColors.textPrimary)
                     .lineLimit(1)
+                    .fixedSize()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(EttColors.textSecondary)

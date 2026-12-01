@@ -94,12 +94,23 @@ struct TodayView: View {
             .toolbarBackground(EttColors.surface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    ConnectionStatusDot(
-                        state: store.connectionState,
-                        endpointDisplay: store.resolvedEndpointDisplay,
-                        onTap: onOpenSettings
-                    )
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        ConnectionStatusDot(
+                            state: store.connectionState,
+                            endpointDisplay: store.resolvedEndpointDisplay,
+                            onTap: onOpenSettings
+                        )
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarLeading) {
+                        ConnectionStatusDot(
+                            state: store.connectionState,
+                            endpointDisplay: store.resolvedEndpointDisplay,
+                            onTap: onOpenSettings
+                        )
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onOpenSettings) {

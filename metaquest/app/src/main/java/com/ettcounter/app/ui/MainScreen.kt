@@ -162,6 +162,7 @@ internal fun MainScreenContent(
             ConnectionStatusBanner(
                 connectionState = connectionState,
                 onRetry = onSyncNow,
+                isSyncing = isSyncing,
                 diagnosticsDismissed = diagnosticsDismissed,
                 onDismissDiagnostics = onDismissDiagnostics,
                 ipSetupDismissed = ipSetupDismissed,

@@ -93,6 +93,8 @@ struct CalendarLegend: View {
                 Text(L10n.string("calendar_legend_less"))
                     .font(.caption2)
                     .foregroundStyle(EttColors.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
                 legendSquare(fill: EttColors.surfaceVariant, stroke: nil)
                 legendSquare(fill: EttColors.forehand.opacity(0.20), stroke: EttColors.forehand.opacity(0.35))
                 legendSquare(fill: EttColors.forehand.opacity(0.42), stroke: EttColors.forehand.opacity(0.55))
@@ -100,6 +102,8 @@ struct CalendarLegend: View {
                 Text(L10n.string("calendar_legend_more"))
                     .font(.caption2)
                     .foregroundStyle(EttColors.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
             HStack(spacing: 4) {
                 RoundedRectangle(cornerRadius: 2.5, style: .continuous)
@@ -108,6 +112,8 @@ struct CalendarLegend: View {
                 Text(L10n.string("calendar_legend_selected"))
                     .font(.caption2)
                     .foregroundStyle(EttColors.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
     }

@@ -105,17 +105,23 @@ struct HistoryView: View {
                         let chartCard = SectionCard(
                             title: chartTitle,
                             trailing: {
-                                if store.granularity == .day {
+                                if store.granularity == .day, !isCompact {
                                     CalendarLegend()
                                 }
                             }
                         ) {
                             if store.granularity == .day {
-                                MonthCalendarChart(
-                                    items: store.chartBreakdown,
-                                    selectedKey: activePeriodKey,
-                                    onSelectPeriod: { store.selectPeriodByKey($0) }
-                                )
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if isCompact {
+                                        CalendarLegend()
+                                            .frame(maxWidth: .infinity, alignment: .trailing)
+                                    }
+                                    MonthCalendarChart(
+                                        items: store.chartBreakdown,
+                                        selectedKey: activePeriodKey,
+                                        onSelectPeriod: { store.selectPeriodByKey($0) }
+                                    )
+                                }
                             } else {
                                 PeriodStackedBarChart(
                                     granularity: store.granularity,
@@ -272,12 +278,23 @@ struct HistoryView: View {
             .toolbarBackground(EttColors.surface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    ConnectionStatusDot(
-                        state: store.connectionState,
-                        endpointDisplay: store.resolvedEndpointDisplay,
-                        onTap: onOpenSettings
-                    )
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        ConnectionStatusDot(
+                            state: store.connectionState,
+                            endpointDisplay: store.resolvedEndpointDisplay,
+                            onTap: onOpenSettings
+                        )
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarLeading) {
+                        ConnectionStatusDot(
+                            state: store.connectionState,
+                            endpointDisplay: store.resolvedEndpointDisplay,
+                            onTap: onOpenSettings
+                        )
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onOpenSettings) {

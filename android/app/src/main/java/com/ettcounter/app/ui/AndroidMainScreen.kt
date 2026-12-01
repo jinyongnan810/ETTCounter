@@ -208,6 +208,7 @@ internal fun AndroidMainScreenContent(
             ConnectionStatusBanner(
                 connectionState = connectionState,
                 onRetry = onSyncNow,
+                isSyncing = isSyncing,
                 remoteEndpointDisplay = resolvedEndpointDisplay,
                 savedHostInput = questHostInput,
                 onSaveHost = onSaveQuestHost,
@@ -791,6 +792,7 @@ private fun AndroidHistoryContent(
             }
         }
 
+        val isCompact = layoutTier == WindowLayoutTier.COMPACT
         val chartCard: @Composable (Modifier) -> Unit = { cardMod ->
             SectionCard(
                 title = stringResource(
@@ -801,17 +803,27 @@ private fun AndroidHistoryContent(
                         PeriodGranularity.YEAR -> R.string.chart_title_year
                     }
                 ),
-                trailing = if (history.granularity == PeriodGranularity.DAY) {
+                trailing = if (history.granularity == PeriodGranularity.DAY && !isCompact) {
                     { CalendarLegend() }
                 } else null,
                 modifier = cardMod
             ) {
                 if (history.granularity == PeriodGranularity.DAY) {
-                    MonthCalendarChart(
-                        items = history.chartBreakdown,
-                        selectedKey = activePeriodKey,
-                        onSelectPeriod = onSelectPeriodKey
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isCompact) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                CalendarLegend()
+                            }
+                        }
+                        MonthCalendarChart(
+                            items = history.chartBreakdown,
+                            selectedKey = activePeriodKey,
+                            onSelectPeriod = onSelectPeriodKey
+                        )
+                    }
                 } else {
                     PeriodStackedBarChart(
                         granularity = history.granularity,
