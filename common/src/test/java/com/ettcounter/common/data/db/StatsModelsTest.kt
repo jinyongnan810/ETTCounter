@@ -32,7 +32,7 @@ class StatsModelsTest {
             totalRallies = 18,
             within3Count = 9,
             within5Count = 12,
-            fiveToNineCount = 6,
+            sixToNineCount = 3,
             tenPlusCount = 3
         )
         val pointWins = PointWinStatsEmbedded(
@@ -46,7 +46,7 @@ class StatsModelsTest {
             receiveOpponentFaultCount = 2,
             within3Won = 6,
             within5Won = 7,
-            fiveToNineWon = 3,
+            sixToNineWon = 2,
             tenPlusWon = 1
         )
         val shotWins = ShotCategoryWinStatsEmbedded(
@@ -84,11 +84,14 @@ class StatsModelsTest {
 
         val summary = MatchShotWinRateSummary.fromAggregates(stats, pointWins, shotWins)
 
-        // Overall: 44 total, 40 decided, 24 won => 60%
+        // Overall shot winrate vs overall point winrate (6 + 4 = 10 won of 8 + 10 = 18 decided => 55.56%)
         assertEquals(44, summary.totalMatchShots)
         assertEquals(40, summary.totalDecidedShots)
         assertEquals(24, summary.totalWonShots)
         assertEquals(60f, summary.overall.winRatePct, 0.01f)
+        assertEquals(18, summary.pointOverall.decidedShots)
+        assertEquals(10, summary.pointOverall.wonShots)
+        assertEquals(55.56f, summary.pointOverall.winRatePct, 0.02f)
 
         // Serve, Receive & Rally
         assertEquals(75f, summary.serve.winRatePct, 0.01f)
@@ -110,7 +113,7 @@ class StatsModelsTest {
         assertEquals(20f, summary.receiveOpponentFault.winRatePct, 0.01f)
         assertEquals(66.67f, summary.within3Shots.winRatePct, 0.02f)
         assertEquals(58.33f, summary.within5Shots.winRatePct, 0.02f)
-        assertEquals(50f, summary.fiveToNineShots.winRatePct, 0.01f)
+        assertEquals(66.67f, summary.sixToNineShots.winRatePct, 0.02f)
         assertEquals(33.33f, summary.tenPlusShots.winRatePct, 0.02f)
 
         // By Serve Type & Serve Spin Tier
@@ -203,11 +206,31 @@ class StatsModelsTest {
                 serveCount = 4,
                 forehandCount = 6,
                 backhandCount = 4,
-                totalRallies = 4,
-                within3Count = 3
+                totalRallies = 10,
+                within3Count = 3,
+                within5Count = 5,
+                sixToNineCount = 4,
+                tenPlusCount = 1
             )
         )
         assertEquals(60f, dist.byWing.getValue(Wing.FOREHAND).sharePct, 0.01f)
-        assertEquals(75f, dist.within3Rallies.sharePct, 0.01f)
+        assertEquals(30f, dist.within3Rallies.sharePct, 0.01f)
+        assertEquals(2, dist.fourToFiveRallies.count)
+        assertEquals(20f, dist.fourToFiveRallies.sharePct, 0.01f)
+        assertEquals(40f, dist.sixToNineRallies.sharePct, 0.01f)
+        assertEquals(10f, dist.tenPlusRallies.sharePct, 0.01f)
+    }
+
+    @Test
+    fun `computeNormalizedPercentages sums to 100 and formatRatePctText shows sub-1 percent`() {
+        assertEquals(listOf(34, 33, 33), computeNormalizedPercentages(listOf(1, 1, 1)))
+        assertEquals(listOf(50, 50, 0), computeNormalizedPercentages(listOf(1, 1, 0)))
+        assertEquals(listOf(0, 0, 0), computeNormalizedPercentages(listOf(0, 0, 0)))
+        assertEquals(listOf(99, 1, 0), computeNormalizedPercentages(listOf(994, 5, 0)))
+
+        assertEquals("—", formatRatePctText(0, 0, 0f))
+        assertEquals("0%", formatRatePctText(0, 10, 0f))
+        assertEquals("<1%", formatRatePctText(1, 500, 0.2f))
+        assertEquals("1%", formatRatePctText(3, 500, 0.6f))
     }
 }

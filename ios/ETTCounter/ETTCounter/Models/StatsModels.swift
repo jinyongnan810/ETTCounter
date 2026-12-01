@@ -1,5 +1,43 @@
 import Foundation
 
+/// Distributes rounded integer percentages across mutually exclusive counts so non-empty shares always sum to 100.
+nonisolated func computeNormalizedPercentages(_ counts: [Int]) -> [Int] {
+    guard !counts.isEmpty else { return [] }
+    let total = counts.reduce(0) { $0 + max($1, 0) }
+    guard total > 0 else { return Array(repeating: 0, count: counts.count) }
+
+    let exactPcts = counts.map { Double(max($0, 0)) * 100.0 / Double(total) }
+    var floors = exactPcts.map { Int(floor($0)) }
+    var remainder = 100 - floors.reduce(0, +)
+    if remainder > 0 {
+        let rankedIndices = counts.indices
+            .filter { counts[$0] > 0 }
+            .sorted { lhs, rhs in
+                let fracL = exactPcts[lhs] - Double(floors[lhs])
+                let fracR = exactPcts[rhs] - Double(floors[rhs])
+                if fracL != fracR { return fracL > fracR }
+                if counts[lhs] != counts[rhs] { return counts[lhs] > counts[rhs] }
+                return lhs < rhs
+            }
+        var cursor = 0
+        while remainder > 0, !rankedIndices.isEmpty {
+            let idx = rankedIndices[cursor % rankedIndices.count]
+            floors[idx] += 1
+            remainder -= 1
+            cursor += 1
+        }
+    }
+    return floors
+}
+
+/// Formats a rate percentage, showing "<1%" for small non-zero ratios instead of a misleading "0%".
+nonisolated func formatRatePctText(numerator: Int, denominator: Int, pct: Float) -> String {
+    guard denominator > 0 else { return "—" }
+    guard numerator > 0 else { return "0%" }
+    if pct < 0.5 { return "<1%" }
+    return "\(Int(pct.rounded()))%"
+}
+
 nonisolated struct SessionStats: Codable, Sendable, Equatable {
     var totalRallyShots: Int = 0
     var serveCount: Int = 0
@@ -43,8 +81,10 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
     var totalRallies: Int = 0
     var within3Count: Int = 0
     var within5Count: Int = 0
-    var fiveToNineCount: Int = 0
+    var sixToNineCount: Int = 0
     var tenPlusCount: Int = 0
+
+    var totalShots: Int { serveCount + totalRallyShots }
 
     var avgSpeedMps: Float {
         totalRallyShots > 0 ? Float(sumRallySpeedMps / Double(totalRallyShots)) : 0
@@ -94,13 +134,20 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
             totalRallies: totalRallies + delta.totalRallies,
             within3Count: within3Count + delta.within3Count,
             within5Count: within5Count + delta.within5Count,
-            fiveToNineCount: fiveToNineCount + delta.fiveToNineCount,
+            sixToNineCount: sixToNineCount + delta.sixToNineCount,
             tenPlusCount: tenPlusCount + delta.tenPlusCount
         )
     }
 
     func withShot(_ shot: ClassifiedShot) -> SessionStats {
         var copy = self
+        let topPeak = shot.topRevPerSec > 0 ? shot.topRevPerSec : 0
+        let backPeak = shot.topRevPerSec < 0 ? -shot.topRevPerSec : 0
+        let sidePeak = abs(shot.sideRevPerSec)
+        copy.maxTopRevPerSec = max(maxTopRevPerSec, topPeak)
+        copy.maxBackRevPerSec = max(maxBackRevPerSec, backPeak)
+        copy.maxSideRevPerSec = max(maxSideRevPerSec, sidePeak)
+
         if shot.isServe {
             let st = shot.serveType
             let tier = shot.serveSpinTier
@@ -120,10 +167,6 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
             return copy
         }
 
-        let topPeak = shot.topRevPerSec > 0 ? shot.topRevPerSec : 0
-        let backPeak = shot.topRevPerSec < 0 ? -shot.topRevPerSec : 0
-        let sidePeak = abs(shot.sideRevPerSec)
-
         copy.totalRallyShots += 1
         switch shot.wing {
         case .forehand: copy.forehandCount += 1
@@ -137,9 +180,6 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
         }
         copy.sumRallySpeedMps += Double(shot.speedMps)
         copy.maxSpeedMps = max(maxSpeedMps, shot.speedMps)
-        copy.maxTopRevPerSec = max(maxTopRevPerSec, topPeak)
-        copy.maxBackRevPerSec = max(maxBackRevPerSec, backPeak)
-        copy.maxSideRevPerSec = max(maxSideRevPerSec, sidePeak)
         switch shot.strokeTier {
         case .heavyLoop: copy.heavyLoopCount += 1
         case .lightTopspin: copy.lightTopspinCount += 1
@@ -157,7 +197,7 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
         copy.totalRallies += 1
         if totalShots <= 3 { copy.within3Count += 1 }
         if totalShots <= 5 { copy.within5Count += 1 }
-        if (5 ... 9).contains(totalShots) { copy.fiveToNineCount += 1 }
+        if (6 ... 9).contains(totalShots) { copy.sixToNineCount += 1 }
         if totalShots >= 10 { copy.tenPlusCount += 1 }
         return copy
     }
@@ -174,7 +214,7 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
     var receiveOpponentFaultCount: Int = 0
     var within3Won: Int = 0
     var within5Won: Int = 0
-    var fiveToNineWon: Int = 0
+    var sixToNineWon: Int = 0
     var tenPlusWon: Int = 0
 
     func mergeWith(_ delta: PointWinStats) -> PointWinStats {
@@ -189,7 +229,7 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
             receiveOpponentFaultCount: receiveOpponentFaultCount + delta.receiveOpponentFaultCount,
             within3Won: within3Won + delta.within3Won,
             within5Won: within5Won + delta.within5Won,
-            fiveToNineWon: fiveToNineWon + delta.fiveToNineWon,
+            sixToNineWon: sixToNineWon + delta.sixToNineWon,
             tenPlusWon: tenPlusWon + delta.tenPlusWon
         )
     }
@@ -213,7 +253,7 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
             receiveOpponentFaultCount: receiveOpponentFaultCount + (!isLocalServe && effectiveReceiverHits == 0 && localWon ? 1 : 0),
             within3Won: within3Won + (localWon && (1 ... 3).contains(totalShotCount) ? 1 : 0),
             within5Won: within5Won + (localWon && (1 ... 5).contains(totalShotCount) ? 1 : 0),
-            fiveToNineWon: fiveToNineWon + (localWon && (5 ... 9).contains(totalShotCount) ? 1 : 0),
+            sixToNineWon: sixToNineWon + (localWon && (6 ... 9).contains(totalShotCount) ? 1 : 0),
             tenPlusWon: tenPlusWon + (localWon && totalShotCount >= 10 ? 1 : 0)
         )
     }
@@ -449,6 +489,50 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
     let maxTopRevPerSec: Float
     let maxBackRevPerSec: Float
     let maxSideRevPerSec: Float
+    let matchWins: Int
+    let matchLosses: Int
+
+    var totalShots: Int { serveCount + totalRallyShots }
+
+    init(
+        periodKey: String,
+        totalRallyShots: Int,
+        forehandCount: Int,
+        backhandCount: Int,
+        middleCount: Int,
+        serveCount: Int,
+        topspinCount: Int,
+        chopCount: Int,
+        flatCount: Int,
+        matchCount: Int,
+        activeDaysCount: Int,
+        avgSpeedMps: Float,
+        maxSpeedMps: Float,
+        maxTopRevPerSec: Float,
+        maxBackRevPerSec: Float,
+        maxSideRevPerSec: Float,
+        matchWins: Int = 0,
+        matchLosses: Int = 0
+    ) {
+        self.periodKey = periodKey
+        self.totalRallyShots = totalRallyShots
+        self.forehandCount = forehandCount
+        self.backhandCount = backhandCount
+        self.middleCount = middleCount
+        self.serveCount = serveCount
+        self.topspinCount = topspinCount
+        self.chopCount = chopCount
+        self.flatCount = flatCount
+        self.matchCount = matchCount
+        self.activeDaysCount = activeDaysCount
+        self.avgSpeedMps = avgSpeedMps
+        self.maxSpeedMps = maxSpeedMps
+        self.maxTopRevPerSec = maxTopRevPerSec
+        self.maxBackRevPerSec = maxBackRevPerSec
+        self.maxSideRevPerSec = maxSideRevPerSec
+        self.matchWins = matchWins
+        self.matchLosses = matchLosses
+    }
 
     var forehandPct: Float {
         totalRallyShots > 0 ? Float(forehandCount) * 100 / Float(totalRallyShots) : 0
@@ -479,7 +563,9 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
             maxSpeedMps: 0,
             maxTopRevPerSec: 0,
             maxBackRevPerSec: 0,
-            maxSideRevPerSec: 0
+            maxSideRevPerSec: 0,
+            matchWins: 0,
+            matchLosses: 0
         )
     }
 }
@@ -503,8 +589,9 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
     let byServeSpinTier: [ServeSpinTier: CategoryShareStat]
     let byStrokeTier: [StrokeTier: CategoryShareStat]
     let within3Rallies: CategoryShareStat
+    let fourToFiveRallies: CategoryShareStat
     let within5Rallies: CategoryShareStat
-    let fiveToNineRallies: CategoryShareStat
+    let sixToNineRallies: CategoryShareStat
     let tenPlusRallies: CategoryShareStat
 
     static let empty = fromStats(SessionStats())
@@ -552,8 +639,9 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
                 .heavyChop: CategoryShareStat(count: stats.heavyChopCount, total: rallyTotal),
             ],
             within3Rallies: CategoryShareStat(count: stats.within3Count, total: ralliesTotal),
+            fourToFiveRallies: CategoryShareStat(count: max(stats.within5Count - stats.within3Count, 0), total: ralliesTotal),
             within5Rallies: CategoryShareStat(count: stats.within5Count, total: ralliesTotal),
-            fiveToNineRallies: CategoryShareStat(count: stats.fiveToNineCount, total: ralliesTotal),
+            sixToNineRallies: CategoryShareStat(count: stats.sixToNineCount, total: ralliesTotal),
             tenPlusRallies: CategoryShareStat(count: stats.tenPlusCount, total: ralliesTotal)
         )
     }
@@ -563,6 +651,7 @@ nonisolated struct FreePracticeSummaryRow: Sendable, Equatable {
     let localDate: String
     let stats: SessionStats
 
+    var totalShots: Int { stats.totalShots }
     var totalRallyShots: Int { stats.totalRallyShots }
     var forehandCount: Int { stats.forehandCount }
     var backhandCount: Int { stats.backhandCount }
@@ -605,7 +694,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
     let receiveOpponentFault: ShotTypeWinRate
     let within3Shots: ShotTypeWinRate
     let within5Shots: ShotTypeWinRate
-    let fiveToNineShots: ShotTypeWinRate
+    let sixToNineShots: ShotTypeWinRate
     let tenPlusShots: ShotTypeWinRate
     let byServeType: [ServeType: ShotTypeWinRate]
     let byServeSpinTier: [ServeSpinTier: ShotTypeWinRate]
@@ -615,6 +704,16 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
 
     var overall: ShotTypeWinRate {
         ShotTypeWinRate(totalShots: totalMatchShots, decidedShots: totalDecidedShots, wonShots: totalWonShots)
+    }
+
+    /// Overall point winrate across all serve and receive points.
+    var pointOverall: ShotTypeWinRate {
+        let decidedPts = serve.decidedShots + receive.decidedShots
+        let wonPts = serve.wonShots + receive.wonShots
+        if decidedPts > 0 {
+            return ShotTypeWinRate(totalShots: serve.totalShots + receive.totalShots, decidedShots: decidedPts, wonShots: wonPts)
+        }
+        return overall
     }
 
     static let empty = MatchShotWinRateSummary(
@@ -630,7 +729,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         receiveOpponentFault: .zero,
         within3Shots: .zero,
         within5Shots: .zero,
-        fiveToNineShots: .zero,
+        sixToNineShots: .zero,
         tenPlusShots: .zero,
         byServeType: Dictionary(uniqueKeysWithValues: ServeType.allCases.map { ($0, .zero) }),
         byServeSpinTier: Dictionary(uniqueKeysWithValues: ServeSpinTier.allCases.map { ($0, .zero) }),
@@ -698,10 +797,10 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
                 decidedShots: stats.within5Count,
                 wonShots: pointWins.within5Won
             ),
-            fiveToNine: ShotTypeWinRate(
-                totalShots: stats.fiveToNineCount,
-                decidedShots: stats.fiveToNineCount,
-                wonShots: pointWins.fiveToNineWon
+            sixToNine: ShotTypeWinRate(
+                totalShots: stats.sixToNineCount,
+                decidedShots: stats.sixToNineCount,
+                wonShots: pointWins.sixToNineWon
             ),
             tenPlus: ShotTypeWinRate(
                 totalShots: stats.tenPlusCount,
@@ -763,10 +862,10 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
                 decidedShots: matchStats.within5Count,
                 wonShots: max(matchStats.within5Count - matchPointWins.within5Won, 0)
             ),
-            fiveToNine: ShotTypeWinRate(
-                totalShots: matchStats.fiveToNineCount,
-                decidedShots: matchStats.fiveToNineCount,
-                wonShots: max(matchStats.fiveToNineCount - matchPointWins.fiveToNineWon, 0)
+            sixToNine: ShotTypeWinRate(
+                totalShots: matchStats.sixToNineCount,
+                decidedShots: matchStats.sixToNineCount,
+                wonShots: max(matchStats.sixToNineCount - matchPointWins.sixToNineWon, 0)
             ),
             tenPlus: ShotTypeWinRate(
                 totalShots: matchStats.tenPlusCount,
@@ -790,7 +889,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         receiveOpponentFault: ShotTypeWinRate,
         within3: ShotTypeWinRate,
         within5: ShotTypeWinRate,
-        fiveToNine: ShotTypeWinRate,
+        sixToNine: ShotTypeWinRate,
         tenPlus: ShotTypeWinRate
     ) -> MatchShotWinRateSummary {
         MatchShotWinRateSummary(
@@ -810,7 +909,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
             receiveOpponentFault: receiveOpponentFault,
             within3Shots: within3,
             within5Shots: within5,
-            fiveToNineShots: fiveToNine,
+            sixToNineShots: sixToNine,
             tenPlusShots: tenPlus,
             byServeType: [
                 .pendulumTopspin: ShotTypeWinRate(
@@ -965,6 +1064,7 @@ nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
     let localWinRates: MatchShotWinRateSummary
     let opponentWinRates: MatchShotWinRateSummary
 
+    var totalShots: Int { stats.totalShots }
     var totalRallyShots: Int { stats.totalRallyShots }
     var forehandCount: Int { stats.forehandCount }
     var backhandCount: Int { stats.backhandCount }

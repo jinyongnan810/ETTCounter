@@ -71,11 +71,15 @@ struct HeroZoneSummaryRow: View {
         }
     }
 
+    private var wingPcts: [Int] {
+        computeNormalizedPercentages([forehand, middle, backhand])
+    }
+
     private var forehandCard: some View {
         HeroCounterCard(
             title: L10n.string("card_forehand_title"),
             count: forehand,
-            pct: totalRally > 0 ? Double(forehand) * 100.0 / Double(denom) : 0,
+            pct: Double(wingPcts[0]),
             accent: EttColors.forehand,
             tooltip: Wing.forehand.tooltip,
             progress: totalRally > 0 ? Double(forehand) / Double(denom) : 0
@@ -86,7 +90,7 @@ struct HeroZoneSummaryRow: View {
         HeroCounterCard(
             title: L10n.string("card_middle_title"),
             count: middle,
-            pct: totalRally > 0 ? Double(middle) * 100.0 / Double(denom) : 0,
+            pct: Double(wingPcts[1]),
             accent: EttColors.middle,
             tooltip: Wing.middle.tooltip,
             progress: totalRally > 0 ? Double(middle) / Double(denom) : 0
@@ -97,7 +101,7 @@ struct HeroZoneSummaryRow: View {
         HeroCounterCard(
             title: L10n.string("card_backhand_title"),
             count: backhand,
-            pct: totalRally > 0 ? Double(backhand) * 100.0 / Double(denom) : 0,
+            pct: Double(wingPcts[2]),
             accent: EttColors.backhand,
             tooltip: Wing.backhand.tooltip,
             progress: totalRally > 0 ? Double(backhand) / Double(denom) : 0
@@ -188,7 +192,10 @@ struct PeriodSummaryCardContent: View {
             FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                 StatCountChip(label: L10n.string("period_badge_serves"), valueText: "\(stats.serveCount)")
                 StatCountChip(label: L10n.string("period_badge_rallies"), valueText: "\(stats.totalRallyShots)")
-                StatCountChip(label: L10n.string("period_badge_matches"), valueText: "\(stats.matchCount)")
+                let matchesVal = (stats.matchWins + stats.matchLosses > 0)
+                    ? L10n.format("period_badge_matches_record_value", Int64(stats.matchCount), Int64(stats.matchWins), Int64(stats.matchLosses))
+                    : "\(stats.matchCount)"
+                StatCountChip(label: L10n.string("period_badge_matches"), valueText: matchesVal)
             }
 
             ShotProfileContent(

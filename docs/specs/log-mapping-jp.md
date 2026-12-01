@@ -104,7 +104,7 @@ flowchart LR
 
 | ログ行パターン | 抽出フィールド | マッピング先 (`matches` / `MatchBatchUpdate`) | 備考 |
 | --- | --- | --- | --- |
-| `[TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]` + `key == "MatchCreated"` | `Id`, `Ranked`, `Players[]` (`userName`/`UserName`/`censoredName`, `userId`/`UserId`/`Id`, `CurrentELO`/`ELO`, `Team`), `HomeUserId`, `AwayUserId` | `activeMatchId = Id`<br>`matches.matchId`, `localDate/Week/Month`, `opponentName`, `opponentElo`, `opponentHand`, `isRanked`, `startedAtMs`, `endedAtMs` | 開始時に進行中のフリー練習ラリーをクローズ。`gameState = PRE_POINT`、`isMatchPointDead = false` に初期化 |
+| `[TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]` + `key == "MatchCreated"` | `Id`, `Ranked`, `Players[]` (`userName`/`UserName`/`censoredName`, `userId`/`UserId`/`Id`, `CurrentELO`/`ELO`, `Team`), `HomeUserId`, `AwayUserId` | `activeMatchId = Id`<br>`matches.matchId`, `localDate/Week/Month`, `opponentName`, `opponentElo`, `opponentHand`, `isRanked`, `startedAtMs`, `endedAtMs` | 開始時に進行中のフリー練習ラリーをクローズ。`gameState = PRE_POINT`、アクティブ状態遷移（`PostToss`, `PostServiceHit`, `PostHit` 等）までは `isMatchPointDead = true` に初期化 |
 | `Snapshot reads` かつ `"RoundScores"`（例: `Snapshot reads: {...}` / `FullSnapshot reads {...}`） | `MatchId`, `PlayerIds[]`, `PlayerNames[]`, `RoundScores[[p0,p1], ...]` | `matches.localSetsWon`, `matches.opponentSetsWon`, `matches.roundScores`（`local-opponent` 表記、例: `"11-8, 11-9"`） | `PlayerIds`/`PlayerNames` から `localIdx` を解決し、`local-opponent` 順に正規化。`0-0` セットは除外、`max >= 11 && |diff| >= 2` でセット取得数を算出。また、直前スナップショットとの合計得点差が 1 点かつ未確定ショットが残っている場合、**スナップショット差分でポイント勝敗を補完確定**する |
 | `[TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]` + (`key == "MatchFinished"` または `msgType == "Response" && State == "Completed" && Rounds あり`) | `Id`, `Ranked`, `Winner`, `Players[]`, `HomeUserId`, `AwayUserId`, `Rounds[]` | `matches.isWinner` (`winnerSide == localTeam`), `endedAtMs`, `isRanked`, `opponentName/Elo/Hand`。`Snapshot` スコア未取得時のみ `Rounds[]`（`HomeScore`/`AwayScore`）をフォールバックとして `localSetsWon`/`opponentSetsWon`/`roundScores` に使用 | `MatchFinished` 時は `activeMatchId` 等を `null` へリセットし、`gameState = NULL_STATE` に戻す。`Rounds` は最終ポイント前の値の場合があるため `Snapshot reads` を優先する |
 
@@ -117,9 +117,13 @@ flowchart LR
 | `[Physics-BallCollisions]..postCollisionState:{pos:(...),vel:(...),rRate:(...)}` | `pos`, `vel`, `rRate` + `elapsedMs`, `frame` | 直後の `[GameLogic] ... : MyCollision:` ブロックとペアリングするため一時バッファ（`pendingPost*`）へ保持 |
 | `[GameLogic]... : MyCollision:` + インデント行 (`position:`, `pongGameCollisionType:`) | `HitA`+`SIDE_A` または `HitB`+`SIDE_B` → **ローカル打球**<br>逆サイドの `HitA`/`HitB` → **相手打球** | ペアリング条件（`pendingPostFrame == myCollFrame` または `|pendingPostElapsedMs - myCollElapsedMs| <= 25ms`）成立時:<br>• ローカル打球: `StrokeClassifier.classify(...)` へ渡す。重複排除用に `(elapsedMs, frame, pos)` を記録。試合中で分類失敗（ネット下向きミス等）の場合は `recordUnclassifiedLocalMatchContact` で打数・`SERVE` 役割のみ記録<br>• 相手打球（フリー練習かつラリー中のみ）: `MPMatch Received` と重複せず `pos.y >= 0.20` かつ `|vel| >= 0.5` なら `freePracticeRallyShots += 1` |
 | `[MPMatch]Sending ball hit to opponent: p:(...) v:(...) r:(...)` | `p` (pos), `v` (vel), `r` (rRate) | `MyCollision` と重複チェック（同フレームかつ `±25ms`、または `±25ms` かつ `|dx|<0.05 && |dz|<0.05`）に引っかからなければローカル打球として `StrokeClassifier.classify(...)` へ渡す（マルチプレイ時や `MyCollision` 非出力時の補完）。試合中の未分類接触も追跡 |
-| `[MPMatch]Received ball hit from opponent: pos:(...) vel:(...) rrate:(...)`（`p:/v:/r:` も可） | `pos.y >= 0.20` かつ `|vel| >= 0.2`（初期スポーン `pos:(0,-10,0)` 等を除外） | • `lastHitter = OPPONENT`, `pointOpponentHitCount += 1`, `currentRallyStreak += 1`<br>• 自ショット未発生でサーブ前状態なら `currentPointRole = RECEIVE`<br>• **フリー練習:** `inFreePracticeRally && |vel| >= 0.5` なら `freePracticeRallyShots += 1`（分類・DB保存はしない）<br>• **試合中:** 相手側 `oppSide`（`SIDE_A↔SIDE_B`）と `oppHand`（既定 `RIGHT`）で `StrokeClassifier.classify(...)` を実行し、`matches.opp_*` 統計および `pointOpponentShots` へ蓄積 |
+| `[MPMatch]Received ball hit from opponent: pos:(...) vel:(...) rrate:(...)`（`p:/v:/r:` も可） | `pos.y >= 0.20`、`\|vel\| >= 0.2`、かつ水平速度 `hypot(vel.x, vel.z) >= 0.10`（初期スポーン `pos:(0,-10,0)` や垂直落下パケットを除外） | • `lastHitter = OPPONENT`, `pointOpponentHitCount += 1`, `currentRallyStreak += 1`<br>• 自ショット未発生でサーブ前状態なら `currentPointRole = RECEIVE`<br>• **フリー練習:** `inFreePracticeRally && \|vel\| >= 0.5` なら `freePracticeRallyShots += 1`（分類・DB保存はしない）<br>• **試合中:** 相手側 `oppSide`（`SIDE_A↔SIDE_B`）と `oppHand`（既定 `RIGHT`）で `StrokeClassifier.classify(...)` を実行し、`matches.opp_*` 統計および `pointOpponentShots` へ蓄積 |
 | `[MPMatch]Sending ball toss to opponent:` | `v:(...)` または `vel:(...)` の `y > 0.5` | `pendingMpTossElapsedMs = elapsedMs`。フリー練習ならトス区切りラリー開始。試合中でまだ打球がなければ `currentPointRole = SERVE`, `lastHitter = LOCAL`（トス失敗・空振りフォルト検出用） |
 | `[MPMatch]Received ball toss from opponent:` | `vel:(...)` または `v:(...)` の `y > 0.5` | フリー練習ならトス区切りラリー開始。試合中でまだ打球がなければ `currentPointRole = RECEIVE`, `lastHitter = OPPONENT` |
+
+> **返球接触推定 (`MirrorSpace`) と推測的 `Local Response:` のバッファリング:**
+> - **`MirrorSpace` 返球接触推定:** 通信損失等で `[MPMatch]Sending ball hit` がログに出力されない場合でも、`MirrorSpace` 側の自陣テーブル接触トレース（`pos.y >= 0.20`、`!isMatchPointDead`）によりレシーブ側の接触有無を補完する。
+> - **推測的 `Local Response:` の保留・確定／取消:** `gameLogicHeld == true` の間の `[GameLogic]Local Response:` は即確定せず `pendingLocalPointResponse` に保留する。`[GameLogic]Changing [gameLogicHeld] from [True] to [False] (changeIndex:8)` または後続の返球ショットが発生した場合は**ロールバック（取消）**し、`pointRunning -> False`、`CONFIRMED_` マーカー、または `Remote Response:` 到達時に確定する。
 
 ### 3.4 ポイント終了レスポンス (`[GameLogic]Local Response:` / `Remote Response:`)
 
@@ -134,7 +138,7 @@ flowchart LR
 | **ポイント勝敗確定** | `SenderWin*` / `SenderLoss*` / `ReceiverWin*` / `ReceiverLoss*`（例: `SenderWin_OpponentDidNotHit`, `SenderLoss_DidNotHitFarSide`, `SenderWin_DoubleBounce`） | ラリークローズ | `SenderWin*`: `lastHitter == LOCAL` なら勝ち<br>`SenderLoss*`: `lastHitter == OPPONENT` なら勝ち<br>`ReceiverWin*`: `lastHitter == OPPONENT` なら勝ち<br>`ReceiverLoss*`: `lastHitter == LOCAL` なら勝ち |
 
 > **フリー練習ラリーの「トス間（Between Toss）」仕様:**
-> トスまたはサーブ（`Sending/Received ball toss`, `PostToss`, `PotentialStrictFaultHeight`, サーブ打球）で開始されたラリーのみが `totalRallies` とラリー長バケットに計上される。トスのない球出し練習（ボールマシンや多球練習）の打球は、`totalRallyShots` や球種・速度・回転数には加算されるが、`totalRallies` には含まれない。
+> トスまたはサーブ（`Sending/Received ball toss`, `PostToss`, `PotentialStrictFaultHeight`, サーブ打球）で開始されたラリーのみが `totalRallies` とラリー長バケットに計上される。進行中ラリーは **6秒間の無操作** やフリー練習モード終了でもクローズされる。トスのない球出し練習（ボールマシンや多球練習）の打球は、`totalRallyShots` や球種・速度・回転数には加算されるが、`totalRallies` には含まれない。
 
 ---
 
@@ -240,8 +244,8 @@ flowchart LR
 | 打球数 | `serveCount`, `totalRallyShots` | `isServe == true` なら `serveCount + 1`、それ以外は `totalRallyShots + 1` |
 | Wing / Spin / StrokeTier | `forehandCount`, `middleCount`, `backhandCount`, `topspinCount`, `chopCount`, `flatCount`, `heavyLoopCount`, `lightTopspinCount`, `fastDriveCount`, `flatBlockCount`, `pushLightChopCount`, `heavyChopCount` | **非サーブ（ラリー打球）のみ**加算 |
 | ServeType / ServeSpinTier | サーブ9種カウンタ・サーブ強度3種カウンタ | **サーブ (`isServe == true`) のみ**加算 |
-| 速度・回転ピーク | `sumRallySpeedMps` (`Double`), `maxSpeedMps`, `maxTopRevPerSec`, `maxBackRevPerSec`, `maxSideRevPerSec` | 非サーブ打球のみ更新。`maxBackRevPerSec` は `-topRevPerSec`（正値化）、`maxSideRevPerSec` は `abs(sideRevPerSec)` の最大値。`avgSpeedMps = sumRallySpeedMps / totalRallyShots` |
-| ラリー長分布 | `totalRallies`, `within3Count`, `within5Count`, `fiveToNineCount`, `tenPlusCount` | 試合: 1ポイントの総打数（自+相手）<br>フリー練習: トス区切りラリーの総打数（自+相手）<br>※`within3Count` (`1..3`) と `within5Count` (`1..5`) は累積バケット、`fiveToNineCount` (`5..9`) と `tenPlusCount` (`10+`) は範囲バケット（5打目は `within5Count` と `fiveToNineCount` の両方に含まれる） |
+| 速度・回転ピーク | `sumRallySpeedMps` (`Double`), `maxSpeedMps`, `maxTopRevPerSec`, `maxBackRevPerSec`, `maxSideRevPerSec` | `sumRallySpeedMps` と `maxSpeedMps` はラリー打球のみで更新。`maxTopRevPerSec`、`maxBackRevPerSec`（`-topRevPerSec`）、`maxSideRevPerSec`（`abs(sideRevPerSec)`）は**サーブとラリー打球の両方**を含む。`avgSpeedMps = sumRallySpeedMps / totalRallyShots` |
+| ラリー長分布 | `totalRallies`, `within3Count`, `within5Count`, `sixToNineCount`, `tenPlusCount` | 試合: 1ポイントの総打数（自+相手）<br>フリー練習: トス区切りラリーの総打数（自+相手）<br>※試合勝率では `within3Count` (`1..3`) と `within5Count` (`1..5`) が累積、`sixToNineCount` (`6..9`) と `tenPlusCount` (`10+`) が非重複。フリー練習内訳 (`SessionDistributionSummary`) では `fourToFiveRallies` (`within5Count - within3Count`) により `1..3`, `4..5`, `6..9`, `10+` の排他 4 区分で合計 100% となる |
 
 #### `PointWinStatsEmbedded` / `PointWinStats`（試合のみ）
 `recordMatchPointOutcome` によりポイント決着時に更新される。`totalShotCount = max(pointLocalShots.size, pointLocalHitCount) + pointOpponentHitCount`、`receiverHitCount` はレシーブ側の接触回数。
@@ -254,7 +258,7 @@ flowchart LR
 | `receiveTotalPoints` / `receiveWonPoints` | `isLocalServe == false` / さらに `localWon == true` |
 | `receiveErrorCount` | `!isLocalServe && serverHitCount == 1 && !localWon`（ノータッチ＋レシーブミス） |
 | `receiveOpponentFaultCount` | `!isLocalServe && receiverHitCount == 0 && localWon`（相手のサーブフォルト） |
-| `within3Won`, `within5Won`, `fiveToNineWon`, `tenPlusWon` | `localWon == true` かつ `totalShotCount` が各区間（`1..3`, `1..5`, `5..9`, `10+`）に該当 |
+| `within3Won`, `within5Won`, `sixToNineWon`, `tenPlusWon` | `localWon == true` かつ `totalShotCount` が各区間（`1..3`, `1..5`, `6..9`, `10+`）に該当 |
 
 #### `ShotCategoryWinStatsEmbedded` / `ShotCategoryWinStats`（試合のみ）
 ポイント決着時に、そのポイント内で打たれた分類済みショット（`pointLocalShots` / `pointOpponentShots`）を全件ループし、カテゴリごとの `(DecidedShots, WonShots)` を加算する（同じポイント内の全ショットがそのポイントの勝敗 `localWon` / `!localWon` を継承する）。
@@ -275,7 +279,9 @@ flowchart LR
 | 相手サーブ Unreturned / Fault | `local.receiveErrorCount` / `local.receiveOpponentFaultCount` |
 | 相手レシーブ総数 / 勝数 | `oppReceiveTotal = local.serveTotalPoints` / `oppReceiveWon = local.serveTotalPoints - local.serveWonPoints` |
 | 相手レシーブミス / 被フォルト | `local.serveUnreturnedCount` / `local.serveFaultCount` |
-| ラリー長別勝数 (`<=3`, `<=5`, `5-9`, `10+`) | `matchStats.<bucket>Count - localPointWins.<bucket>Won` |
+| ラリー長別勝数 (`<=3`, `<=5`, `6-9`, `10+`) | `matchStats.<bucket>Count - localPointWins.<bucket>Won` |
+
+> **全体勝率バッジ (`pointOverall`):** Match Win Rates の総合勝率バッジは、ロングラリーの打数による重み付けを避けるため、`pointOverall`（`(serve.wonShots + receive.wonShots) / (serve.decidedShots + receive.decidedShots)`）を表示する。
 
 ### 6.2 期間集計 (`PeriodCountStats`)
 

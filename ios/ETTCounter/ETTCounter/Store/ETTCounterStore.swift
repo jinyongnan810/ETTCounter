@@ -466,6 +466,8 @@ final class ETTCounterStore {
     private struct MutablePeriodAcc {
         var stats: SessionStats = .init()
         var matchCount: Int = 0
+        var matchWins: Int = 0
+        var matchLosses: Int = 0
         var activeDates: Set<String> = []
     }
 
@@ -488,6 +490,8 @@ final class ETTCounterStore {
             var acc = buckets[key] ?? MutablePeriodAcc()
             acc.stats = acc.stats.mergeWith(m.stats)
             acc.matchCount += 1
+            if m.isWinner == true { acc.matchWins += 1 }
+            if m.isWinner == false { acc.matchLosses += 1 }
             acc.activeDates.insert(m.localDate)
             buckets[key] = acc
         }
@@ -510,7 +514,9 @@ final class ETTCounterStore {
                     maxSpeedMps: acc.stats.maxSpeedMps,
                     maxTopRevPerSec: acc.stats.maxTopRevPerSec,
                     maxBackRevPerSec: acc.stats.maxBackRevPerSec,
-                    maxSideRevPerSec: acc.stats.maxSideRevPerSec
+                    maxSideRevPerSec: acc.stats.maxSideRevPerSec,
+                    matchWins: acc.matchWins,
+                    matchLosses: acc.matchLosses
                 )
             }
             .sorted { $0.periodKey > $1.periodKey }
@@ -519,6 +525,8 @@ final class ETTCounterStore {
     private func computeStatsForDate(_ localDate: String) -> PeriodCountStats {
         var combined = SessionStats()
         var matchCount = 0
+        var matchWins = 0
+        var matchLosses = 0
         var hasRows = false
 
         for fp in cachedFreePracticeRecords where fp.localDate == localDate {
@@ -528,6 +536,8 @@ final class ETTCounterStore {
         for m in cachedMatchRecords where m.localDate == localDate {
             combined = combined.mergeWith(m.stats)
             matchCount += 1
+            if m.isWinner == true { matchWins += 1 }
+            if m.isWinner == false { matchLosses += 1 }
             hasRows = true
         }
 
@@ -547,7 +557,9 @@ final class ETTCounterStore {
             maxSpeedMps: combined.maxSpeedMps,
             maxTopRevPerSec: combined.maxTopRevPerSec,
             maxBackRevPerSec: combined.maxBackRevPerSec,
-            maxSideRevPerSec: combined.maxSideRevPerSec
+            maxSideRevPerSec: combined.maxSideRevPerSec,
+            matchWins: matchWins,
+            matchLosses: matchLosses
         )
     }
 
@@ -579,6 +591,8 @@ final class ETTCounterStore {
             var acc = buckets[m.localDate] ?? MutablePeriodAcc()
             acc.stats = acc.stats.mergeWith(m.stats)
             acc.matchCount += 1
+            if m.isWinner == true { acc.matchWins += 1 }
+            if m.isWinner == false { acc.matchLosses += 1 }
             acc.activeDates.insert(m.localDate)
             buckets[m.localDate] = acc
         }
@@ -602,7 +616,9 @@ final class ETTCounterStore {
                     maxSpeedMps: acc.stats.maxSpeedMps,
                     maxTopRevPerSec: acc.stats.maxTopRevPerSec,
                     maxBackRevPerSec: acc.stats.maxBackRevPerSec,
-                    maxSideRevPerSec: acc.stats.maxSideRevPerSec
+                    maxSideRevPerSec: acc.stats.maxSideRevPerSec,
+                    matchWins: acc.matchWins,
+                    matchLosses: acc.matchLosses
                 )
             }
             .sorted { $0.periodKey > $1.periodKey }

@@ -141,6 +141,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             1 AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -153,6 +155,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             UNION ALL
@@ -161,6 +165,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -184,6 +190,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             COUNT(DISTINCT localDate) AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -196,6 +204,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             UNION ALL
@@ -204,6 +214,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -227,6 +239,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             COUNT(DISTINCT localDate) AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -239,6 +253,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             UNION ALL
@@ -247,6 +263,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -270,6 +288,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             COUNT(DISTINCT localDate) AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -282,6 +302,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             UNION ALL
@@ -290,6 +312,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -313,6 +337,8 @@ interface EttCounterDao {
             COALESCE(SUM(chopCount), 0) AS chopCount,
             COALESCE(SUM(flatCount), 0) AS flatCount,
             COALESCE(SUM(matchCount), 0) AS matchCount,
+            COALESCE(SUM(matchWins), 0) AS matchWins,
+            COALESCE(SUM(matchLosses), 0) AS matchLosses,
             COUNT(DISTINCT localDate) AS activeDaysCount,
             CASE WHEN COALESCE(SUM(totalRallyShots), 0) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             COALESCE(MAX(maxSpeedMps), 0) AS maxSpeedMps,
@@ -325,6 +351,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             UNION ALL
@@ -333,6 +361,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -354,6 +384,8 @@ interface EttCounterDao {
             COALESCE(SUM(chopCount), 0) AS chopCount,
             COALESCE(SUM(flatCount), 0) AS flatCount,
             COALESCE(SUM(matchCount), 0) AS matchCount,
+            COALESCE(SUM(matchWins), 0) AS matchWins,
+            COALESCE(SUM(matchLosses), 0) AS matchLosses,
             CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END AS activeDaysCount,
             CASE WHEN COALESCE(SUM(totalRallyShots), 0) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             COALESCE(MAX(maxSpeedMps), 0) AS maxSpeedMps,
@@ -365,6 +397,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             WHERE localDate = :localDate
@@ -373,6 +407,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE localDate = :localDate
@@ -395,6 +431,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             1 AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -407,6 +445,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             WHERE localWeek = :localWeek
@@ -416,6 +456,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE localWeek = :localWeek
@@ -440,6 +482,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             1 AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -452,6 +496,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             WHERE localMonth = :localMonth
@@ -461,6 +507,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE localMonth = :localMonth
@@ -485,6 +533,8 @@ interface EttCounterDao {
             SUM(chopCount) AS chopCount,
             SUM(flatCount) AS flatCount,
             SUM(matchCount) AS matchCount,
+            SUM(matchWins) AS matchWins,
+            SUM(matchLosses) AS matchLosses,
             1 AS activeDaysCount,
             CASE WHEN SUM(totalRallyShots) > 0 THEN SUM(sumRallySpeedMps) / SUM(totalRallyShots) ELSE 0 END AS avgSpeedMps,
             MAX(maxSpeedMps) AS maxSpeedMps,
@@ -497,6 +547,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 0 AS matchCount,
+                0 AS matchWins,
+                0 AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM free_practice_days
             WHERE SUBSTR(localDate, 1, 4) = :localYear
@@ -506,6 +558,8 @@ interface EttCounterDao {
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount,
                 topspinCount, chopCount, flatCount,
                 1 AS matchCount,
+                CASE WHEN isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE SUBSTR(localDate, 1, 4) = :localYear
@@ -554,7 +608,7 @@ interface EttCounterDao {
             COALESCE(SUM(totalRallies), 0) AS totalRallies,
             COALESCE(SUM(within3Count), 0) AS within3Count,
             COALESCE(SUM(within5Count), 0) AS within5Count,
-            COALESCE(SUM(fiveToNineCount), 0) AS fiveToNineCount,
+            COALESCE(SUM(sixToNineCount), 0) AS sixToNineCount,
             COALESCE(SUM(tenPlusCount), 0) AS tenPlusCount,
             COALESCE(SUM(serveTotalPoints), 0) AS serveTotalPoints,
             COALESCE(SUM(serveWonPoints), 0) AS serveWonPoints,
@@ -566,7 +620,7 @@ interface EttCounterDao {
             COALESCE(SUM(receiveOpponentFaultCount), 0) AS receiveOpponentFaultCount,
             COALESCE(SUM(within3Won), 0) AS within3Won,
             COALESCE(SUM(within5Won), 0) AS within5Won,
-            COALESCE(SUM(fiveToNineWon), 0) AS fiveToNineWon,
+            COALESCE(SUM(sixToNineWon), 0) AS sixToNineWon,
             COALESCE(SUM(tenPlusWon), 0) AS tenPlusWon,
             COALESCE(SUM(serveDecidedShots), 0) AS serveDecidedShots,
             COALESCE(SUM(serveWonShots), 0) AS serveWonShots,

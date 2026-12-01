@@ -181,11 +181,10 @@ struct MonthCalendarChart: View {
     private var targetPageIndex: Int {
         let allMonths = months
         guard !allMonths.isEmpty else { return 0 }
-        let targetMonth: Date
-        if let selectedKey, let selectedDate = TimeBucketFormatter.parseLocalDate(selectedKey) {
-            targetMonth = Self.monthStart(for: selectedDate)
+        let targetMonth: Date = if let selectedKey, let selectedDate = TimeBucketFormatter.parseLocalDate(selectedKey) {
+            Self.monthStart(for: selectedDate)
         } else {
-            targetMonth = maxAllowedMonthStart
+            maxAllowedMonthStart
         }
         return allMonths.firstIndex(of: targetMonth) ?? max(allMonths.count - 1, 0)
     }
@@ -225,7 +224,7 @@ struct MonthCalendarChart: View {
         var maxShots = 0
         for day in 1 ... info.daysInMonth {
             let key = String(format: "%04d-%02d-%02d", info.year, info.month, day)
-            maxShots = max(maxShots, statsByDateKey[key]?.totalRallyShots ?? 0)
+            maxShots = max(maxShots, statsByDateKey[key]?.totalShots ?? 0)
         }
         return maxShots
     }
@@ -303,7 +302,7 @@ struct MonthCalendarChart: View {
                                         let isSelected = selectedKey == dateKey
                                         let isToday = todayKey == dateKey
                                         let heatLevel = ChartHelpers.computeCalendarHeatLevel(
-                                            shots: dayStats?.totalRallyShots ?? 0,
+                                            shots: dayStats?.totalShots ?? 0,
                                             maxMonthShots: maxShots
                                         )
                                         CalendarDayTile(
@@ -416,7 +415,7 @@ struct PeriodStackedBarChart: View {
     }
 
     private var maxTotal: Int {
-        max(items.map(\.totalRallyShots).max() ?? 0, 1)
+        max(items.map(\.totalShots).max() ?? 0, 1)
     }
 
     private var targetPageIndex: Int {
@@ -432,86 +431,98 @@ struct PeriodStackedBarChart: View {
 
     var body: some View {
         let currentPages = pages
-        TabView(selection: $activePageIndex) {
-            ForEach(Array(currentPages.enumerated()), id: \.offset) { pageIdx, displayItems in
-                HStack(alignment: .bottom, spacing: 6) {
-                    ForEach(displayItems) { item in
-                        let isSelected = item.periodKey == selectedKey
-                        let hasShots = item.totalRallyShots > 0
-                        Button {
-                            onSelectPeriod(item.periodKey)
-                        } label: {
-                            VStack(spacing: 4) {
-                                Text(ChartHelpers.formatCompactShotCount(item.totalRallyShots))
-                                    .font(.caption2)
-                                    .foregroundStyle(
-                                        isSelected ? EttColors.textPrimary : (hasShots ? EttColors.textSecondary : EttColors.textSecondary.opacity(0.55))
-                                    )
-                                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            TabView(selection: $activePageIndex) {
+                ForEach(Array(currentPages.enumerated()), id: \.offset) { pageIdx, displayItems in
+                    HStack(alignment: .bottom, spacing: 6) {
+                        ForEach(displayItems) { item in
+                            let isSelected = item.periodKey == selectedKey
+                            let hasShots = item.totalShots > 0
+                            Button {
+                                onSelectPeriod(item.periodKey)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Text(ChartHelpers.formatCompactShotCount(item.totalShots))
+                                        .font(.caption2)
+                                        .foregroundStyle(
+                                            isSelected ? EttColors.textPrimary : (hasShots ? EttColors.textSecondary : EttColors.textSecondary.opacity(0.55))
+                                        )
+                                        .lineLimit(1)
 
-                                GeometryReader { geo in
-                                    VStack(spacing: 0) {
-                                        Spacer(minLength: 0)
-                                        if !hasShots {
-                                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                                .fill(EttColors.border)
-                                                .frame(width: geo.size.width * 0.7, height: 3)
-                                        } else {
-                                            let ratio = CGFloat(item.totalRallyShots) / CGFloat(maxTotal)
-                                            let totalBarH = max(geo.size.height * ratio, 4)
-                                            let fhFrac = CGFloat(item.forehandCount) / CGFloat(item.totalRallyShots)
-                                            let bhFrac = CGFloat(item.backhandCount) / CGFloat(item.totalRallyShots)
-                                            let fhH = totalBarH * fhFrac
-                                            let bhH = totalBarH * bhFrac
-                                            let midH = max(totalBarH - fhH - bhH, 0)
+                                    GeometryReader { geo in
+                                        VStack(spacing: 0) {
+                                            Spacer(minLength: 0)
+                                            if !hasShots {
+                                                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                                    .fill(EttColors.border)
+                                                    .frame(width: geo.size.width * 0.7, height: 3)
+                                            } else {
+                                                let ratio = CGFloat(item.totalShots) / CGFloat(maxTotal)
+                                                let totalBarH = max(geo.size.height * ratio, 4)
+                                                let denom = CGFloat(item.totalShots)
+                                                let serveH = totalBarH * (CGFloat(item.serveCount) / denom)
+                                                let fhH = totalBarH * (CGFloat(item.forehandCount) / denom)
+                                                let bhH = totalBarH * (CGFloat(item.backhandCount) / denom)
+                                                let midH = max(totalBarH - serveH - fhH - bhH, 0)
 
-                                            VStack(spacing: 0) {
-                                                if bhH > 0 {
-                                                    Rectangle().fill(EttColors.backhand).frame(height: bhH)
+                                                VStack(spacing: 0) {
+                                                    if serveH > 0 {
+                                                        Rectangle().fill(EttColors.flat).frame(height: serveH)
+                                                    }
+                                                    if bhH > 0 {
+                                                        Rectangle().fill(EttColors.backhand).frame(height: bhH)
+                                                    }
+                                                    if midH > 0 {
+                                                        Rectangle().fill(EttColors.middle).frame(height: midH)
+                                                    }
+                                                    if fhH > 0 {
+                                                        Rectangle().fill(EttColors.forehand).frame(height: fhH)
+                                                    }
                                                 }
-                                                if midH > 0 {
-                                                    Rectangle().fill(EttColors.middle).frame(height: midH)
-                                                }
-                                                if fhH > 0 {
-                                                    Rectangle().fill(EttColors.forehand).frame(height: fhH)
-                                                }
+                                                .frame(width: geo.size.width * 0.7, height: totalBarH)
+                                                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                                             }
-                                            .frame(width: geo.size.width * 0.7, height: totalBarH)
-                                            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                                         }
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                                     }
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                }
 
-                                Text(ChartHelpers.shortPeriodLabel(item.periodKey))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(
-                                        isSelected ? EttColors.middle : (hasShots ? EttColors.textSecondary : EttColors.textSecondary.opacity(0.65))
-                                    )
-                                    .lineLimit(1)
+                                    Text(ChartHelpers.shortPeriodLabel(item.periodKey))
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(
+                                            isSelected ? EttColors.middle : (hasShots ? EttColors.textSecondary : EttColors.textSecondary.opacity(0.65))
+                                        )
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 2)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(isSelected ? EttColors.middle.opacity(0.14) : .clear)
+                                )
                             }
-                            .padding(.horizontal, 2)
-                            .padding(.vertical, 4)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(isSelected ? EttColors.middle.opacity(0.14) : .clear)
-                            )
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .tag(pageIdx)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .tag(pageIdx)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 172)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(EttColors.surfaceVariant.opacity(0.65))
+            )
+
+            FlowLayout(horizontalSpacing: 12, verticalSpacing: 4) {
+                legendChip(label: Wing.forehand.shortLabel, color: EttColors.forehand)
+                legendChip(label: Wing.middle.shortLabel, color: EttColors.middle)
+                legendChip(label: Wing.backhand.shortLabel, color: EttColors.backhand)
+                legendChip(label: L10n.string("period_badge_serves"), color: EttColors.flat)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .frame(height: 172)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(EttColors.surfaceVariant.opacity(0.65))
-        )
         .onAppear {
             activePageIndex = targetPageIndex
         }
@@ -522,6 +533,17 @@ struct PeriodStackedBarChart: View {
         }
         .onChange(of: granularity) { _, _ in
             activePageIndex = targetPageIndex
+        }
+    }
+
+    private func legendChip(label: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(EttColors.textSecondary)
         }
     }
 }

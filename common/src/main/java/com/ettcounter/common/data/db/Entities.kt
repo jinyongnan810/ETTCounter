@@ -86,13 +86,18 @@ data class SessionStatsEmbedded(
     val flatBlockCount: Int = 0,
     val pushLightChopCount: Int = 0,
     val heavyChopCount: Int = 0,
-    // Rally length distribution (cumulative within3 / within5, exclusive 5..9 / 10+)
+    // Rally length distribution (cumulative within3 / within5, exclusive 6..9 / 10+)
     val totalRallies: Int = 0,
     val within3Count: Int = 0,
     val within5Count: Int = 0,
-    val fiveToNineCount: Int = 0,
+    val sixToNineCount: Int = 0,
     val tenPlusCount: Int = 0
 ) {
+    // Total strokes (serves + rally shots) recorded.
+    @get:Ignore
+    val totalShots: Int
+        get() = serveCount + totalRallyShots
+
     // Weighted mean rally speed in m/s derived from accumulated speed sum and rally shot count.
     @get:Ignore
     val avgSpeedMps: Float
@@ -144,17 +149,23 @@ data class SessionStatsEmbedded(
         totalRallies = totalRallies + delta.totalRallies,
         within3Count = within3Count + delta.within3Count,
         within5Count = within5Count + delta.within5Count,
-        fiveToNineCount = fiveToNineCount + delta.fiveToNineCount,
+        sixToNineCount = sixToNineCount + delta.sixToNineCount,
         tenPlusCount = tenPlusCount + delta.tenPlusCount
     )
 
     // Accumulates a single classified shot into serve or rally metrics.
     fun withShot(shot: ClassifiedShot): SessionStatsEmbedded {
+        val topPeak = if (shot.topRevPerSec > 0f) shot.topRevPerSec else 0f
+        val backPeak = if (shot.topRevPerSec < 0f) -shot.topRevPerSec else 0f
+        val sidePeak = abs(shot.sideRevPerSec)
         if (shot.isServe) {
             val st = shot.serveType
             val tier = shot.serveSpinTier
             return copy(
                 serveCount = serveCount + 1,
+                maxTopRevPerSec = maxOf(maxTopRevPerSec, topPeak),
+                maxBackRevPerSec = maxOf(maxBackRevPerSec, backPeak),
+                maxSideRevPerSec = maxOf(maxSideRevPerSec, sidePeak),
                 pendulumTopspinCount = pendulumTopspinCount + if (st == ServeType.PENDULUM_TOPSPIN) 1 else 0,
                 pendulumSidespinCount = pendulumSidespinCount + if (st == ServeType.PENDULUM_SIDESPIN) 1 else 0,
                 pendulumBackspinCount = pendulumBackspinCount + if (st == ServeType.PENDULUM_BACKSPIN) 1 else 0,
@@ -169,9 +180,6 @@ data class SessionStatsEmbedded(
                 serveFlatTierCount = serveFlatTierCount + if (tier == ServeSpinTier.FLAT) 1 else 0
             )
         }
-        val topPeak = if (shot.topRevPerSec > 0f) shot.topRevPerSec else 0f
-        val backPeak = if (shot.topRevPerSec < 0f) -shot.topRevPerSec else 0f
-        val sidePeak = abs(shot.sideRevPerSec)
         return copy(
             totalRallyShots = totalRallyShots + 1,
             forehandCount = forehandCount + if (shot.wing == Wing.FOREHAND) 1 else 0,
@@ -201,7 +209,7 @@ data class SessionStatsEmbedded(
             totalRallies = totalRallies + 1,
             within3Count = within3Count + if (totalShots <= 3) 1 else 0,
             within5Count = within5Count + if (totalShots <= 5) 1 else 0,
-            fiveToNineCount = fiveToNineCount + if (totalShots in 5..9) 1 else 0,
+            sixToNineCount = sixToNineCount + if (totalShots in 6..9) 1 else 0,
             tenPlusCount = tenPlusCount + if (totalShots >= 10) 1 else 0
         )
     }
@@ -219,7 +227,7 @@ data class PointWinStatsEmbedded(
     val receiveOpponentFaultCount: Int = 0,
     val within3Won: Int = 0,
     val within5Won: Int = 0,
-    val fiveToNineWon: Int = 0,
+    val sixToNineWon: Int = 0,
     val tenPlusWon: Int = 0
 ) {
     // Sums two PointWinStatsEmbedded instances field by field.
@@ -234,7 +242,7 @@ data class PointWinStatsEmbedded(
         receiveOpponentFaultCount = receiveOpponentFaultCount + delta.receiveOpponentFaultCount,
         within3Won = within3Won + delta.within3Won,
         within5Won = within5Won + delta.within5Won,
-        fiveToNineWon = fiveToNineWon + delta.fiveToNineWon,
+        sixToNineWon = sixToNineWon + delta.sixToNineWon,
         tenPlusWon = tenPlusWon + delta.tenPlusWon
     )
 
@@ -257,7 +265,7 @@ data class PointWinStatsEmbedded(
             receiveOpponentFaultCount = receiveOpponentFaultCount + if (!isLocalServe && receiverHitCount == 0 && localWon) 1 else 0,
             within3Won = within3Won + if (localWon && totalShotCount in 1..3) 1 else 0,
             within5Won = within5Won + if (localWon && totalShotCount in 1..5) 1 else 0,
-            fiveToNineWon = fiveToNineWon + if (localWon && totalShotCount in 5..9) 1 else 0,
+            sixToNineWon = sixToNineWon + if (localWon && totalShotCount in 6..9) 1 else 0,
             tenPlusWon = tenPlusWon + if (localWon && totalShotCount >= 10) 1 else 0
         )
     }

@@ -63,7 +63,7 @@ struct ETTCounterTests {
             #"[11/28/2026 11:42:06][69500,6550][GameLogic]setting current state from PostToss to PostServiceHit"#,
             #"[11/28/2026 11:42:06][69800,6580][GameLogic]setting current state from PostServiceHit to PostServiceBounce"#,
             #"[11/28/2026 11:42:07][70200,6620][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,-2.0,0.2)  r:(0,0,0)"#,
-            #"[11/28/2026 11:42:08][71000,6700][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitFarSide"#
+            #"[11/28/2026 11:42:08][71000,6700][GameLogic]Local Response:PongGameResponse_SenderLoss_DidNotHitFarSide"#,
         ]
         let parser = EttLogParser(
             fileName: "ALL-11.28.2026.11.40.55.AM.log",
@@ -93,5 +93,80 @@ struct ETTCounterTests {
         let ym = months.map { cal.dateComponents([.year, .month], from: $0) }
         #expect(ym.map(\.year) == [2025, 2025, 2026, 2026])
         #expect(ym.map(\.month) == [11, 12, 1, 2])
+    }
+
+    @Test func normalizedPercentagesAndPointOverallMatchSpec() {
+        #expect(computeNormalizedPercentages([1, 1, 1]) == [34, 33, 33])
+        #expect(computeNormalizedPercentages([0, 0, 0]) == [0, 0, 0])
+        #expect(formatRatePctText(numerator: 0, denominator: 0, pct: 0) == "—")
+        #expect(formatRatePctText(numerator: 0, denominator: 10, pct: 0) == "0%")
+        #expect(formatRatePctText(numerator: 1, denominator: 500, pct: 0.2) == "<1%")
+        #expect(formatRatePctText(numerator: 3, denominator: 500, pct: 0.6) == "1%")
+
+        var stats = SessionStats()
+        stats.totalRallyShots = 34
+        stats.serveCount = 10
+        stats.totalRallies = 18
+        stats.within3Count = 9
+        stats.within5Count = 12
+        stats.sixToNineCount = 3
+        stats.tenPlusCount = 3
+
+        let dist = SessionDistributionSummary.fromStats(stats)
+        #expect(dist.fourToFiveRallies.count == 3)
+        #expect(dist.sixToNineRallies.count == 3)
+
+        var pw = PointWinStats()
+        pw.serveTotalPoints = 8
+        pw.serveWonPoints = 6
+        pw.receiveTotalPoints = 10
+        pw.receiveWonPoints = 4
+        var sw = ShotCategoryWinStats()
+        sw.serveDecidedShots = 8
+        sw.serveWonShots = 6
+        sw.rallyDecidedShots = 32
+        sw.rallyWonShots = 18
+        let summary = MatchShotWinRateSummary.fromAggregates(stats: stats, pointWins: pw, shotWins: sw)
+        #expect(summary.overall.wonShots == 24)
+        #expect(summary.pointOverall.decidedShots == 18)
+        #expect(summary.pointOverall.wonShots == 10)
+    }
+
+    @Test func parserRollsBackSpeculativeLocalResponseAndExcludesVerticalSpawner() throws {
+        let logLines = [
+            #"[12/01/2026 16:07:05][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}"#,
+            #"[12/01/2026 16:07:06][4000,150][RoomPosition]calling MoveUserIntoPosition(TableSideA)"#,
+            #"[12/01/2026 16:07:10][5000,200][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"79019999","Ranked":"True","Winner":"-1","HomeUserId":"304879","AwayUserId":"999999","Players":[{"Id":"1","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"2","userId":"999999","userName":"opp","CurrentELO":"2200","Team":"1"}],"Rounds":[]}]}"#,
+            #"[12/01/2026 16:07:11][5500,220][MPMatch]Sending ball hit to opponent: p:(0.30,0.95,-1.50)  v:(0.0,1.2,8.0)  r:(4000,0,0)"#,
+            #"[12/01/2026 16:07:15][8000,400][GameLogic]setting current state from PrePoint to PostToss"#,
+            #"[12/01/2026 16:07:16][8500,450][MPMatch]Received ball hit from opponent: pos:(0.00,1.25,1.55) vel:(0.00,-1.40,0.00) rrate:(0,0,0)"#,
+            #"[12/01/2026 16:07:17][9000,500][MPMatch]Sending ball hit to opponent: p:(0.25,1.10,-1.90)  v:(0.0,-0.4,5.5)  r:(-14400,3600,0)"#,
+            #"[12/01/2026 16:07:17][9000,500][GameLogic]setting current state from PostToss to PostServiceHit"#,
+            #"[12/01/2026 16:07:17][9200,520][GameLogic]setting current state from PostServiceHit to PostServiceBounce"#,
+            #"[12/01/2026 16:07:18][9500,550][GameLogic]Changing [gameLogicHeld] from [False] to [True] (changeIndex:7)"#,
+            #"[12/01/2026 16:07:18][9510,551][GameLogic]Local Response:PongGameResponse_SenderWin_OpponentDidNotHit"#,
+            #"[12/01/2026 16:07:18][9600,560][GameLogic]Changing [gameLogicHeld] from [True] to [False] (changeIndex:8)"#,
+            #"[12/01/2026 16:07:18][9610,561][MPMatch]Received ball hit from opponent: pos:(0.10,0.95,1.50) vel:(0.0,1.2,-9.0) rrate:(0,0,0)"#,
+            #"[12/01/2026 16:07:19][9620,562][GameLogic]setting current state from PostServiceBounce to PostBounce"#,
+            #"[12/01/2026 16:07:19][10100,610][GameLogic]Local Response:PongGameResponse_SenderWin_OpponentDidNotHit"#,
+            #"[12/01/2026 16:07:19][10110,611][GameLogic]Changing [pointRunning] from [True] to [False] (changeIndex:9)"#,
+        ]
+        let parser = EttLogParser(
+            fileName: "ALL-12.01.2026.4.07.05.PM.log",
+            fileStartTimeMs: 1_796_096_825_000,
+            timeZone: TimeZone(secondsFromGMT: 0)!
+        )
+        for line in logLines {
+            parser.processLine(line)
+        }
+        let out = parser.drainOutput()
+        let m = try #require(out.matchUpdates.first)
+        #expect(m.statsDelta.serveCount == 1)
+        #expect(m.statsDelta.totalRallyShots == 0)
+        #expect(m.statsDelta.maxBackRevPerSec > 39.5 && m.statsDelta.maxBackRevPerSec < 40.5)
+        #expect(m.statsDelta.maxSideRevPerSec > 9.5 && m.statsDelta.maxSideRevPerSec < 10.5)
+        #expect(m.pointWinsDelta.serveTotalPoints == 1)
+        #expect(m.pointWinsDelta.serveWonPoints == 0)
+        #expect(m.opponentStatsDelta.totalRallyShots == 1)
     }
 }

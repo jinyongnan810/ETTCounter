@@ -361,6 +361,7 @@ class HttpLogSyncManagerTest {
             [11/28/2026 11:41:00][4000,150][RoomPosition]calling MoveUserIntoPosition(TableSideA)
             [11/28/2026 11:41:10][14000,1000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(8000,0,0)
             [11/28/2026 11:41:43][48513,4498][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"m1","Ranked":"True","Winner":"-1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"1","userId":"1649434","userName":"alice","CurrentELO":"2319","Team":"0"},{"Id":"2","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}
+            [11/28/2026 11:41:50][55000,5000][GameLogic]setting current state from PrePoint to PostBounce
             [11/28/2026 11:42:00][65000,6000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.5,8.0)  r:(9000,0,0)
             [11/28/2026 11:44:37][222266,25335][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"m1","Ranked":"True","Winner":"1","HomeUserId":"1649434","AwayUserId":"304879","Players":[{"Id":"1","userId":"1649434","userName":"alice","CurrentELO":"2319","Team":"0"},{"Id":"2","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"1"}],"Rounds":[]}]}
         """.trimIndent() + "\n"
@@ -402,6 +403,7 @@ class HttpLogSyncManagerTest {
         content1 += """
             [11/28/2026 11:45:00][245000,28000][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.5,7.0)  r:(-8000,0,0)
             [11/28/2026 11:46:00][305000,35000][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"m2","Ranked":"False","Winner":"-1","HomeUserId":"304879","AwayUserId":"999","Players":[{"Id":"3","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"4","userId":"999","userName":"bob","CurrentELO":"2100","Team":"1"}],"Rounds":[]}]}
+            [11/28/2026 11:46:05][310000,35500][GameLogic]setting current state from PrePoint to PostBounce
             [11/28/2026 11:46:10][315000,36000][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.6,8.0)  r:(8500,0,0)
         """.trimIndent() + "\n"
         manager1.syncOnce(nowMs = 2_000_000_010_000L)

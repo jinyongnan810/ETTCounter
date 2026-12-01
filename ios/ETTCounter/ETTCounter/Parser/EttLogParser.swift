@@ -94,10 +94,19 @@ final nonisolated class EttLogParser {
     private var pointLocalHitCount: Int = 0
     private var pointOpponentHitCount: Int = 0
     private var isMatchPointDead: Bool = false
+    private var gameLogicHeld: Bool = false
+    private var pendingLocalPointResponse: String?
 
     private var inFreePracticeRally: Bool = false
     private var freePracticeRallyShots: Int = 0
     private var freePracticeRallyWallTimeMs: Int64
+    private var inMirrorPractice: Bool = false
+    private var lastFreePracticeHitter: Hitter?
+    private var lastFreePracticeActivityElapsedMs: Int64 = -1
+    private var lastFreePracticeActivityWallTimeMs: Int64 = 0
+
+    private static let freePracticeIdleTimeoutMs: Int64 = 6000
+    private static let mirrorMinReturnMs: Int64 = 250
 
     private struct ParsedMatchScore {
         let localSetsWon: Int
@@ -234,6 +243,10 @@ final nonisolated class EttLogParser {
             finalizeMyCollision()
         }
 
+        if activeMatchId == nil, inFreePracticeRally, line.hasPrefix("["), let idlePrefix = parsePrefix(line) {
+            checkFreePracticeIdleTimeout(wallTimeMs: idlePrefix.wallTimeMs, elapsedMs: idlePrefix.elapsedMs)
+        }
+
         if !isRelevantLine(line) {
             return
         }
@@ -251,6 +264,7 @@ final nonisolated class EttLogParser {
         let elapsedMs: Int64 = (prefix != nil && prefix!.elapsedMs >= 0) ? prefix!.elapsedMs : lastElapsedMs
         let frame: Int64 = (prefix != nil && prefix!.frame >= 0) ? prefix!.frame : lastFrame
         let afterWatermark = isAfterWatermark(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame)
+        checkFreePracticeIdleTimeout(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs)
 
         if line.contains("application version --") {
             let tail = Self.substringAfter(line, "application version --").trimmingCharacters(in: .whitespaces)
@@ -262,8 +276,23 @@ final nonisolated class EttLogParser {
                 detectedHand = .left
             }
         } else if line.contains("[Info]Closed file at") {
+            confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
             closeFreePracticeRally(afterWatermark: afterWatermark)
             closedFileSeen = true
+        } else if line.contains("[Info][MIRROR]:") || line.contains("MirrorSpace") || line.contains("MirrorPongManager") {
+            inMirrorPractice = true
+        } else if line.contains("OnEnable Trackable Prefab:") {
+            if line.contains("SingleplayerMatchActivity") || line.contains("MultiplayerFreeHitActivity") {
+                inMirrorPractice = false
+            }
+            if line.contains("Model(") {
+                detectOpponentHandFromTrackable(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            }
+        } else if line.contains("Disabling activity:") {
+            if activeMatchId == nil, line.contains("MultiplayerFreeHitActivity") || line.contains("SingleplayerMatchActivity") {
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
+                closeFreePracticeRally(afterWatermark: afterWatermark)
+            }
         } else if line.contains("MoveUserIntoPosition(") {
             let afterMarker = Self.substringAfter(line, "MoveUserIntoPosition(")
             let sideArg = Self.substringBefore(afterMarker, ")").trimmingCharacters(in: .whitespaces)
@@ -274,29 +303,70 @@ final nonisolated class EttLogParser {
             }
         } else if line.contains("Model(") {
             detectOpponentHandFromTrackable(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
-        } else if line.contains("Snapshot reads") && line.contains("\"RoundScores\"") {
+        } else if line.contains("Snapshot reads"), line.contains("\"RoundScores\"") {
             parseSnapshotRoundScores(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+        } else if line.contains("[GameLogic]Changing [gameLogicHeld] from [False] to [True]") {
+            gameLogicHeld = true
+        } else if line.contains("[GameLogic]Changing [gameLogicHeld] from [True] to [False]") {
+            gameLogicHeld = false
+            if line.contains("changeIndex:8") {
+                pendingLocalPointResponse = nil
+            }
+        } else if line.contains("[GameLogic]ProcessGameEvent result") {
+            if line.contains("CONFIRMED_") {
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
+            }
         } else if line.contains("[GameLogic]Changing [pointRunning] from [True] to [False]") {
-            isMatchPointDead = true
+            if let pending = pendingLocalPointResponse {
+                finalizePointFromResponse(resp: pending, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            } else {
+                isMatchPointDead = true
+                if activeMatchId == nil, inFreePracticeRally {
+                    closeFreePracticeRally(afterWatermark: afterWatermark)
+                }
+                if afterWatermark { currentRallyStreak = 0 }
+            }
         } else if line.contains("[GameLogic]Changing [pointRunning] from [False] to [True]") {
+            pendingLocalPointResponse = nil
             isMatchPointDead = false
         } else if line.contains("[GameLogic]setting current state from ") {
+            let prevState = gameState
+            let fromState = Self.substringAfter(line, "setting current state from ")
+                .components(separatedBy: " to ")
+                .first?
+                .trimmingCharacters(in: .whitespaces)
             let afterTo = Self.substringAfter(line, " to ").trimmingCharacters(in: .whitespaces)
             let toState = afterTo.split(separator: " ").first.map(String.init)
             gameState = Self.parseGameState(toState)
             switch gameState {
             case .prePoint:
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
+                pendingLocalPointResponse = nil
                 pendingMpTossElapsedMs = -1
                 isMatchPointDead = true
             case .postToss, .potentialStrictFaultHeight:
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
+                pendingLocalPointResponse = nil
                 isMatchPointDead = false
                 if activeMatchId == nil {
-                    startFreePracticeRally(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                    startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
                 } else if !pointLocalShots.isEmpty || !pointOpponentShots.isEmpty || pointLocalHitCount > 0 || pointOpponentHitCount > 0 {
                     resetActivePointState(afterWatermark: afterWatermark)
                 }
             case .postServiceHit, .postServiceBounce, .postHit, .postBounce:
+                if fromState == "PrePoint" {
+                    confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
+                    pendingLocalPointResponse = nil
+                    if activeMatchId != nil,
+                       !pointLocalShots.isEmpty || !pointOpponentShots.isEmpty || pointLocalHitCount > 0 || pointOpponentHitCount > 0
+                    {
+                        resetActivePointState(afterWatermark: afterWatermark)
+                    }
+                }
                 isMatchPointDead = false
+                if gameState == .postHit, prevState == .postBounce || prevState == .postServiceBounce {
+                    pendingLocalPointResponse = nil
+                }
             case .nullState:
                 break
             }
@@ -317,8 +387,13 @@ final nonisolated class EttLogParser {
                     pointOpponentShots.removeAll()
                     pointOpponentHitCount = 0
                     if activeMatchId == nil, !inFreePracticeRally {
-                        startFreePracticeRally(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
-                        if afterWatermark { freePracticeRallyShots = 1 }
+                        startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
+                        if afterWatermark {
+                            freePracticeRallyShots = 1
+                            lastFreePracticeHitter = .local
+                            lastFreePracticeActivityElapsedMs = elapsedMs
+                            lastFreePracticeActivityWallTimeMs = wallTimeMs
+                        }
                     }
                 } else if oppSameFrame, lastHitter == .opponent {
                     if pointLocalShots.isEmpty, pointLocalHitCount == 0 {
@@ -344,7 +419,7 @@ final nonisolated class EttLogParser {
                 pendingPostVel = vecs.1
                 pendingPostRRate = vecs.2
             }
-        } else if line.contains("[GameLogic]") && line.contains(": MyCollision:") {
+        } else if line.contains("[GameLogic]"), line.contains(": MyCollision:") {
             inMyCollision = true
             myCollElapsedMs = elapsedMs
             myCollFrame = frame
@@ -355,9 +430,11 @@ final nonisolated class EttLogParser {
             if let tossVel = Self.extractParenVec(line, marker: "v:(") ?? Self.extractParenVec(line, marker: "vel:("),
                tossVel.y > 0.5
             {
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
+                pendingLocalPointResponse = nil
                 pendingMpTossElapsedMs = elapsedMs
                 if activeMatchId == nil {
-                    startFreePracticeRally(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                    startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
                 } else {
                     isMatchPointDead = false
                     if pointLocalShots.isEmpty, pointLocalHitCount == 0, pointOpponentHitCount == 0 {
@@ -370,8 +447,10 @@ final nonisolated class EttLogParser {
             if let tossVel = Self.extractParenVec(line, marker: "vel:(") ?? Self.extractParenVec(line, marker: "v:("),
                tossVel.y > 0.5
             {
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
+                pendingLocalPointResponse = nil
                 if activeMatchId == nil {
-                    startFreePracticeRally(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                    startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
                 } else {
                     isMatchPointDead = false
                     if pointLocalShots.isEmpty, pointLocalHitCount == 0, pointOpponentHitCount == 0 {
@@ -384,34 +463,24 @@ final nonisolated class EttLogParser {
             handleMpSendingHit(line: line, wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame, afterWatermark: afterWatermark)
         } else if line.contains("[MPMatch]Received ball hit from opponent:") {
             handleMpReceivingHit(line: line, wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame, afterWatermark: afterWatermark)
-        } else if line.contains("[GameLogic]Local Response:") || line.contains("[GameLogic]Remote Response:") {
+        } else if line.contains("[GameLogic]Remote Response:") {
             var resp = Self.substringAfter(line, "Response:").trimmingCharacters(in: .whitespaces)
             if resp.hasPrefix("PongGameResponse_") {
                 resp.removeFirst("PongGameResponse_".count)
             }
             if resp != "Continue" {
-                if activeMatchId == nil {
-                    if resp == "Reset" {
-                        inFreePracticeRally = false
-                        freePracticeRallyShots = 0
-                    } else {
-                        closeFreePracticeRally(afterWatermark: afterWatermark)
-                    }
-                } else {
-                    isMatchPointDead = true
-                    if !isNonScoringResponse(resp), let matchId = activeMatchId,
-                       let localWon = resolveLocalPointOutcome(resp: resp, hitter: lastHitter, role: currentPointRole)
-                    {
-                        recordMatchPointOutcome(
-                            matchId: matchId,
-                            wallTimeMs: wallTimeMs,
-                            role: currentPointRole,
-                            localWon: localWon,
-                            afterWatermark: afterWatermark
-                        )
-                    }
-                }
-                resetActivePointState(afterWatermark: afterWatermark)
+                pendingLocalPointResponse = nil
+                finalizePointFromResponse(resp: resp, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            }
+        } else if line.contains("[GameLogic]Local Response:") {
+            var resp = Self.substringAfter(line, "Response:").trimmingCharacters(in: .whitespaces)
+            if resp.hasPrefix("PongGameResponse_") {
+                resp.removeFirst("PongGameResponse_".count)
+            }
+            if resp == "Continue" {
+                pendingLocalPointResponse = nil
+            } else if activeMatchId == nil || !isMatchPointDead {
+                pendingLocalPointResponse = resp
             }
         } else if line.contains("[TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]") {
             handleInboundServerJson(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
@@ -422,6 +491,8 @@ final nonisolated class EttLogParser {
         if inMyCollision {
             finalizeMyCollision()
         }
+        let drainAfterWatermark = isAfterWatermark(wallTimeMs: lastWallTimeMs, elapsedMs: lastElapsedMs, frame: lastFrame)
+        confirmPendingLocalPointResponse(wallTimeMs: lastWallTimeMs, afterWatermark: drainAfterWatermark, force: false)
 
         var freePracticeByDate: [String: FreePracticeDayDelta] = [:]
         var freePracticeOrder: [String] = []
@@ -542,12 +613,29 @@ final nonisolated class EttLogParser {
         }
     }
 
-    private func startFreePracticeRally(wallTimeMs: Int64, afterWatermark: Bool) {
+    private func startFreePracticeRally(wallTimeMs: Int64, elapsedMs: Int64, afterWatermark: Bool) {
         if activeMatchId != nil { return }
         closeFreePracticeRally(afterWatermark: afterWatermark)
         inFreePracticeRally = true
         freePracticeRallyShots = 0
         freePracticeRallyWallTimeMs = wallTimeMs
+        lastFreePracticeHitter = nil
+        lastFreePracticeActivityElapsedMs = elapsedMs
+        lastFreePracticeActivityWallTimeMs = wallTimeMs
+    }
+
+    private func checkFreePracticeIdleTimeout(wallTimeMs: Int64, elapsedMs: Int64) {
+        if activeMatchId != nil || !inFreePracticeRally { return }
+        let elapsedIdle = lastFreePracticeActivityElapsedMs >= 0 &&
+            elapsedMs >= 0 &&
+            (elapsedMs - lastFreePracticeActivityElapsedMs) > Self.freePracticeIdleTimeoutMs
+        let wallIdle = lastFreePracticeActivityWallTimeMs > 0 &&
+            wallTimeMs > 0 &&
+            (wallTimeMs - lastFreePracticeActivityWallTimeMs) > Self.freePracticeIdleTimeoutMs
+        if elapsedIdle || wallIdle {
+            let afterWatermark = isAfterWatermark(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: lastFrame)
+            closeFreePracticeRally(afterWatermark: afterWatermark)
+        }
     }
 
     private func closeFreePracticeRally(afterWatermark: Bool) {
@@ -557,6 +645,48 @@ final nonisolated class EttLogParser {
         }
         inFreePracticeRally = false
         freePracticeRallyShots = 0
+        lastFreePracticeHitter = nil
+        lastFreePracticeActivityElapsedMs = -1
+        lastFreePracticeActivityWallTimeMs = 0
+    }
+
+    private func confirmPendingLocalPointResponse(wallTimeMs: Int64, afterWatermark: Bool, force: Bool) {
+        guard let resp = pendingLocalPointResponse else { return }
+        if !force, gameLogicHeld { return }
+        if activeMatchId != nil, isMatchPointDead {
+            pendingLocalPointResponse = nil
+            return
+        }
+        finalizePointFromResponse(resp: resp, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+    }
+
+    private func finalizePointFromResponse(resp: String, wallTimeMs: Int64, afterWatermark: Bool) {
+        pendingLocalPointResponse = nil
+        if activeMatchId == nil {
+            if resp == "Reset" {
+                inFreePracticeRally = false
+                freePracticeRallyShots = 0
+                lastFreePracticeHitter = nil
+                lastFreePracticeActivityElapsedMs = -1
+                lastFreePracticeActivityWallTimeMs = 0
+            } else {
+                closeFreePracticeRally(afterWatermark: afterWatermark)
+            }
+        } else {
+            if !isMatchPointDead, !isNonScoringResponse(resp), let matchId = activeMatchId,
+               let localWon = resolveLocalPointOutcome(resp: resp, hitter: lastHitter, role: currentPointRole)
+            {
+                recordMatchPointOutcome(
+                    matchId: matchId,
+                    wallTimeMs: wallTimeMs,
+                    role: currentPointRole,
+                    localWon: localWon,
+                    afterWatermark: afterWatermark
+                )
+            }
+            isMatchPointDead = true
+        }
+        resetActivePointState(afterWatermark: afterWatermark)
     }
 
     private func detectOpponentHandFromTrackable(line: String, wallTimeMs: Int64, afterWatermark: Bool) {
@@ -707,6 +837,7 @@ final nonisolated class EttLogParser {
 
         if isLocalHit {
             if activeMatchId != nil && isMatchPointDead { return }
+            pendingLocalPointResponse = nil
             let emitted = emitClassifiedShot(
                 pos: pos,
                 vel: vel,
@@ -726,6 +857,9 @@ final nonisolated class EttLogParser {
             let sameAsMpOpp = (lastOppHitFrame == myCollFrame && myCollFrame >= 0 && abs(lastOppHitElapsedMs - myCollElapsedMs) <= 25)
             if !sameAsMpOpp, pos.y >= 0.20, vel.magnitude() >= 0.5, afterWatermark {
                 freePracticeRallyShots += 1
+                lastFreePracticeHitter = .opponent
+                lastFreePracticeActivityElapsedMs = myCollElapsedMs
+                lastFreePracticeActivityWallTimeMs = myCollWallTimeMs
             }
         }
     }
@@ -745,6 +879,9 @@ final nonisolated class EttLogParser {
         }
 
         if activeMatchId != nil, isMatchPointDead { return }
+        if pos.y >= 0.20, vel.magnitude() >= 0.5 {
+            pendingLocalPointResponse = nil
+        }
         if !emitClassifiedShot(
             pos: pos,
             vel: vel,
@@ -762,9 +899,11 @@ final nonisolated class EttLogParser {
         if activeMatchId != nil && isMatchPointDead { return }
         guard let (pos, vel, rRate) = Self.parseMpReceiveVectors(line),
               pos.y >= 0.20,
-              vel.magnitude() >= 0.2
+              vel.magnitude() >= 0.2,
+              hypot(vel.x, vel.z) >= 0.10
         else { return }
 
+        pendingLocalPointResponse = nil
         lastOppHitElapsedMs = elapsedMs
         lastOppHitFrame = frame
 
@@ -790,6 +929,9 @@ final nonisolated class EttLogParser {
         guard let matchId = activeMatchId else {
             if inFreePracticeRally, afterWatermark, vel.magnitude() >= 0.5 {
                 freePracticeRallyShots += 1
+                lastFreePracticeHitter = .opponent
+                lastFreePracticeActivityElapsedMs = elapsedMs
+                lastFreePracticeActivityWallTimeMs = wallTimeMs
             }
             return
         }
@@ -851,7 +993,7 @@ final nonisolated class EttLogParser {
             pointOpponentHitCount = 0
             currentPointRole = .serve
             if activeMatchId == nil, !inFreePracticeRally || freePracticeRallyShots > 0 {
-                startFreePracticeRally(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
             }
         } else {
             pointLocalHitCount += 1
@@ -864,7 +1006,19 @@ final nonisolated class EttLogParser {
         if !afterWatermark { return true }
 
         if activeMatchId == nil, inFreePracticeRally {
+            if inMirrorPractice,
+               !classified.isServe,
+               lastFreePracticeHitter == .local,
+               freePracticeRallyShots >= 1,
+               lastFreePracticeActivityElapsedMs >= 0,
+               (Self.mirrorMinReturnMs ... Self.freePracticeIdleTimeoutMs).contains(elapsedMs - lastFreePracticeActivityElapsedMs)
+            {
+                freePracticeRallyShots += 1
+            }
             freePracticeRallyShots += 1
+            lastFreePracticeHitter = .local
+            lastFreePracticeActivityElapsedMs = elapsedMs
+            lastFreePracticeActivityWallTimeMs = wallTimeMs
         }
 
         if classified.isServe {
@@ -882,6 +1036,7 @@ final nonisolated class EttLogParser {
         if activeMatchId == nil || pos.y < 0.20 || vel.magnitude() < 0.2 {
             return false
         }
+        pendingLocalPointResponse = nil
         let isServeContact = pointLocalHitCount == 0 &&
             pointOpponentHitCount == 0 &&
             (currentPointRole == .serve ||
@@ -993,7 +1148,9 @@ final nonisolated class EttLogParser {
         let detectedOppHand = opponentHandsByName[oppName]
 
         if key == "MatchCreated" {
+            confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
             closeFreePracticeRally(afterWatermark: afterWatermark)
+            inMirrorPractice = false
             let startedAt: Int64
             if let existingStart = matchStartTimes[matchId] {
                 startedAt = existingStart
@@ -1008,7 +1165,9 @@ final nonisolated class EttLogParser {
             currentOpponentElo = oppElo
             currentOpponentHand = detectedOppHand
             gameState = .prePoint
-            isMatchPointDead = false
+            isMatchPointDead = true
+            gameLogicHeld = false
+            pendingLocalPointResponse = nil
             pendingMpTossElapsedMs = -1
             lastSnapshotPointTotalsByMatch[matchId] = (0, 0)
             resetActivePointState(afterWatermark: afterWatermark)
@@ -1067,12 +1226,15 @@ final nonisolated class EttLogParser {
             }
 
             if key == "MatchFinished", activeMatchId == matchId {
+                confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
                 activeMatchId = nil
                 currentOpponent = nil
                 currentOpponentElo = nil
                 currentOpponentHand = nil
                 gameState = .nullState
                 isMatchPointDead = false
+                gameLogicHeld = false
+                pendingLocalPointResponse = nil
                 pendingMpTossElapsedMs = -1
                 lastSnapshotPointTotalsByMatch.removeValue(forKey: matchId)
                 resetActivePointState(afterWatermark: afterWatermark)
@@ -1214,6 +1376,11 @@ final nonisolated class EttLogParser {
             line.contains("[GameLogic]") ||
             line.contains("[Physics-BallCollisions]") ||
             line.contains("[RoomPosition]") ||
+            line.contains("OnEnable Trackable Prefab:") ||
+            line.contains("Disabling activity:") ||
+            line.contains("[Info][MIRROR]:") ||
+            line.contains("MirrorSpace") ||
+            line.contains("MirrorPongManager") ||
             line.contains("Model(") ||
             line.contains("Snapshot reads") ||
             line.contains("\"paddleHand\"") ||

@@ -67,7 +67,7 @@ struct FreePracticeCardRow: View {
                     middle: practice.middleCount,
                     backhand: practice.backhandCount
                 )
-                Text(L10n.format("shots_count_short", Int64(practice.totalRallyShots)))
+                Text(L10n.format("shots_count_short", Int64(practice.totalShots)))
                     .font(.caption.weight(.bold))
                     .foregroundStyle(EttColors.middle)
                     .lineLimit(1)
@@ -161,7 +161,7 @@ struct MatchCardRow: View {
                     middle: match.middleCount,
                     backhand: match.backhandCount
                 )
-                Text(L10n.format("shots_count_short", Int64(match.totalRallyShots)))
+                Text(L10n.format("shots_count_short", Int64(match.totalShots)))
                     .font(.caption.weight(.bold))
                     .foregroundStyle(EttColors.textPrimary)
                     .lineLimit(1)
@@ -192,9 +192,13 @@ struct PeriodSummaryRow: View {
                     Text(period.periodKey)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(EttColors.textPrimary)
-                    Text(L10n.format("period_row_subtitle", Int64(period.matchCount), Int64(period.serveCount)))
-                        .font(.caption)
-                        .foregroundStyle(EttColors.textSecondary)
+                    Text(
+                        (period.matchWins + period.matchLosses > 0)
+                            ? L10n.format("period_row_subtitle_record", Int64(period.matchCount), Int64(period.matchWins), Int64(period.matchLosses), Int64(period.serveCount))
+                            : L10n.format("period_row_subtitle", Int64(period.matchCount), Int64(period.serveCount))
+                    )
+                    .font(.caption)
+                    .foregroundStyle(EttColors.textSecondary)
                 }
 
                 Spacer(minLength: 8)
@@ -205,7 +209,7 @@ struct PeriodSummaryRow: View {
                         middle: period.middleCount,
                         backhand: period.backhandCount
                     )
-                    Text(L10n.format("shots_count_short", Int64(period.totalRallyShots)))
+                    Text(L10n.format("shots_count_short", Int64(period.totalShots)))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(EttColors.textPrimary)
                 }
@@ -237,9 +241,13 @@ struct DayInPeriodCardRow: View {
                     Text(day.periodKey)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(EttColors.textPrimary)
-                    Text(L10n.format("period_row_subtitle", Int64(day.matchCount), Int64(day.serveCount)))
-                        .font(.caption)
-                        .foregroundStyle(EttColors.textSecondary)
+                    Text(
+                        (day.matchWins + day.matchLosses > 0)
+                            ? L10n.format("period_row_subtitle_record", Int64(day.matchCount), Int64(day.matchWins), Int64(day.matchLosses), Int64(day.serveCount))
+                            : L10n.format("period_row_subtitle", Int64(day.matchCount), Int64(day.serveCount))
+                    )
+                    .font(.caption)
+                    .foregroundStyle(EttColors.textSecondary)
                 }
 
                 Spacer(minLength: 8)
@@ -250,7 +258,7 @@ struct DayInPeriodCardRow: View {
                         middle: day.middleCount,
                         backhand: day.backhandCount
                     )
-                    Text(L10n.format("shots_count_short", Int64(day.totalRallyShots)))
+                    Text(L10n.format("shots_count_short", Int64(day.totalShots)))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(EttColors.middle)
                     Image(systemName: "chevron.right")

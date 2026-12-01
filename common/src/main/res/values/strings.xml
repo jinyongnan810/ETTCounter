@@ -84,14 +84,14 @@
     <string name="section_spin_profile">Spin</string>
     <string name="empty_today_shots">No shots recorded today yet. Play ETT and swipe down to sync.</string>
     <string name="stats_speed_spin">Avg/Peak Speed: %1$.1f / %2$.1f m/s · Max Spin (rev/s): Top %3$.1f / Back %4$.1f / Horiz %5$.1f</string>
-    <string name="metric_speed_label">Speed (m/s)</string>
+    <string name="metric_speed_label">Rally Speed (m/s)</string>
     <string name="metric_speed_value">Avg %1$.1f · Peak %2$.1f</string>
     <string name="metric_spin_label">Peak Spin (rps)</string>
     <string name="metric_spin_top">Top %1$.0f</string>
     <string name="metric_spin_back">Back %1$.0f</string>
     <string name="metric_spin_side">Side %1$.0f</string>
     <string name="empty_today_activity">No practice or matches recorded today yet.</string>
-    <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
+    <string name="ratio_segment_format">%1$s: %2$d (%3$d%%)</string>
 
     <!-- History & Stats -->
     <string name="granularity_day">Day</string>
@@ -112,9 +112,9 @@
     <string name="period_summary_days_badge">%1$d active days</string>
     <string name="period_summary_details">Days: %1$d · Matches: %2$d · Peak %3$.1f m/s</string>
     <string name="chart_title_day">Activity Heatmap</string>
-    <string name="chart_title_week">Weekly Comparison (by Zone)</string>
-    <string name="chart_title_month">Monthly Comparison (by Zone)</string>
-    <string name="chart_title_year">Yearly Comparison (by Zone)</string>
+    <string name="chart_title_week">Weekly Comparison (All Shots)</string>
+    <string name="chart_title_month">Monthly Comparison (All Shots)</string>
+    <string name="chart_title_year">Yearly Comparison (All Shots)</string>
     <string name="calendar_month_format">MMMM yyyy</string>
     <string name="cd_previous_month">Previous Month</string>
     <string name="cd_next_month">Next Month</string>
@@ -137,6 +137,7 @@
     <string name="period_list_title_month">All Months (%1$d)</string>
     <string name="period_list_title_year">All Years (%1$d)</string>
     <string name="period_row_subtitle">%1$d matches · %2$d srv</string>
+    <string name="period_row_subtitle_record">%1$d matches (%2$dW-%3$dL) · %4$d srv</string>
     <string name="period_row_counts">%1$d (FH %2$d / Mid %3$d / BH %4$d)</string>
     <string name="shots_count_short">%1$d shots</string>
     <string name="action_show_all_items">Show All (%1$d)</string>
@@ -164,18 +165,21 @@
     <string name="practice_kpi_zones">Zone Share</string>
     <string name="practice_group_volume">Shot &amp; Rally Volume</string>
     <string name="practice_group_rally_length">Rally Length (Between Tosses)</string>
+    <string name="practice_label_1_to_3">1–3 Shots</string>
+    <string name="practice_label_4_to_5">4–5 Shots</string>
     <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
     <string name="practice_empty_rallies">No toss-started rallies recorded</string>
     <string name="tooltip_practice_serves">Serves struck right after a serve toss during free practice or warmup.</string>
     <string name="tooltip_practice_rallies">Rallies started by a ball toss (counting both players\' hits until the next toss or point end). Toss-less ball-machine feeds still count toward strokes, zones, and tiers, but not rally length.</string>
     <string name="tooltip_practice_within_3">Share of toss-started practice rallies ending within 1 to 3 total shots.</string>
-    <string name="tooltip_practice_within_5">Share of toss-started practice rallies ending within 1 to 5 total shots.</string>
-    <string name="tooltip_practice_5_to_9">Share of toss-started practice rallies lasting 5 to 9 total shots.</string>
+    <string name="tooltip_practice_4_to_5">Share of toss-started practice rallies lasting 4 to 5 total shots.</string>
+    <string name="tooltip_practice_6_to_9">Share of toss-started practice rallies lasting 6 to 9 total shots.</string>
     <string name="tooltip_practice_10_plus">Share of toss-started practice rallies lasting 10 or more total shots.</string>
 
     <!-- Match Shot Winrates -->
     <string name="section_match_winrates">Match Win Rates</string>
     <string name="match_winrate_overall_badge">%1$.0f%% overall</string>
+    <string name="tooltip_overall_point_win">Overall point win rate across all decided serve and receive points.</string>
     <string name="empty_match_winrates">No match shots recorded for this period yet (free practice is excluded).</string>
     <string name="empty_match_winrates_undecided">%1$d match shots recorded, waiting for point outcomes.</string>
     <string name="winrate_kpi_serve">Serve Win</string>
@@ -195,6 +199,7 @@
     <string name="winrate_tab_tier">Stroke</string>
     <string name="winrate_tab_length">Rally</string>
     <string name="winrate_group_phase">Serve, Receive &amp; Rally</string>
+    <string name="winrate_group_serve_receive_outcomes">Serve &amp; Receive Outcomes</string>
     <string name="winrate_group_serve_type">By Serve Type</string>
     <string name="winrate_subgroup_pendulum">Pendulum</string>
     <string name="winrate_subgroup_rev_pendulum">Reverse Pendulum</string>
@@ -213,7 +218,7 @@
     <string name="winrate_label_receive_opp_fault">Opp. Serve Fault</string>
     <string name="winrate_label_within_3">Within 3 Shots (1–3)</string>
     <string name="winrate_label_within_5">Within 5 Shots (1–5)</string>
-    <string name="winrate_label_5_to_9">5–9 Shots</string>
+    <string name="winrate_label_6_to_9">6–9 Shots</string>
     <string name="winrate_label_10_plus">10+ Shots</string>
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
@@ -230,7 +235,7 @@
     <string name="winrate_help_serve_type_title">By Serve Type &amp; Spin Intensity</string>
     <string name="winrate_help_serve_type_body" formatted="false">Serves are grouped into Pendulum, Reverse Pendulum, and Straight / Flat across 9 categories using a 20+ rev/s spin threshold, plus Spin Intensity tiers (Light 20–40 vs. Heavy 40+ rev/s per axis). Because logs record ball spin rather than racket angle, Hook/Shovel serves group with Pendulum and Backhand/Tomahawk serves group with Reverse Pendulum.</string>
     <string name="winrate_help_rally_length_title">Serve Outcomes &amp; Rally Length</string>
-    <string name="winrate_help_rally_length_body" formatted="false">Unreturned Serve (No Return) shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent\'s serve (untouched or touched and missed); Opp. Serve Fault (shown in individual match details) shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point.</string>
+    <string name="winrate_help_rally_length_body" formatted="false">Unreturned Serve (No Return) shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent\'s serve (untouched or touched and missed); Opp. Serve Fault shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 6–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point.</string>
 
     <!-- Stat Tooltips -->
     <string name="tooltip_serve">Point win rate on your serve (excluded from rally Contact Zone, Spin, and Stroke Tier counts). No Return: serves the opponent failed to return (untouched or missed). Fault: serve misses lost before the opponent touches the ball.</string>
@@ -241,7 +246,7 @@
     <string name="tooltip_receive_opp_fault">Points won on receive from opponent serve misses and faults (net, out, edge bounce-back, or missed toss) out of your decided receive points.</string>
     <string name="tooltip_within_3">Point win rate on short points ending in 1 to 3 total shots (serves, receives, and 3rd-ball points).</string>
     <string name="tooltip_within_5">Point win rate on points ending in 1 to 5 total shots.</string>
-    <string name="tooltip_5_to_9">Point win rate on medium rallies lasting 5 to 9 total shots.</string>
+    <string name="tooltip_6_to_9">Point win rate on medium rallies lasting 6 to 9 total shots.</string>
     <string name="tooltip_10_plus">Point win rate on extended rallies lasting 10 or more total shots.</string>
     <string name="tooltip_serve_type_pendulum_topspin">Pendulum-direction sidespin (+20 rev/s or more) with forward topspin (+20 rev/s or more). Ball-only logs also group Hook/Shovel topspin serves here.</string>
     <string name="tooltip_serve_type_pendulum_sidespin">Pendulum-direction sidespin (+20 rev/s or more) with minimal topspin/backspin (-20 to +20 rev/s). Ball-only logs also group Hook/Shovel sidespin serves here.</string>
@@ -269,7 +274,7 @@
     <string name="tooltip_tier_push_light_chop">Moderate backspin between -15 and -40 rev/s (900–2,400 RPM underspin), such as pushes and light chops.</string>
     <string name="tooltip_tier_heavy_chop">Heavy backspin of -40 rev/s or lower (2,400+ RPM underspin).</string>
     <string name="tooltip_speed_spin_title">Speed &amp; Spin Metrics</string>
-    <string name="tooltip_speed_spin_desc">Ball speed (m/s) and peak topspin, backspin, and horizontal sidespin rates (rev/s; 1 rev/s = 60 RPM) measured immediately after paddle contact on rally shots.</string>
+    <string name="tooltip_speed_spin_desc">Ball speed (m/s) and peak topspin, backspin, and horizontal sidespin rates (rev/s; 1 rev/s = 60 RPM). Speed tracks rally shots only; Peak Spin includes serves and rally shots.</string>
 
     <!-- Match Cards & Details -->
     <string name="match_time_format">HH:mm</string>

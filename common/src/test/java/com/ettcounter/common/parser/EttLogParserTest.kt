@@ -610,11 +610,101 @@ class EttLogParserTest {
         // 1 serve + 5 rally shots (including 2 toss-less + 2 in Rally 1 + 1 in Rally 2)
         assertEquals(1, fp.serveCount)
         assertEquals(5, fp.totalRallyShots)
-        // 2 toss-delimited rallies: Rally 1 (6 shots -> 5..9) and Rally 2 (2 shots -> <=3 & <=5)
+        // 2 toss-delimited rallies: Rally 1 (6 shots -> 6..9) and Rally 2 (2 shots -> <=3 & <=5)
         assertEquals(2, fp.totalRallies)
         assertEquals(1, fp.within3Count)
         assertEquals(1, fp.within5Count)
-        assertEquals(1, fp.fiveToNineCount)
+        assertEquals(1, fp.sixToNineCount)
         assertEquals(0, fp.tenPlusCount)
+        // Serve peak spin (11780 deg/s ~= 32.72 rev/s topspin) is included in maxTopRevPerSec even if rally peak is lower.
+        assertEquals(11780f / 360f, fp.maxTopRevPerSec, 0.2f)
+    }
+
+    @Test
+    fun `rolls back speculative Local Response on gameLogicHeld changeIndex 8 and ignores vertical spawner packet`() {
+        val logLines = listOf(
+            """[12/01/2026 16:07:05][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[12/01/2026 16:07:06][4000,150][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[12/01/2026 16:07:10][5000,200][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"79019999","Ranked":"True","Winner":"-1","HomeUserId":"304879","AwayUserId":"999999","Players":[{"Id":"1","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"2","userId":"999999","userName":"opp","CurrentELO":"2200","Team":"1"}],"Rounds":[]}]}""",
+            // Dead warmup stroke before first PrePoint->PostToss must be ignored
+            """[12/01/2026 16:07:11][5500,220][MPMatch]Sending ball hit to opponent: p:(0.30,0.95,-1.50)  v:(0.0,1.2,8.0)  r:(4000,0,0)""",
+            // Vertical ball-spawner packet (horiz speed == 0) must be ignored
+            """[12/01/2026 16:07:15][8000,400][GameLogic]setting current state from PrePoint to PostToss""",
+            """[12/01/2026 16:07:16][8500,450][MPMatch]Received ball hit from opponent: pos:(0.00,1.25,1.55) vel:(0.00,-1.40,0.00) rrate:(0,0,0)""",
+            // Actual serve and speculative Local Response rolled back by changeIndex:8
+            """[12/01/2026 16:07:17][9000,500][MPMatch]Sending ball hit to opponent: p:(0.25,1.10,-1.90)  v:(0.0,-0.4,5.5)  r:(-14400,3600,0)""",
+            """[12/01/2026 16:07:17][9000,500][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[12/01/2026 16:07:17][9200,520][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
+            """[12/01/2026 16:07:18][9500,550][GameLogic]Changing [gameLogicHeld] from [False] to [True] (changeIndex:7)""",
+            """[12/01/2026 16:07:18][9510,551][GameLogic]Local Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
+            """[12/01/2026 16:07:18][9600,560][GameLogic]Changing [gameLogicHeld] from [True] to [False] (changeIndex:8)""",
+            """[12/01/2026 16:07:18][9610,561][MPMatch]Received ball hit from opponent: pos:(0.10,0.95,1.50) vel:(0.0,1.2,-9.0) rrate:(0,0,0)""",
+            """[12/01/2026 16:07:19][9620,562][GameLogic]setting current state from PostServiceBounce to PostBounce""",
+            """[12/01/2026 16:07:19][10100,610][GameLogic]Local Response:PongGameResponse_SenderWin_OpponentDidNotHit""",
+            """[12/01/2026 16:07:19][10110,611][GameLogic]Changing [pointRunning] from [True] to [False] (changeIndex:9)"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.01.2026.4.07.05.PM.log",
+            fileStartTimeMs = 1_796_096_825_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        val m = out.matchUpdates.single()
+        assertEquals(1, m.statsDelta.serveCount)
+        assertEquals(0, m.statsDelta.totalRallyShots)
+        assertEquals(40f, m.statsDelta.maxBackRevPerSec, 0.2f)
+        assertEquals(10f, m.statsDelta.maxSideRevPerSec, 0.2f)
+        // Exactly 1 decided point (not 2!), won by opponent (lastHitter = OPPONENT, ReceiverWin)
+        assertEquals(1, m.pointWinsDelta.serveTotalPoints)
+        assertEquals(0, m.pointWinsDelta.serveWonPoints)
+        assertEquals(0, m.pointWinsDelta.serveUnreturnedCount)
+        // Opponent hit count excludes vertical spawner packet
+        assertEquals(1, m.opponentStatsDelta.totalRallyShots)
+    }
+
+    @Test
+    fun `infers local return via MirrorSpace and closes free practice rally on 6s idle`() {
+        val logLines = listOf(
+            """[12/01/2026 16:07:05][3000,100][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            // Free practice toss-started rally with 5 shots (must stay in within5, NOT sixToNine) and close on 6s gap
+            """[12/01/2026 16:07:10][10000,500][MPMatch]Sending ball toss to opponent: p:(0.10,1.30,-1.50) v:(0.2,2.0,-0.5)""",
+            """[12/01/2026 16:07:11][10500,550][MPMatch]Sending ball hit to opponent: p:(0.25,1.10,-1.90) v:(0.0,-0.4,5.5) r:(0,0,0)""",
+            """[12/01/2026 16:07:12][11500,650][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5) v:(0.0,1.2,-6.0) r:(0,0,0)""",
+            """[12/01/2026 16:07:13][12500,750][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50) v:(0.0,1.5,8.0) r:(0,0,0)""",
+            """[12/01/2026 16:07:14][13500,850][MPMatch]Received ball hit from opponent: p:(0.0,1.0,1.5) v:(0.0,1.2,-6.0) r:(0,0,0)""",
+            """[12/01/2026 16:07:15][14500,950][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50) v:(0.0,1.5,8.0) r:(0,0,0)""",
+            // 7-second gap -> triggers 6s idle closure before next warmup hit
+            """[12/01/2026 16:07:22][21500,1650][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50) v:(0.0,1.5,8.0) r:(0,0,0)""",
+            // Switch into match: opponent serves, MirrorSpace records local return contact without Sending ball hit
+            """[12/01/2026 16:07:30][30000,2500][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[12/01/2026 16:07:31][31000,2600][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"79020001","Ranked":"False","Winner":"-1","HomeUserId":"304879","AwayUserId":"999999","Players":[{"Id":"1","userId":"304879","userName":"kinn","CurrentELO":"2287","Team":"0"},{"Id":"2","userId":"999999","userName":"opp","CurrentELO":"2200","Team":"1"}],"Rounds":[]}]}""",
+            """[12/01/2026 16:07:35][35000,3000][GameLogic]setting current state from PrePoint to PostToss""",
+            """[12/01/2026 16:07:36][35500,3050][MPMatch]Received ball hit from opponent: p:(0.0,1.1,1.9) v:(0.0,-0.5,-5.5) r:(0,0,0)""",
+            """[12/01/2026 16:07:36][35500,3050][GameLogic]setting current state from PostToss to PostServiceHit""",
+            """[12/01/2026 16:07:36][35800,3080][GameLogic]setting current state from PostServiceHit to PostServiceBounce""",
+            """[12/01/2026 16:07:37][36200,3120][MirrorSpace]Contact pos:(0.20,0.90,-1.40)""",
+            """[12/01/2026 16:07:38][37000,3200][GameLogic]Remote Response:PongGameResponse_SenderWin_OpponentDidNotHit"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.01.2026.4.07.05.PM.log",
+            fileStartTimeMs = 1_796_096_825_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        val fp = out.freePracticeDeltas.single().stats
+        assertEquals(1, fp.totalRallies)
+        assertEquals(1, fp.within5Count)
+        assertEquals(0, fp.sixToNineCount)
+
+        val m = out.matchUpdates.single()
+        assertEquals(1, m.pointWinsDelta.receiveTotalPoints)
+        assertEquals(0, m.pointWinsDelta.receiveWonPoints)
+        assertEquals(1, m.pointWinsDelta.receiveErrorCount)
     }
 }

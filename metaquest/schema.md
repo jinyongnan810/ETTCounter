@@ -6,8 +6,8 @@ ETTCounter persists pre-analyzed **Eleven Table Tennis** statistics in a local S
 - **Room database class:** [`EttCounterDatabase`](../common/src/main/java/com/ettcounter/common/data/db/EttCounterDatabase.kt)
 - **Entities:** [`Entities.kt`](../common/src/main/java/com/ettcounter/common/data/db/Entities.kt)
 - **DAO / Queries:** [`EttCounterDao.kt`](../common/src/main/java/com/ettcounter/common/data/db/EttCounterDao.kt)
-- **Exported Room schema:** [`6.json`](../common/schemas/com.ettcounter.common.data.db.EttCounterDatabase/6.json)
-- **Current schema version:** `6`
+- **Exported Room schema:** [`7.json`](../common/schemas/com.ettcounter.common.data.db.EttCounterDatabase/7.json)
+- **Current schema version:** `7`
 
 > **Design Note:** Raw per-shot (`shot_events`) and per-point (`match_points`) tables were removed in v5 in favor of pre-aggregated session statistics (`free_practice_days` and `matches`) to keep annual database growth around ~2–3 MB/year instead of ~250–300 MB/year. See [`0001-pre-aggregated-session-statistics.md`](../docs/decisions/0001-pre-aggregated-session-statistics.md).
 
@@ -89,11 +89,11 @@ Aggregates all non-match (`activeMatchId == null`) shots and toss-delimited rall
 - **Indexes:** `index_free_practice_days_localWeek` (`localWeek`), `index_free_practice_days_localMonth` (`localMonth`)
 - **Embedded (`SessionStatsEmbedded`):**
   - Volume / Zone / Spin: `totalRallyShots`, `serveCount`, `forehandCount`, `middleCount`, `backhandCount`, `topspinCount`, `chopCount`, `flatCount`
-  - Kinematics: `sumRallySpeedMps` (`REAL`), `maxSpeedMps`, `maxTopRevPerSec`, `maxBackRevPerSec`, `maxSideRevPerSec`
+  - Kinematics: `sumRallySpeedMps` (`REAL`), `maxSpeedMps` (rally-only), `maxTopRevPerSec`, `maxBackRevPerSec`, `maxSideRevPerSec` (serves + rally shots)
   - Serve Types (9): `pendulumTopspinCount`, `pendulumSidespinCount`, `pendulumBackspinCount`, `revPendulumTopspinCount`, `revPendulumSidespinCount`, `revPendulumBackspinCount`, `straightTopspinServeCount`, `straightBackspinServeCount`, `flatServeCount`
   - Serve Spin Tiers (3): `serveHeavyCount`, `serveLightCount`, `serveFlatTierCount`
   - Stroke Tiers (6): `heavyLoopCount`, `lightTopspinCount`, `fastDriveCount`, `flatBlockCount`, `pushLightChopCount`, `heavyChopCount`
-  - Toss-Delimited Rally Lengths: `totalRallies`, `within3Count`, `within5Count`, `fiveToNineCount`, `tenPlusCount`
+  - Toss-Delimited Rally Lengths: `totalRallies`, `within3Count` (`1..3`), `within5Count` (`1..5`), `sixToNineCount` (`6..9`), `tenPlusCount` (`10+`)
 
 ---
 
@@ -106,7 +106,7 @@ Stores multiplayer matches parsed from `MatchCreated`, `MatchFinished`, and `Sna
 - **Metadata:** `opponentName`, `opponentElo`, `opponentHand`, `isRanked`, `isWinner`, `localSetsWon`, `opponentSetsWon`, `roundScores` (normalized `local-opponent` scores such as `"11-8, 11-9"`), `startedAtMs`, `endedAtMs`.
 - **Local Embedded Blocks:**
   - `SessionStatsEmbedded` (same columns as `free_practice_days`)
-  - `PointWinStatsEmbedded`: `serveTotalPoints`, `serveWonPoints`, `serveUnreturnedCount`, `serveFaultCount`, `receiveTotalPoints`, `receiveWonPoints`, `receiveErrorCount`, `receiveOpponentFaultCount`, `within3Won`, `within5Won`, `fiveToNineWon`, `tenPlusWon`
+  - `PointWinStatsEmbedded`: `serveTotalPoints`, `serveWonPoints`, `serveUnreturnedCount`, `serveFaultCount`, `receiveTotalPoints`, `receiveWonPoints`, `receiveErrorCount`, `receiveOpponentFaultCount`, `within3Won`, `within5Won`, `sixToNineWon`, `tenPlusWon`
   - `ShotCategoryWinStatsEmbedded`: `(decidedShots, wonShots)` counters for `serve`, `rally`, `Wing` (3), `SpinType` (3), `ServeType` (9), `ServeSpinTier` (3), and `StrokeTier` (6)
 - **Opponent Embedded Blocks (`opp_` prefix):**
   - `opp_SessionStatsEmbedded` and `opp_ShotCategoryWinStatsEmbedded` (point-level serve/receive/fault/rally-length win rates for the Opponent POV are computed directly as the zero-sum complement of `pointWins` and `stats`).

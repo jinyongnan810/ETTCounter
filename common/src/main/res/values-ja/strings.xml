@@ -84,14 +84,14 @@
     <string name="section_spin_profile">回転タイプ</string>
     <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから下にスワイプして同期してください。</string>
     <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
-    <string name="metric_speed_label">打球速度 (m/s)</string>
+    <string name="metric_speed_label">ラリー速度 (m/s)</string>
     <string name="metric_speed_value">平均 %1$.1f · 最高 %2$.1f</string>
     <string name="metric_spin_label">最大回転 (回転/秒)</string>
     <string name="metric_spin_top">上 %1$.0f</string>
     <string name="metric_spin_back">下 %1$.0f</string>
     <string name="metric_spin_side">横 %1$.0f</string>
     <string name="empty_today_activity">今日の練習・試合記録はまだありません。</string>
-    <string name="ratio_segment_format">%1$s: %2$d (%3$.0f%%)</string>
+    <string name="ratio_segment_format">%1$s: %2$d (%3$d%%)</string>
 
     <!-- History & Stats -->
     <string name="granularity_day">日別</string>
@@ -112,9 +112,9 @@
     <string name="period_summary_days_badge">プレイ日数 %1$d日</string>
     <string name="period_summary_details">日数: %1$d · 試合: %2$d · 最高 %3$.1f m/s</string>
     <string name="chart_title_day">アクティビティ</string>
-    <string name="chart_title_week">週別推移・比較（エリア別）</string>
-    <string name="chart_title_month">月別推移・比較（エリア別）</string>
-    <string name="chart_title_year">年別推移・比較（エリア別）</string>
+    <string name="chart_title_week">週別推移・比較（全打球）</string>
+    <string name="chart_title_month">月別推移・比較（全打球）</string>
+    <string name="chart_title_year">年別推移・比較（全打球）</string>
     <string name="calendar_month_format">yyyy年M月</string>
     <string name="cd_previous_month">前の月</string>
     <string name="cd_next_month">次の月</string>
@@ -137,6 +137,7 @@
     <string name="period_list_title_month">すべての月 (%1$d)</string>
     <string name="period_list_title_year">すべての年 (%1$d)</string>
     <string name="period_row_subtitle">%1$d 試合 · サーブ %2$d</string>
+    <string name="period_row_subtitle_record">%1$d 試合 (%2$d勝%3$d敗) · サーブ %4$d</string>
     <string name="period_row_counts">%1$d (フォア %2$d / ミドル %3$d / バック %4$d)</string>
     <string name="shots_count_short">%1$d球</string>
     <string name="action_show_all_items">すべて表示 (%1$d)</string>
@@ -164,18 +165,21 @@
     <string name="practice_kpi_zones">エリア比率</string>
     <string name="practice_group_volume">打球・ラリー内訳</string>
     <string name="practice_group_rally_length">ラリー長（トス間合計打数）</string>
+    <string name="practice_label_1_to_3">1〜3打</string>
+    <string name="practice_label_4_to_5">4〜5打</string>
     <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
     <string name="practice_empty_rallies">トス開始ラリーの記録なし</string>
     <string name="tooltip_practice_serves">フリー練習やウォームアップでトス直後に打たれたサーブ数です。</string>
     <string name="tooltip_practice_rallies">ボールトスから始まったラリーの回数です（次のトスまたは終了まで双方の打球数を計測）。トスなしの球出し練習はショット数・打法のみ集計され、ラリー長には含まれません。</string>
     <string name="tooltip_practice_within_3">トス開始ラリーのうち、双方の合計 1〜3 打で終わったラリーの割合。</string>
-    <string name="tooltip_practice_within_5">トス開始ラリーのうち、双方の合計 1〜5 打で終わったラリーの割合。</string>
-    <string name="tooltip_practice_5_to_9">トス開始ラリーのうち、双方の合計 5〜9 打続いたラリーの割合。</string>
+    <string name="tooltip_practice_4_to_5">トス開始ラリーのうち、双方の合計 4〜5 打続いたラリーの割合。</string>
+    <string name="tooltip_practice_6_to_9">トス開始ラリーのうち、双方の合計 6〜9 打続いたラリーの割合。</string>
     <string name="tooltip_practice_10_plus">トス開始ラリーのうち、双方の合計 10 打以上続いたラリーの割合。</string>
 
     <!-- Match Shot Winrates -->
     <string name="section_match_winrates">試合勝率サマリー</string>
     <string name="match_winrate_overall_badge">全体 %1$.0f%%</string>
+    <string name="tooltip_overall_point_win">勝敗が決まったサーブ権・レシーブ権すべてのポイントを通じた総合勝率。</string>
     <string name="empty_match_winrates">この期間の試合ショット記録はまだありません（フリー練習は除外されます）。</string>
     <string name="empty_match_winrates_undecided">試合ショット %1$d球を記録済み（ポイント勝敗の判定待ち）。</string>
     <string name="winrate_kpi_serve">サーブ得点率</string>
@@ -195,6 +199,7 @@
     <string name="winrate_tab_tier">打法</string>
     <string name="winrate_tab_length">ラリー</string>
     <string name="winrate_group_phase">サーブ・レシーブ＆ラリー</string>
+    <string name="winrate_group_serve_receive_outcomes">サーブ・レシーブ結果内訳</string>
     <string name="winrate_group_serve_type">サーブ種別</string>
     <string name="winrate_subgroup_pendulum">ペンデュラム</string>
     <string name="winrate_subgroup_rev_pendulum">逆ペンデュラム</string>
@@ -213,7 +218,7 @@
     <string name="winrate_label_receive_opp_fault">相手サーブミス</string>
     <string name="winrate_label_within_3">3球目以内 (1〜3打)</string>
     <string name="winrate_label_within_5">5球目以内 (1〜5打)</string>
-    <string name="winrate_label_5_to_9">5〜9球</string>
+    <string name="winrate_label_6_to_9">6〜9球</string>
     <string name="winrate_label_10_plus">10球以上</string>
     <string name="winrate_value_pct">%1$.0f%% (%2$d/%3$d)</string>
     <string name="winrate_value_none">— (0/0)</string>
@@ -230,7 +235,7 @@
     <string name="winrate_help_serve_type_title">サーブ種別＆回転強度</string>
     <string name="winrate_help_serve_type_body" formatted="false">サーブは 20 回転/秒以上をしきい値として、ペンデュラム（順横）・逆ペンデュラム（逆横）・縦回転/フラットの 9 種類に分類し、各軸の最大回転数から回転強度（軽・中回転 20〜40 / 強回転 40+ 回転/秒）も集計します。なお、ボール回転のみのログではラケット角度が判別できないため、フック/YGサーブはペンデュラム、バック/トマホークサーブは逆ペンデュラムに含まれます。</string>
     <string name="winrate_help_rally_length_title">サーブ・レシーブ結果＆打球数別勝率</string>
-    <string name="winrate_help_rally_length_body" formatted="false">相手レシーブミス（不返球）は自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミス（試合詳細のみ表示）は相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
+    <string name="winrate_help_rally_length_body" formatted="false">相手レシーブミス（不返球）は自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミスは相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「6〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
 
     <!-- Stat Tooltips -->
     <string name="tooltip_serve">自分のサーブ権でのポイント得点率です（打球エリア・回転・打法別の集計からは除外）。不返球：相手が返球できなかったサーブ（ノータッチおよび返球失敗）。ミス：相手が触れる前に失点したサーブミス。</string>
@@ -241,7 +246,7 @@
     <string name="tooltip_receive_opp_fault">相手のサーブ権ポイントのうち、相手のサーブミス・フォルト（ネット・オーバー・自陣エッジ跳ね返り・空振り）によって得点した割合と回数。</string>
     <string name="tooltip_within_3">双方の合計打球数が 1〜3 打で決着したポイント（サーブ・レシーブ・3球目攻撃など）の勝率。</string>
     <string name="tooltip_within_5">双方の合計打球数が 1〜5 打で決着したポイントの勝率。</string>
-    <string name="tooltip_5_to_9">双方の合計打球数が 5〜9 打だったラリーのポイント勝率。</string>
+    <string name="tooltip_6_to_9">双方の合計打球数が 6〜9 打だったラリーのポイント勝率。</string>
     <string name="tooltip_10_plus">双方の合計打球数が 10 打以上の長いラリーにおけるポイント勝率。</string>
     <string name="tooltip_serve_type_pendulum_topspin">ペンデュラム方向の横回転（+20 回転/秒以上）と上回転（+20 回転/秒以上）を組み合わせたサーブ。フック/YG系の上回転もここに分類されます。</string>
     <string name="tooltip_serve_type_pendulum_sidespin">ペンデュラム方向の横回転（+20 回転/秒以上）が主体で、上下回転が控えめ（-20〜+20 回転/秒）のサーブ。フック/YG系の横回転もここに分類されます。</string>
@@ -269,7 +274,7 @@
     <string name="tooltip_tier_push_light_chop">中程度の下回転（-15〜-40 回転/秒 / 900〜2,400 RPM）のツッツキ・軽カット。</string>
     <string name="tooltip_tier_heavy_chop">強い下回転（-40 回転/秒 / 2,400 RPM 以上）がかかった強カット・ブツ切り。</string>
     <string name="tooltip_speed_spin_title">速度・回転数の計測</string>
-    <string name="tooltip_speed_spin_desc">ラリー打球のインパクト直後のボール初速（m/s）と、上回転（トップ）・下回転（バック）・横回転（水平）の最大回転数（回転/秒、1 回転/秒 = 60 RPM）です。</string>
+    <string name="tooltip_speed_spin_desc">ラリー打球のインパクト直後のボール初速（m/s）と、上回転（トップ）・下回転（バック）・横回転（水平）の最大回転数（回転/秒、1 回転/秒 = 60 RPM）です。速度はラリーのみ、最大回転数はサーブとラリーの両方を含みます。</string>
 
     <!-- Match Cards & Details -->
     <string name="match_time_format">HH:mm</string>

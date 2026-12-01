@@ -22,7 +22,7 @@ private struct MetricBarItem: Identifiable {
         return MetricBarItem(
             label: label,
             accent: accent,
-            primaryText: stats.decidedShots > 0 ? "\(Int(stats.winRatePct.rounded()))%" : "—",
+            primaryText: formatRatePctText(numerator: stats.wonShots, denominator: stats.decidedShots, pct: stats.winRatePct),
             secondaryText: "(\(stats.wonShots)/\(stats.decidedShots))",
             fraction: (stats.decidedShots > 0 && stats.wonShots > 0) ? min(max(Double(stats.winRatePct) / 100.0, 0), 1) : 0,
             primaryColor: stats.decidedShots > 0 ? barColor : EttColors.textSecondary,
@@ -41,7 +41,7 @@ private struct MetricBarItem: Identifiable {
         return MetricBarItem(
             label: label,
             accent: accent,
-            primaryText: stats.total > 0 ? "\(Int(stats.sharePct.rounded()))%" : "—",
+            primaryText: formatRatePctText(numerator: stats.count, denominator: stats.total, pct: stats.sharePct),
             secondaryText: "(\(stats.count)/\(stats.total))",
             fraction: (stats.total > 0 && stats.count > 0) ? min(max(Double(stats.sharePct) / 100.0, 0), 1) : 0,
             primaryColor: color,
@@ -110,7 +110,7 @@ private struct MetricBarGroupView: View {
 struct MatchShotWinRatesCard: View {
     let winRates: MatchShotWinRateSummary
     let containerWidth: CGFloat
-    var showOpponentServeFault: Bool = false
+    var showOpponentServeFault: Bool = true
     let onShowHelp: () -> Void
 
     @State private var selectedTab: WinRateDetailTab = .zoneSpin
@@ -138,14 +138,20 @@ struct MatchShotWinRatesCard: View {
             },
             trailing: {
                 if hasDecidedData {
-                    let overallColor = EttColorHelpers.winRateColor(winRates.overall)
-                    Text(L10n.format("match_winrate_overall_badge", Double(winRates.overall.winRatePct)))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(overallColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(overallColor.opacity(0.14)))
-                        .overlay(Capsule().strokeBorder(overallColor.opacity(0.45), lineWidth: 1))
+                    let overallStats = winRates.pointOverall
+                    let overallColor = EttColorHelpers.winRateColor(overallStats)
+                    StatTooltipWrapper(
+                        title: L10n.string("section_match_winrates"),
+                        description: L10n.string("tooltip_overall_point_win")
+                    ) {
+                        Text(L10n.format("match_winrate_overall_badge", Double(overallStats.winRatePct)))
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(overallColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(overallColor.opacity(0.14)))
+                            .overlay(Capsule().strokeBorder(overallColor.opacity(0.45), lineWidth: 1))
+                    }
                 }
             }
         ) {
@@ -379,30 +385,38 @@ struct MatchShotWinRatesCard: View {
             }
 
         case .rallyLength:
-            let phaseRows: [MetricBarItem] = {
+            let phaseRows: [MetricBarItem] = [
+                .winRate(label: L10n.string("winrate_label_serve"), accent: EttColors.middle, stats: winRates.serve, tooltip: L10n.string("tooltip_serve")),
+                .winRate(label: L10n.string("winrate_label_receive"), accent: EttColors.backhand, stats: winRates.receive, tooltip: L10n.string("tooltip_receive")),
+                .winRate(label: L10n.string("winrate_label_rally"), accent: EttColors.textPrimary, stats: winRates.rally, tooltip: L10n.string("tooltip_rally")),
+            ]
+            let outcomeRows: [MetricBarItem] = {
                 var rows: [MetricBarItem] = [
-                    .winRate(label: L10n.string("winrate_label_serve"), accent: EttColors.middle, stats: winRates.serve, tooltip: L10n.string("tooltip_serve")),
-                    .winRate(label: L10n.string("winrate_label_receive"), accent: EttColors.backhand, stats: winRates.receive, tooltip: L10n.string("tooltip_receive")),
-                    .winRate(label: L10n.string("winrate_label_rally"), accent: EttColors.textPrimary, stats: winRates.rally, tooltip: L10n.string("tooltip_rally")),
                     .winRate(label: L10n.string("winrate_label_serve_unreturned"), accent: EttColors.forehand, stats: winRates.serveUnreturned, tooltip: L10n.string("tooltip_serve_unreturned"), overrideBarColor: EttColors.forehand),
-                    .winRate(label: L10n.string("winrate_label_serve_fault"), accent: EttColors.error, stats: winRates.serveFault, tooltip: L10n.string("tooltip_serve_fault"), overrideBarColor: winRates.serveFault.wonShots > 0 ? EttColors.error : EttColors.forehand),
-                    .winRate(label: L10n.string("winrate_label_receive_error"), accent: EttColors.error, stats: winRates.receiveError, tooltip: L10n.string("tooltip_receive_error"), overrideBarColor: winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.forehand),
                 ]
                 if showOpponentServeFault {
                     rows.append(.winRate(label: L10n.string("winrate_label_receive_opp_fault"), accent: EttColors.forehand, stats: winRates.receiveOpponentFault, tooltip: L10n.string("tooltip_receive_opp_fault"), overrideBarColor: EttColors.forehand))
                 }
+                rows.append(.winRate(label: L10n.string("winrate_label_serve_fault"), accent: EttColors.error, stats: winRates.serveFault, tooltip: L10n.string("tooltip_serve_fault"), overrideBarColor: winRates.serveFault.wonShots > 0 ? EttColors.error : EttColors.textSecondary))
+                rows.append(.winRate(label: L10n.string("winrate_label_receive_error"), accent: EttColors.error, stats: winRates.receiveError, tooltip: L10n.string("tooltip_receive_error"), overrideBarColor: winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.textSecondary))
                 return rows
             }()
-            let phaseGroup = MetricBarGroupView(
-                title: L10n.string("winrate_group_phase"),
-                rows: phaseRows
-            )
+            let phaseGroup = VStack(spacing: 12) {
+                MetricBarGroupView(
+                    title: L10n.string("winrate_group_phase"),
+                    rows: phaseRows
+                )
+                MetricBarGroupView(
+                    title: L10n.string("winrate_group_serve_receive_outcomes"),
+                    rows: outcomeRows
+                )
+            }
             let lengthGroup = MetricBarGroupView(
                 title: L10n.string("winrate_group_rally_length"),
                 rows: [
                     .winRate(label: L10n.string("winrate_label_within_3"), accent: EttColors.middle, stats: winRates.within3Shots, tooltip: L10n.string("tooltip_within_3")),
                     .winRate(label: L10n.string("winrate_label_within_5"), accent: EttColors.topspin, stats: winRates.within5Shots, tooltip: L10n.string("tooltip_within_5")),
-                    .winRate(label: L10n.string("winrate_label_5_to_9"), accent: EttColors.warning, stats: winRates.fiveToNineShots, tooltip: L10n.string("tooltip_5_to_9")),
+                    .winRate(label: L10n.string("winrate_label_6_to_9"), accent: EttColors.warning, stats: winRates.sixToNineShots, tooltip: L10n.string("tooltip_6_to_9")),
                     .winRate(label: L10n.string("winrate_label_10_plus"), accent: EttColors.chop, stats: winRates.tenPlusShots, tooltip: L10n.string("tooltip_10_plus")),
                 ]
             )
@@ -810,9 +824,9 @@ struct FreePracticeBreakdownCard: View {
                     MetricBarGroupView(
                         title: L10n.string("practice_group_rally_length"),
                         rows: [
-                            .shareRate(label: L10n.string("winrate_label_within_3"), accent: EttColors.middle, stats: distribution.within3Rallies, tooltip: L10n.string("tooltip_practice_within_3")),
-                            .shareRate(label: L10n.string("winrate_label_within_5"), accent: EttColors.topspin, stats: distribution.within5Rallies, tooltip: L10n.string("tooltip_practice_within_5")),
-                            .shareRate(label: L10n.string("winrate_label_5_to_9"), accent: EttColors.warning, stats: distribution.fiveToNineRallies, tooltip: L10n.string("tooltip_practice_5_to_9")),
+                            .shareRate(label: L10n.string("practice_label_1_to_3"), accent: EttColors.middle, stats: distribution.within3Rallies, tooltip: L10n.string("tooltip_practice_within_3")),
+                            .shareRate(label: L10n.string("practice_label_4_to_5"), accent: EttColors.topspin, stats: distribution.fourToFiveRallies, tooltip: L10n.string("tooltip_practice_4_to_5")),
+                            .shareRate(label: L10n.string("winrate_label_6_to_9"), accent: EttColors.warning, stats: distribution.sixToNineRallies, tooltip: L10n.string("tooltip_practice_6_to_9")),
                             .shareRate(label: L10n.string("winrate_label_10_plus"), accent: EttColors.chop, stats: distribution.tenPlusRallies, tooltip: L10n.string("tooltip_practice_10_plus")),
                         ]
                     )
@@ -916,10 +930,11 @@ private struct ZoneShareKpiTile: View {
                 .foregroundStyle(EttColors.textSecondary)
                 .lineLimit(1)
 
+            let zonePcts = computeNormalizedPercentages([fh.count, mid.count, bh.count])
             HStack(spacing: useTinyLabels ? 6 : 8) {
-                miniShare(label: useTinyLabels ? Wing.forehand.tinyLabel : Wing.forehand.shortLabel, stat: fh, accent: EttColors.forehand)
-                miniShare(label: useTinyLabels ? Wing.middle.tinyLabel : Wing.middle.shortLabel, stat: mid, accent: EttColors.middle)
-                miniShare(label: useTinyLabels ? Wing.backhand.tinyLabel : Wing.backhand.shortLabel, stat: bh, accent: EttColors.backhand)
+                miniShare(label: useTinyLabels ? Wing.forehand.tinyLabel : Wing.forehand.shortLabel, stat: fh, pct: zonePcts[0], accent: EttColors.forehand)
+                miniShare(label: useTinyLabels ? Wing.middle.tinyLabel : Wing.middle.shortLabel, stat: mid, pct: zonePcts[1], accent: EttColors.middle)
+                miniShare(label: useTinyLabels ? Wing.backhand.tinyLabel : Wing.backhand.shortLabel, stat: bh, pct: zonePcts[2], accent: EttColors.backhand)
             }
             Spacer(minLength: 0)
         }
@@ -936,13 +951,13 @@ private struct ZoneShareKpiTile: View {
         )
     }
 
-    private func miniShare(label: String, stat: CategoryShareStat, accent: Color) -> some View {
+    private func miniShare(label: String, stat: CategoryShareStat, pct: Int, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label)
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(accent)
                 .lineLimit(1)
-            Text(stat.total > 0 ? "\(Int(stat.sharePct.rounded()))%" : "—")
+            Text(stat.total > 0 ? "\(pct)%" : "—")
                 .font(.subheadline.weight(.heavy))
                 .foregroundStyle(stat.total > 0 ? accent : EttColors.textSecondary)
                 .lineLimit(1)

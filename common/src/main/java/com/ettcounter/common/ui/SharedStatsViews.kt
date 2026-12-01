@@ -87,6 +87,8 @@ import com.ettcounter.common.data.db.MatchSummaryRow
 import com.ettcounter.common.data.db.PeriodCountStats
 import com.ettcounter.common.data.db.SessionDistributionSummary
 import com.ettcounter.common.data.db.ShotTypeWinRate
+import com.ettcounter.common.data.db.computeNormalizedPercentages
+import com.ettcounter.common.data.db.formatRatePctText
 import com.ettcounter.common.model.DominantHand
 import com.ettcounter.common.model.ServeSpinTier
 import com.ettcounter.common.model.ServeType
@@ -556,11 +558,12 @@ fun HeroZoneSummaryRow(
             modifier = Modifier.fillMaxSize()
         )
     }
+    val wingPcts = computeNormalizedPercentages(listOf(forehand, middle, backhand))
     val forehandCard: @Composable () -> Unit = {
         HeroCounterCard(
             title = stringResource(R.string.card_forehand_title),
             count = forehand,
-            pct = if (totalRally > 0) forehand * 100f / denom else 0f,
+            pct = wingPcts[0].toFloat(),
             accent = EttColors.Forehand,
             tooltip = stringResource(Wing.FOREHAND.tooltipRes),
             progress = if (totalRally > 0) forehand.toFloat() / denom else 0f,
@@ -571,7 +574,7 @@ fun HeroZoneSummaryRow(
         HeroCounterCard(
             title = stringResource(R.string.card_middle_title),
             count = middle,
-            pct = if (totalRally > 0) middle * 100f / denom else 0f,
+            pct = wingPcts[1].toFloat(),
             accent = EttColors.Middle,
             tooltip = stringResource(Wing.MIDDLE.tooltipRes),
             progress = if (totalRally > 0) middle.toFloat() / denom else 0f,
@@ -582,7 +585,7 @@ fun HeroZoneSummaryRow(
         HeroCounterCard(
             title = stringResource(R.string.card_backhand_title),
             count = backhand,
-            pct = if (totalRally > 0) backhand * 100f / denom else 0f,
+            pct = wingPcts[2].toFloat(),
             accent = EttColors.Backhand,
             tooltip = stringResource(Wing.BACKHAND.tooltipRes),
             progress = if (totalRally > 0) backhand.toFloat() / denom else 0f,
@@ -640,7 +643,16 @@ fun PeriodSummaryCardContent(stats: PeriodCountStats) {
             )
             StatCountChip(
                 label = stringResource(R.string.period_badge_matches),
-                valueText = stats.matchCount.toString()
+                valueText = if (stats.matchWins + stats.matchLosses > 0) {
+                    stringResource(
+                        R.string.period_badge_matches_record_value,
+                        stats.matchCount,
+                        stats.matchWins,
+                        stats.matchLosses
+                    )
+                } else {
+                    stats.matchCount.toString()
+                }
             )
         }
 
@@ -756,7 +768,7 @@ fun ShotProfileContent(
 fun MatchShotWinRatesCard(
     winRates: MatchShotWinRateSummary,
     initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
-    showOpponentServeFault: Boolean = false,
+    showOpponentServeFault: Boolean = true,
     onShowHelp: () -> Unit = {}
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -1126,31 +1138,27 @@ fun MatchShotWinRatesCard(
                                         }
                                     }
                                     WinRateDetailTab.RALLY_LENGTH -> {
-                                        val phaseRows = buildList {
-                                            add(
-                                                WinRateItem(
-                                                    label = stringResource(R.string.winrate_label_serve),
-                                                    accent = EttColors.Middle,
-                                                    stats = winRates.serve,
-                                                    tooltip = stringResource(R.string.tooltip_serve)
-                                                )
+                                        val phaseRows = listOf(
+                                            WinRateItem(
+                                                label = stringResource(R.string.winrate_label_serve),
+                                                accent = EttColors.Middle,
+                                                stats = winRates.serve,
+                                                tooltip = stringResource(R.string.tooltip_serve)
+                                            ),
+                                            WinRateItem(
+                                                label = stringResource(R.string.winrate_label_receive),
+                                                accent = EttColors.Backhand,
+                                                stats = winRates.receive,
+                                                tooltip = stringResource(R.string.tooltip_receive)
+                                            ),
+                                            WinRateItem(
+                                                label = stringResource(R.string.winrate_label_rally),
+                                                accent = EttColors.TextPrimary,
+                                                stats = winRates.rally,
+                                                tooltip = stringResource(R.string.tooltip_rally)
                                             )
-                                            add(
-                                                WinRateItem(
-                                                    label = stringResource(R.string.winrate_label_receive),
-                                                    accent = EttColors.Backhand,
-                                                    stats = winRates.receive,
-                                                    tooltip = stringResource(R.string.tooltip_receive)
-                                                )
-                                            )
-                                            add(
-                                                WinRateItem(
-                                                    label = stringResource(R.string.winrate_label_rally),
-                                                    accent = EttColors.TextPrimary,
-                                                    stats = winRates.rally,
-                                                    tooltip = stringResource(R.string.tooltip_rally)
-                                                )
-                                            )
+                                        )
+                                        val outcomeRows = buildList {
                                             add(
                                                 WinRateItem(
                                                     label = stringResource(R.string.winrate_label_serve_unreturned),
@@ -1158,24 +1166,6 @@ fun MatchShotWinRatesCard(
                                                     stats = winRates.serveUnreturned,
                                                     tooltip = stringResource(R.string.tooltip_serve_unreturned),
                                                     overrideBarColor = EttColors.Forehand
-                                                )
-                                            )
-                                            add(
-                                                WinRateItem(
-                                                    label = stringResource(R.string.winrate_label_serve_fault),
-                                                    accent = EttColors.Error,
-                                                    stats = winRates.serveFault,
-                                                    tooltip = stringResource(R.string.tooltip_serve_fault),
-                                                    overrideBarColor = if (winRates.serveFault.wonShots > 0) EttColors.Error else EttColors.Forehand
-                                                )
-                                            )
-                                            add(
-                                                WinRateItem(
-                                                    label = stringResource(R.string.winrate_label_receive_error),
-                                                    accent = EttColors.Error,
-                                                    stats = winRates.receiveError,
-                                                    tooltip = stringResource(R.string.tooltip_receive_error),
-                                                    overrideBarColor = if (winRates.receiveError.wonShots > 0) EttColors.Error else EttColors.Forehand
                                                 )
                                             )
                                             if (showOpponentServeFault) {
@@ -1189,12 +1179,36 @@ fun MatchShotWinRatesCard(
                                                     )
                                                 )
                                             }
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_serve_fault),
+                                                    accent = EttColors.Error,
+                                                    stats = winRates.serveFault,
+                                                    tooltip = stringResource(R.string.tooltip_serve_fault),
+                                                    overrideBarColor = if (winRates.serveFault.wonShots > 0) EttColors.Error else EttColors.TextSecondary
+                                                )
+                                            )
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_receive_error),
+                                                    accent = EttColors.Error,
+                                                    stats = winRates.receiveError,
+                                                    tooltip = stringResource(R.string.tooltip_receive_error),
+                                                    overrideBarColor = if (winRates.receiveError.wonShots > 0) EttColors.Error else EttColors.TextSecondary
+                                                )
+                                            )
                                         }
                                         val phaseGroup: @Composable () -> Unit = {
-                                            WinRateGroup(
-                                                title = stringResource(R.string.winrate_group_phase),
-                                                rows = phaseRows
-                                            )
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                WinRateGroup(
+                                                    title = stringResource(R.string.winrate_group_phase),
+                                                    rows = phaseRows
+                                                )
+                                                WinRateGroup(
+                                                    title = stringResource(R.string.winrate_group_serve_receive_outcomes),
+                                                    rows = outcomeRows
+                                                )
+                                            }
                                         }
                                         val rallyLengthGroup: @Composable () -> Unit = {
                                             WinRateGroup(
@@ -1213,10 +1227,10 @@ fun MatchShotWinRatesCard(
                                                         tooltip = stringResource(R.string.tooltip_within_5)
                                                     ),
                                                     WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_5_to_9),
+                                                        label = stringResource(R.string.winrate_label_6_to_9),
                                                         accent = EttColors.Warning,
-                                                        stats = winRates.fiveToNineShots,
-                                                        tooltip = stringResource(R.string.tooltip_5_to_9)
+                                                        stats = winRates.sixToNineShots,
+                                                        tooltip = stringResource(R.string.tooltip_6_to_9)
                                                     ),
                                                     WinRateItem(
                                                         label = stringResource(R.string.winrate_label_10_plus),
@@ -1253,20 +1267,27 @@ fun MatchShotWinRatesCard(
 
 @Composable
 private fun MatchWinRateOverallBadge(winRates: MatchShotWinRateSummary) {
-    val overallColor = winRateColor(winRates.overall)
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(overallColor.copy(alpha = 0.14f))
-            .border(1.dp, overallColor.copy(alpha = 0.45f), CircleShape)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.match_winrate_overall_badge, winRates.overall.winRatePct),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = overallColor
-        )
+    val overallStats = winRates.pointOverall
+    val overallColor = winRateColor(overallStats)
+    StatTooltipBox(
+        title = stringResource(R.string.section_match_winrates),
+        description = stringResource(R.string.tooltip_overall_point_win)
+    ) { onToggle ->
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(overallColor.copy(alpha = 0.14f))
+                .border(1.dp, overallColor.copy(alpha = 0.45f), CircleShape)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.match_winrate_overall_badge, overallStats.winRatePct),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = overallColor
+            )
+        }
     }
 }
 
@@ -1711,7 +1732,7 @@ private fun WinRateRow(item: WinRateItem) {
     MetricBarRow(
         label = item.label,
         accent = item.accent,
-        primaryText = if (stats.decidedShots > 0) "${stats.winRatePct.roundToInt()}%" else "—",
+        primaryText = formatRatePctText(stats.wonShots, stats.decidedShots, stats.winRatePct),
         secondaryText = "(${stats.wonShots}/${stats.decidedShots})",
         fraction = if (stats.decidedShots > 0 && stats.wonShots > 0) (stats.winRatePct / 100f).coerceIn(0f, 1f) else 0f,
         primaryColor = if (stats.decidedShots > 0) barColor else EttColors.TextSecondary,
@@ -1887,7 +1908,17 @@ fun PeriodSummaryRow(
                 color = EttColors.TextPrimary
             )
             Text(
-                text = stringResource(R.string.period_row_subtitle, period.matchCount, period.serveCount),
+                text = if (period.matchWins + period.matchLosses > 0) {
+                    stringResource(
+                        R.string.period_row_subtitle_record,
+                        period.matchCount,
+                        period.matchWins,
+                        period.matchLosses,
+                        period.serveCount
+                    )
+                } else {
+                    stringResource(R.string.period_row_subtitle, period.matchCount, period.serveCount)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
@@ -1902,7 +1933,7 @@ fun PeriodSummaryRow(
                 backhand = period.backhandCount
             )
             Text(
-                text = stringResource(R.string.shots_count_short, period.totalRallyShots),
+                text = stringResource(R.string.shots_count_short, period.totalShots),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.TextPrimary
@@ -1988,7 +2019,7 @@ fun FreePracticeCardRow(
                 backhand = practice.backhandCount
             )
             Text(
-                text = stringResource(R.string.shots_count_short, practice.totalRallyShots),
+                text = stringResource(R.string.shots_count_short, practice.totalShots),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.Middle,
@@ -2120,7 +2151,7 @@ fun MatchCardRow(
                 backhand = match.backhandCount
             )
             Text(
-                text = stringResource(R.string.shots_count_short, match.totalRallyShots),
+                text = stringResource(R.string.shots_count_short, match.totalShots),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.TextPrimary,
@@ -2158,7 +2189,17 @@ fun DayInPeriodCardRow(day: PeriodCountStats, onClick: () -> Unit) {
                 color = EttColors.TextPrimary
             )
             Text(
-                text = stringResource(R.string.period_row_subtitle, day.matchCount, day.serveCount),
+                text = if (day.matchWins + day.matchLosses > 0) {
+                    stringResource(
+                        R.string.period_row_subtitle_record,
+                        day.matchCount,
+                        day.matchWins,
+                        day.matchLosses,
+                        day.serveCount
+                    )
+                } else {
+                    stringResource(R.string.period_row_subtitle, day.matchCount, day.serveCount)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
@@ -2173,7 +2214,7 @@ fun DayInPeriodCardRow(day: PeriodCountStats, onClick: () -> Unit) {
                 backhand = day.backhandCount
             )
             Text(
-                text = stringResource(R.string.shots_count_short, day.totalRallyShots),
+                text = stringResource(R.string.shots_count_short, day.totalShots),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = EttColors.Middle
@@ -2353,7 +2394,7 @@ private fun ShareRateGroup(
             MetricBarRow(
                 label = item.label,
                 accent = item.accent,
-                primaryText = if (stats.total > 0) "${stats.sharePct.roundToInt()}%" else "—",
+                primaryText = formatRatePctText(stats.count, stats.total, stats.sharePct),
                 secondaryText = "(${stats.count}/${stats.total})",
                 fraction = if (stats.total > 0 && stats.count > 0) (stats.sharePct / 100f).coerceIn(0f, 1f) else 0f,
                 primaryColor = if (stats.total > 0) item.accent else EttColors.TextSecondary,
@@ -2452,13 +2493,14 @@ private fun ZoneShareKpiTile(
             color = EttColors.TextSecondary,
             maxLines = 1
         )
+        val zonePcts = computeNormalizedPercentages(listOf(fh.count, mid.count, bh.count))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(if (useTinyLabels) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             @Composable
-            fun miniShare(label: String, stat: CategoryShareStat, accent: Color) {
+            fun miniShare(label: String, stat: CategoryShareStat, pct: Int, accent: Color) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = label,
@@ -2469,16 +2511,16 @@ private fun ZoneShareKpiTile(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (stat.total > 0) "${stat.sharePct.roundToInt()}%" else "—",
+                        text = if (stat.total > 0) "${pct}%" else "—",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = if (stat.total > 0) accent else EttColors.TextSecondary
                     )
                 }
             }
-            miniShare(stringResource(if (useTinyLabels) R.string.wing_fh_tiny else R.string.wing_fh_short), fh, EttColors.Forehand)
-            miniShare(stringResource(if (useTinyLabels) R.string.wing_mid_tiny else R.string.wing_mid_short), mid, EttColors.Middle)
-            miniShare(stringResource(if (useTinyLabels) R.string.wing_bh_tiny else R.string.wing_bh_short), bh, EttColors.Backhand)
+            miniShare(stringResource(if (useTinyLabels) R.string.wing_fh_tiny else R.string.wing_fh_short), fh, zonePcts[0], EttColors.Forehand)
+            miniShare(stringResource(if (useTinyLabels) R.string.wing_mid_tiny else R.string.wing_mid_short), mid, zonePcts[1], EttColors.Middle)
+            miniShare(stringResource(if (useTinyLabels) R.string.wing_bh_tiny else R.string.wing_bh_short), bh, zonePcts[2], EttColors.Backhand)
         }
     }
 }
@@ -2768,7 +2810,7 @@ fun FreePracticeBreakdownCard(
                                             MetricBarRow(
                                                 label = stringResource(tier.labelRes),
                                                 accent = accent,
-                                                primaryText = if (stat.total > 0) "${stat.sharePct.roundToInt()}%" else "—",
+                                                primaryText = formatRatePctText(stat.count, stat.total, stat.sharePct),
                                                 secondaryText = "(${stat.count}/${stat.total})",
                                                 fraction = if (stat.total > 0 && stat.count > 0) (stat.sharePct / 100f).coerceIn(0f, 1f) else 0f,
                                                 primaryColor = if (stat.total > 0) accent else EttColors.TextSecondary,
@@ -2789,7 +2831,7 @@ fun FreePracticeBreakdownCard(
                                                 MetricBarRow(
                                                     label = stringResource(tier.labelRes),
                                                     accent = accent,
-                                                    primaryText = if (stat.total > 0) "${stat.sharePct.roundToInt()}%" else "—",
+                                                    primaryText = formatRatePctText(stat.count, stat.total, stat.sharePct),
                                                     secondaryText = "(${stat.count}/${stat.total})",
                                                     fraction = if (stat.total > 0 && stat.count > 0) (stat.sharePct / 100f).coerceIn(0f, 1f) else 0f,
                                                     primaryColor = if (stat.total > 0) accent else EttColors.TextSecondary,
@@ -2876,22 +2918,22 @@ fun FreePracticeBreakdownCard(
                                         title = stringResource(R.string.practice_group_rally_length),
                                         rows = listOf(
                                             ShareRateItem(
-                                                label = stringResource(R.string.winrate_label_within_3),
+                                                label = stringResource(R.string.practice_label_1_to_3),
                                                 accent = EttColors.Middle,
                                                 stats = distribution.within3Rallies,
                                                 tooltip = stringResource(R.string.tooltip_practice_within_3)
                                             ),
                                             ShareRateItem(
-                                                label = stringResource(R.string.winrate_label_within_5),
+                                                label = stringResource(R.string.practice_label_4_to_5),
                                                 accent = EttColors.Topspin,
-                                                stats = distribution.within5Rallies,
-                                                tooltip = stringResource(R.string.tooltip_practice_within_5)
+                                                stats = distribution.fourToFiveRallies,
+                                                tooltip = stringResource(R.string.tooltip_practice_4_to_5)
                                             ),
                                             ShareRateItem(
-                                                label = stringResource(R.string.winrate_label_5_to_9),
+                                                label = stringResource(R.string.winrate_label_6_to_9),
                                                 accent = EttColors.Warning,
-                                                stats = distribution.fiveToNineRallies,
-                                                tooltip = stringResource(R.string.tooltip_practice_5_to_9)
+                                                stats = distribution.sixToNineRallies,
+                                                tooltip = stringResource(R.string.tooltip_practice_6_to_9)
                                             ),
                                             ShareRateItem(
                                                 label = stringResource(R.string.winrate_label_10_plus),

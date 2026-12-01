@@ -632,14 +632,15 @@ struct StackedRatioBar: View {
                     .fill(EttColors.surfaceVariant)
             )
 
+            let normalizedPcts = computeNormalizedPercentages(segments.map(\.count))
             FlowLayout(horizontalSpacing: 12, verticalSpacing: 4) {
-                ForEach(segments) { seg in
-                    let pct = hasData ? Double(seg.count) * 100.0 / Double(total) : 0.0
+                ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
+                    let pct = normalizedPcts.indices.contains(idx) ? normalizedPcts[idx] : 0
                     let labelView = HStack(spacing: 6) {
                         Circle()
                             .fill(seg.color)
                             .frame(width: 8, height: 8)
-                        Text(L10n.format("ratio_segment_format", seg.name, Int64(seg.count), pct))
+                        Text(L10n.format("ratio_segment_format", seg.name, Int64(seg.count), Int64(pct)))
                             .font(.caption)
                             .foregroundStyle(EttColors.textSecondary)
                     }

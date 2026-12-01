@@ -642,13 +642,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Monthly Comparison (by Zone)"
+            "value" : "Monthly Comparison (All Shots)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "月別推移・比較（エリア別）"
+            "value" : "月別推移・比較（全打球）"
           }
         }
       }
@@ -658,13 +658,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weekly Comparison (by Zone)"
+            "value" : "Weekly Comparison (All Shots)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "週別推移・比較（エリア別）"
+            "value" : "週別推移・比較（全打球）"
           }
         }
       }
@@ -674,13 +674,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yearly Comparison (by Zone)"
+            "value" : "Yearly Comparison (All Shots)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "年別推移・比較（エリア別）"
+            "value" : "年別推移・比較（全打球）"
           }
         }
       }
@@ -1586,13 +1586,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Speed (m/s)"
+            "value" : "Rally Speed (m/s)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打球速度 (m/s)"
+            "value" : "ラリー速度 (m/s)"
           }
         }
       }
@@ -1821,6 +1821,22 @@
         }
       }
     },
+    "period_row_subtitle_record" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld matches (%2$lldW-%3$lldL) · %4$lld srv"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld 試合 (%2$lld勝%3$lld敗) · サーブ %4$lld"
+          }
+        }
+      }
+    },
     "period_summary_days_badge" : {
       "localizations" : {
         "en" : {
@@ -1997,6 +2013,38 @@
         }
       }
     },
+    "practice_label_1_to_3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1–3 Shots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1〜3打"
+          }
+        }
+      }
+    },
+    "practice_label_4_to_5" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4–5 Shots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4〜5打"
+          }
+        }
+      }
+    },
     "practice_total_strokes_badge" : {
       "localizations" : {
         "en" : {
@@ -2034,13 +2082,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@: %2$lld (%3$.0f%%)"
+            "value" : "%1$@: %2$lld (%3$lld%%)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@: %2$lld (%3$.0f%%)"
+            "value" : "%1$@: %2$lld (%3$lld%%)"
           }
         }
       }
@@ -2894,18 +2942,34 @@
         }
       }
     },
-    "tooltip_5_to_9" : {
+    "tooltip_6_to_9" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Point win rate on medium rallies lasting 5 to 9 total shots."
+            "value" : "Point win rate on medium rallies lasting 6 to 9 total shots."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "双方の合計打球数が 5〜9 打だったラリーのポイント勝率。"
+            "value" : "双方の合計打球数が 6〜9 打だったラリーのポイント勝率。"
+          }
+        }
+      }
+    },
+    "tooltip_overall_point_win" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overall point win rate across all decided serve and receive points."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勝敗が決まったサーブ権・レシーブ権すべてのポイントを通じた総合勝率。"
           }
         }
       }
@@ -2926,18 +2990,34 @@
         }
       }
     },
-    "tooltip_practice_5_to_9" : {
+    "tooltip_practice_4_to_5" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share of toss-started practice rallies lasting 5 to 9 total shots."
+            "value" : "Share of toss-started practice rallies lasting 4 to 5 total shots."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "トス開始ラリーのうち、双方の合計 5〜9 打続いたラリーの割合。"
+            "value" : "トス開始ラリーのうち、双方の合計 4〜5 打続いたラリーの割合。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_6_to_9" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of toss-started practice rallies lasting 6 to 9 total shots."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トス開始ラリーのうち、双方の合計 6〜9 打続いたラリーの割合。"
           }
         }
       }
@@ -2986,22 +3066,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "トス開始ラリーのうち、双方の合計 1〜3 打で終わったラリーの割合。"
-          }
-        }
-      }
-    },
-    "tooltip_practice_within_5" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share of toss-started practice rallies ending within 1 to 5 total shots."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "トス開始ラリーのうち、双方の合計 1〜5 打で終わったラリーの割合。"
           }
         }
       }
@@ -3331,13 +3395,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ball speed (m/s) and peak topspin, backspin, and horizontal sidespin rates (rev/s; 1 rev/s = 60 RPM) measured immediately after paddle contact on rally shots."
+            "value" : "Ball speed (m/s) and peak topspin, backspin, and horizontal sidespin rates (rev/s; 1 rev/s = 60 RPM). Speed tracks rally shots only; Peak Spin includes serves and rally shots."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ラリー打球のインパクト直後のボール初速（m/s）と、上回転（トップ）・下回転（バック）・横回転（水平）の最大回転数（回転/秒、1 回転/秒 = 60 RPM）です。"
+            "value" : "ラリー打球のインパクト直後のボール初速（m/s）と、上回転（トップ）・下回転（バック）・横回転（水平）の最大回転数（回転/秒、1 回転/秒 = 60 RPM）です。速度はラリーのみ、最大回転数はサーブとラリーの両方を含みます。"
           }
         }
       }
@@ -3742,6 +3806,22 @@
         }
       }
     },
+    "winrate_group_serve_receive_outcomes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve & Receive Outcomes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーブ・レシーブ結果内訳"
+          }
+        }
+      }
+    },
     "winrate_group_rally_length" : {
       "localizations" : {
         "en" : {
@@ -3859,13 +3939,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unreturned Serve (No Return) shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent's serve (untouched or touched and missed); Opp. Serve Fault (shown in individual match details) shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point."
+            "value" : "Unreturned Serve (No Return) shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent's serve (untouched or touched and missed); Opp. Serve Fault shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 6–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "相手レシーブミス（不返球）は自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミス（試合詳細のみ表示）は相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。"
+            "value" : "相手レシーブミス（不返球）は自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミスは相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「6〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。"
           }
         }
       }
@@ -4206,18 +4286,18 @@
         }
       }
     },
-    "winrate_label_5_to_9" : {
+    "winrate_label_6_to_9" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "5–9 Shots"
+            "value" : "6–9 Shots"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "5〜9球"
+            "value" : "6〜9球"
           }
         }
       }
