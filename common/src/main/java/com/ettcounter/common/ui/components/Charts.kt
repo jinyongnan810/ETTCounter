@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -211,21 +212,11 @@ fun SetupDiagnosticsCard(
             )
 
             if (isCompact) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StepPill(
-                        label = stringResource(R.string.diag_step_logging_label),
-                        path = stringResource(R.string.diag_step_logging_path),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    StepPill(
-                        label = stringResource(R.string.diag_step_sharing_label),
-                        path = stringResource(R.string.diag_step_sharing_path),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                ConnectionStepPills(
+                    includeIpStep = remoteEndpoint != null,
+                    isCompact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -251,21 +242,67 @@ fun SetupDiagnosticsCard(
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StepPill(
-                        label = stringResource(R.string.diag_step_logging_label),
-                        path = stringResource(R.string.diag_step_logging_path),
-                        modifier = Modifier.weight(1f)
-                    )
-                    StepPill(
-                        label = stringResource(R.string.diag_step_sharing_label),
-                        path = stringResource(R.string.diag_step_sharing_path),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                ConnectionStepPills(
+                    includeIpStep = remoteEndpoint != null,
+                    isCompact = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+// Renders the concise 2-step (local Quest) or 3-step (remote phone/tablet) ETT connection checklist.
+@Composable
+fun ConnectionStepPills(
+    includeIpStep: Boolean,
+    isCompact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (isCompact) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StepPill(
+                label = stringResource(R.string.diag_step_logging_label),
+                path = stringResource(R.string.diag_step_logging_path),
+                modifier = Modifier.fillMaxWidth()
+            )
+            StepPill(
+                label = stringResource(R.string.diag_step_sharing_label),
+                path = stringResource(R.string.diag_step_sharing_path),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (includeIpStep) {
+                StepPill(
+                    label = stringResource(R.string.diag_step_ip_label),
+                    path = stringResource(R.string.diag_step_ip_path),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            StepPill(
+                label = stringResource(R.string.diag_step_logging_label),
+                path = stringResource(R.string.diag_step_logging_path),
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            StepPill(
+                label = stringResource(R.string.diag_step_sharing_label),
+                path = stringResource(R.string.diag_step_sharing_path),
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            if (includeIpStep) {
+                StepPill(
+                    label = stringResource(R.string.diag_step_ip_label),
+                    path = stringResource(R.string.diag_step_ip_path),
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
             }
         }
     }
@@ -692,7 +729,19 @@ internal fun formatCompactShotCount(count: Int): String {
     return String.format(Locale.US, "%.1fK", count / 1000f)
 }
 
-// Renders a compact interactive Sunday-first month heatmap calendar highlighting active volume and selected day.
+// Builds ordered YearMonth list from minMonth through maxMonth inclusive for swipeable calendar paging.
+internal fun buildCalendarMonths(minMonth: YearMonth, maxMonth: YearMonth): List<YearMonth> {
+    if (maxMonth.isBefore(minMonth)) return listOf(maxMonth)
+    val months = mutableListOf<YearMonth>()
+    var cursor = minMonth
+    while (!cursor.isAfter(maxMonth)) {
+        months.add(cursor)
+        cursor = cursor.plusMonths(1)
+    }
+    return months
+}
+
+// Renders a horizontally scrollable Sunday-first month heatmap calendar highlighting active volume and selected day.
 @Composable
 fun MonthCalendarChart(
     items: List<PeriodCountStats>,
@@ -717,21 +766,34 @@ fun MonthCalendarChart(
         val currentMonth = YearMonth.from(todayDate)
         if (latestDataMonth != null && latestDataMonth.isAfter(currentMonth)) latestDataMonth else currentMonth
     }
-
-    var displayedMonth by remember {
-        mutableStateOf(selectedDate?.let { YearMonth.from(it) } ?: maxAllowedMonth)
+    val months = remember(minAllowedMonth, maxAllowedMonth) {
+        buildCalendarMonths(minAllowedMonth, maxAllowedMonth)
     }
-
-    LaunchedEffect(selectedDate) {
-        if (selectedDate != null) {
-            displayedMonth = YearMonth.from(selectedDate)
+    val initialMonth = remember(selectedDate, minAllowedMonth, maxAllowedMonth) {
+        val target = selectedDate?.let { YearMonth.from(it) } ?: maxAllowedMonth
+        when {
+            target.isBefore(minAllowedMonth) -> minAllowedMonth
+            target.isAfter(maxAllowedMonth) -> maxAllowedMonth
+            else -> target
         }
     }
+    val initialPage = remember(months, initialMonth) {
+        months.indexOf(initialMonth).let { if (it >= 0) it else months.lastIndex }
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { months.size }
+    )
+    val coroutineScope = rememberCoroutineScope()
+    val displayedMonth = months.getOrElse(pagerState.currentPage) { maxAllowedMonth }
 
-    val maxMonthShots = remember(displayedMonth, statsByDate) {
-        (1..displayedMonth.lengthOfMonth()).maxOfOrNull { day ->
-            statsByDate[displayedMonth.atDay(day)]?.totalRallyShots ?: 0
-        } ?: 0
+    LaunchedEffect(selectedDate, months) {
+        if (selectedDate != null) {
+            val targetIdx = months.indexOf(YearMonth.from(selectedDate))
+            if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
+                pagerState.animateScrollToPage(targetIdx)
+            }
+        }
     }
 
     val monthFormatPattern = stringResource(R.string.calendar_month_format)
@@ -740,7 +802,6 @@ fun MonthCalendarChart(
         DateTimeFormatter.ofPattern(monthFormatPattern, locale)
     }
     val weekdays = stringArrayResource(R.array.calendar_weekdays)
-    val gridSpec = remember(displayedMonth) { buildMonthCalendarGridSpec(displayedMonth) }
 
     Column(
         modifier = modifier
@@ -756,11 +817,15 @@ fun MonthCalendarChart(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val canGoPrev = displayedMonth.isAfter(minAllowedMonth)
+            val canGoPrev = pagerState.currentPage > 0
             QuestIconButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = stringResource(R.string.cd_previous_month),
-                onClick = { displayedMonth = displayedMonth.minusMonths(1) },
+                onClick = {
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                    }
+                },
                 enabled = canGoPrev,
                 size = 28.dp
             )
@@ -774,11 +839,15 @@ fun MonthCalendarChart(
                 softWrap = false
             )
 
-            val canGoNext = displayedMonth.isBefore(maxAllowedMonth)
+            val canGoNext = pagerState.currentPage < months.lastIndex
             QuestIconButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.cd_next_month),
-                onClick = { displayedMonth = displayedMonth.plusMonths(1) },
+                onClick = {
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(months.lastIndex))
+                    }
+                },
                 enabled = canGoNext,
                 size = 28.dp
             )
@@ -806,47 +875,63 @@ fun MonthCalendarChart(
             }
         }
 
-        // Compact heatmap day rows
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            for (week in 0 until gridSpec.weekCount) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    for (dow in 0 until 7) {
-                        val cellIndex = week * 7 + dow
-                        val dayNum = cellIndex - gridSpec.leadingEmptyCells + 1
-                        if (dayNum < 1 || dayNum > gridSpec.daysInMonth) {
-                            Spacer(modifier = Modifier.weight(1f).height(26.dp))
-                        } else {
-                            val date = displayedMonth.atDay(dayNum)
-                            val dayStats = statsByDate[date]
-                            val isSelected = selectedDate == date
-                            val isToday = todayDate == date
-                            val heatLevel = computeCalendarHeatLevel(
-                                shots = dayStats?.totalRallyShots ?: 0,
-                                maxMonthShots = maxMonthShots
-                            )
-                            CalendarDayCell(
-                                dayNumber = dayNum,
-                                heatLevel = heatLevel,
-                                isSelected = isSelected,
-                                isToday = isToday,
-                                onClick = if (dayStats != null || isToday) {
-                                    {
-                                        onSelectPeriod(
-                                            dayStats?.periodKey ?: TimeBucketFormatter.fromLocalDate(date).localDate
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
+        // Horizontally swipeable month heatmap grid (fixed 6-row height prevents jumps across months)
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(171.dp),
+            verticalAlignment = Alignment.Top
+        ) { pageIndex ->
+            val pageMonth = months[pageIndex]
+            val gridSpec = remember(pageMonth) { buildMonthCalendarGridSpec(pageMonth) }
+            val maxMonthShots = remember(pageMonth, statsByDate) {
+                (1..pageMonth.lengthOfMonth()).maxOfOrNull { day ->
+                    statsByDate[pageMonth.atDay(day)]?.totalRallyShots ?: 0
+                } ?: 0
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                for (week in 0 until gridSpec.weekCount) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (dow in 0 until 7) {
+                            val cellIndex = week * 7 + dow
+                            val dayNum = cellIndex - gridSpec.leadingEmptyCells + 1
+                            if (dayNum < 1 || dayNum > gridSpec.daysInMonth) {
+                                Spacer(modifier = Modifier.weight(1f).height(26.dp))
+                            } else {
+                                val date = pageMonth.atDay(dayNum)
+                                val dayStats = statsByDate[date]
+                                val isSelected = selectedDate == date
+                                val isToday = todayDate == date
+                                val heatLevel = computeCalendarHeatLevel(
+                                    shots = dayStats?.totalRallyShots ?: 0,
+                                    maxMonthShots = maxMonthShots
+                                )
+                                CalendarDayCell(
+                                    dayNumber = dayNum,
+                                    heatLevel = heatLevel,
+                                    isSelected = isSelected,
+                                    isToday = isToday,
+                                    onClick = if (dayStats != null || isToday) {
+                                        {
+                                            onSelectPeriod(
+                                                dayStats?.periodKey ?: TimeBucketFormatter.fromLocalDate(date).localDate
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

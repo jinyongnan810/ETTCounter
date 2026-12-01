@@ -95,6 +95,20 @@ class ChartsHelperTest {
         assertEquals(500, yearPages.last()[5].totalRallyShots)
     }
 
+    @Test
+    fun `builds inclusive month list for scrollable calendar paging`() {
+        val months = buildCalendarMonths(YearMonth.of(2025, 11), YearMonth.of(2026, 2))
+        assertEquals(
+            listOf(
+                YearMonth.of(2025, 11),
+                YearMonth.of(2025, 12),
+                YearMonth.of(2026, 1),
+                YearMonth.of(2026, 2)
+            ),
+            months
+        )
+    }
+
     private fun sampleStat(key: String, total: Int) = PeriodCountStats(
         periodKey = key,
         totalRallyShots = total,

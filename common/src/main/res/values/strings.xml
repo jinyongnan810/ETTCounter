@@ -23,7 +23,7 @@
     <string name="status_host_synced">%1$s · Synced</string>
     <string name="status_host_offline">%1$s · Offline</string>
     <string name="status_host_empty">%1$s · No Logs</string>
-    <string name="banner_syncing">Syncing ETT logs (%1$d/%2$d): %3$s</string>
+    <string name="banner_syncing">Syncing (%1$d/%2$d)</string>
 
     <!-- Contact Zone / Spin -->
     <string name="wing_forehand">FH Side</string>
@@ -224,17 +224,17 @@
     <string name="winrate_help_rally_title">Rally Shots (Contact Zone, Spin &amp; Stroke Tier)</string>
     <string name="winrate_help_rally_body" formatted="false">Shows how often you won the point when you hit a rally shot from that contact zone (FH Side / Middle / BH Side) or spin/tier—not just the final winning ball. For example, FH Side 43% (64/150) means out of 150 FH-side rally shots in decided points, 64 were part of points you won.</string>
     <string name="winrate_help_serve_title">Serve</string>
-    <string name="winrate_help_serve_body" formatted="false">Since you hit one serve per point you serve, Serve % is your true point win rate on your own serve (unreturned serves, serve faults, and rallies won after serving). Serves are excluded from Contact Zone, Spin, and Stroke Tier counts.</string>
+    <string name="winrate_help_serve_body" formatted="false">Since you hit one serve per point you serve, Serve % is your point win rate on your own serve (including No Return serves, serve faults, and rallies won after serving). Serves are excluded from Contact Zone, Spin, and Stroke Tier counts.</string>
     <string name="winrate_help_receive_title">Receive</string>
-    <string name="winrate_help_receive_body" formatted="false">Receive % is your true point win rate when your opponent serves—including rallies started by your return, failed receives (untouched or missed), and opponent serve faults.</string>
+    <string name="winrate_help_receive_body" formatted="false">Receive % is your point win rate when your opponent serves—including rallies started by your return, failed receives (untouched or missed), and opponent serve faults.</string>
     <string name="winrate_help_serve_type_title">By Serve Type &amp; Spin Intensity</string>
     <string name="winrate_help_serve_type_body" formatted="false">Serves are grouped into Pendulum, Reverse Pendulum, and Straight / Flat across 9 categories using a 20+ rev/s spin threshold, plus Spin Intensity tiers (Light 20–40 vs. Heavy 40+ rev/s per axis). Because logs record ball spin rather than racket angle, Hook/Shovel serves group with Pendulum and Backhand/Tomahawk serves group with Reverse Pendulum.</string>
     <string name="winrate_help_rally_length_title">Serve Outcomes &amp; Rally Length</string>
-    <string name="winrate_help_rally_length_body" formatted="false">Unreturned Serve shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent\'s serve (untouched or touched and missed); Opp. Serve Fault shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point.</string>
+    <string name="winrate_help_rally_length_body" formatted="false">Unreturned Serve (No Return) shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent\'s serve (untouched or touched and missed); Opp. Serve Fault (shown in individual match details) shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point.</string>
 
     <!-- Stat Tooltips -->
-    <string name="tooltip_serve">Ball struck right after a serve toss (including warmup serves). Excluded from rally Contact Zone, Spin, and Stroke Tier counts.</string>
-    <string name="tooltip_receive">True point win rate when receiving the opponent\'s serve—includes rallies after returning, failed receives (untouched or missed), and opponent serve faults.</string>
+    <string name="tooltip_serve">Point win rate on your serve (excluded from rally Contact Zone, Spin, and Stroke Tier counts). No Return: serves the opponent failed to return (untouched or missed). Fault: serve misses lost before the opponent touches the ball.</string>
+    <string name="tooltip_receive">Point win rate when receiving the opponent\'s serve—includes rallies after returning, failed receives (untouched or missed), and opponent serve faults.</string>
     <string name="tooltip_serve_unreturned">Serve points won where the opponent failed to return your serve (untouched or touched and missed) out of your decided serve points.</string>
     <string name="tooltip_serve_fault">Serve misses and faults lost before the opponent touches the ball (net, out, toss fault, or missed toss) out of your decided serve points.</string>
     <string name="tooltip_receive_error">Receive points lost where you failed to return the opponent\'s serve (untouched or touched and missed) out of your decided receive points.</string>
@@ -304,8 +304,8 @@
     <string name="action_done">Done</string>
     <string name="cd_connection_help">Connection help</string>
     <string name="connection_help_title">How to Connect</string>
-    <string name="connection_help_body_local">Open Eleven Table Tennis on your Meta Quest and enable both settings below. ETTCounter syncs locally from http://127.0.0.1:8090 when you swipe down.</string>
-    <string name="connection_help_body_remote">Make sure your phone/tablet and Meta Quest are on the same Wi-Fi network, Eleven Table Tennis is open on Quest, and both settings below are enabled (target: %1$s).</string>
+    <string name="connection_help_body_local">Open Eleven Table Tennis on Quest and enable both settings below. Swipe down to sync.</string>
+    <string name="connection_help_body_remote">On the same Wi-Fi with Eleven Table Tennis open on Quest (target: %1$s):</string>
     <string name="settings_about_button">About This App</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="privacy_policy_url">https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy.md</string>
@@ -319,29 +319,31 @@
     <!-- Setup Diagnostics -->
     <string name="diag_title_unreachable">ETT File Server Not Reachable (Port 8090)</string>
     <string name="diag_title_no_logs">No ETT Log Files Found on Port 8090</string>
-    <string name="diag_detail_unreachable">Could not connect to http://127.0.0.1:8090. Open Eleven Table Tennis on your Quest and enable both settings:</string>
-    <string name="diag_detail_no_logs">Connected to ETT file server (port 8090), but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:</string>
+    <string name="diag_detail_unreachable">Cannot reach http://127.0.0.1:8090. Open ETT on Quest and enable:</string>
+    <string name="diag_detail_no_logs">Connected (port 8090), no logs yet. Check ETT settings and hit a ball:</string>
     <string name="action_retry">Retry</string>
     <string name="diag_step_logging_label">1. Enable Logging</string>
-    <string name="diag_step_logging_path">Settings → Advanced → Logging</string>
+    <string name="diag_step_logging_path">Settings → Advanced → Logging → Check \"Logging Enabled\"</string>
     <string name="diag_step_sharing_label">2. Enable File Sharing</string>
-    <string name="diag_step_sharing_path">Settings → Advanced → Network</string>
+    <string name="diag_step_sharing_path">Settings → Advanced → Network → File Sharing → Start Sharing</string>
+    <string name="diag_step_ip_label">3. Enter IP Address</string>
+    <string name="diag_step_ip_path">Enter the displayed IP address (no :8090 needed)</string>
 
     <!-- Remote Meta Quest IP Configuration (Android) -->
     <string name="ip_setup_title">Connect to Your Meta Quest</string>
-    <string name="ip_setup_desc">Enter your Meta Quest\'s Wi-Fi IP address to sync Eleven Table Tennis logs over your local network. Make sure both devices are on the same Wi-Fi and enable Logging + File Sharing in ETT.</string>
+    <string name="ip_setup_desc">On the same Wi-Fi, follow these steps in ETT on Quest:</string>
     <string name="ip_input_label">Meta Quest IP Address</string>
     <string name="ip_input_placeholder">e.g. 192.168.1.45</string>
-    <string name="ip_input_helper">Uses port 8090 automatically (or enter ip:port)</string>
+    <string name="ip_input_helper">No :8090 needed (ip:port also supported)</string>
     <string name="ip_input_error">Enter a valid IP address or hostname (e.g. 192.168.1.45)</string>
     <string name="action_connect_sync">Connect &amp; Sync</string>
     <string name="action_save_sync">Save &amp; Sync</string>
     <string name="action_edit_ip">Change IP</string>
     <string name="settings_quest_ip_title">Meta Quest Connection</string>
-    <string name="settings_quest_ip_desc">Quest IP on the same Wi-Fi network (port 8090)</string>
+    <string name="settings_quest_ip_desc">Quest IP on the same Wi-Fi (no :8090 needed)</string>
     <string name="settings_quest_endpoint_preview">Endpoint: %1$s</string>
     <string name="diag_title_remote_unreachable">Cannot Reach Meta Quest (%1$s)</string>
-    <string name="diag_detail_remote_unreachable">Could not connect to %1$s. Check that your phone/tablet and Quest are on the same Wi-Fi, Eleven Table Tennis is open on Quest, and both settings below are enabled:</string>
+    <string name="diag_detail_remote_unreachable">Cannot reach %1$s. Ensure same Wi-Fi, ETT is open on Quest, and:</string>
     <string name="diag_title_remote_no_logs">Connected to %1$s — No ETT Logs Yet</string>
-    <string name="diag_detail_remote_no_logs">Connected to your Quest (%1$s), but no ALL-*.log files were found yet. Verify both settings in Eleven Table Tennis and hit a few balls:</string>
+    <string name="diag_detail_remote_no_logs">Connected to %1$s, no logs yet. Check ETT settings and hit a ball:</string>
 </resources>

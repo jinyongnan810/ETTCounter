@@ -82,4 +82,16 @@ struct ETTCounterTests {
         #expect(m.pointWinsDelta.receiveWonPoints == 0)
         #expect(m.pointWinsDelta.receiveErrorCount == 1)
     }
+
+    @Test func buildCalendarMonthsProducesInclusiveRangeAcrossYearBoundary() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = cal.date(from: DateComponents(year: 2025, month: 11, day: 1))!
+        let end = cal.date(from: DateComponents(year: 2026, month: 2, day: 1))!
+        let months = ChartHelpers.buildCalendarMonths(minMonthStart: start, maxMonthStart: end, calendar: cal)
+        #expect(months.count == 4)
+        let ym = months.map { cal.dateComponents([.year, .month], from: $0) }
+        #expect(ym.map(\.year) == [2025, 2025, 2026, 2026])
+        #expect(ym.map(\.month) == [11, 12, 1, 2])
+    }
 }

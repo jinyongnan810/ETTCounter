@@ -94,6 +94,7 @@ struct MatchDetailView: View {
                         MatchShotWinRatesCard(
                             winRates: activeWinRates,
                             containerWidth: contentWidth,
+                            showOpponentServeFault: true,
                             onShowHelp: onShowWinRateHelp
                         )
                     } else {

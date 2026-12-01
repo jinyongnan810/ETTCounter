@@ -95,6 +95,7 @@ import com.ettcounter.common.model.SpinType
 import com.ettcounter.common.model.StrokeTier
 import com.ettcounter.common.model.Wing
 import com.ettcounter.common.sync.QuestEndpointFormatter
+import com.ettcounter.common.ui.components.ConnectionStepPills
 import com.ettcounter.common.ui.components.MiniZoneBar
 import com.ettcounter.common.ui.components.QuestButtonVariant
 import com.ettcounter.common.ui.components.QuestIconButton
@@ -226,8 +227,7 @@ fun ConnectionStatusBanner(
                     text = stringResource(
                         R.string.banner_syncing,
                         connectionState.fileIndex,
-                        connectionState.totalFiles,
-                        connectionState.currentFile
+                        connectionState.totalFiles
                     ),
                     style = MaterialTheme.typography.labelLarge,
                     color = EttColors.Middle,
@@ -237,6 +237,57 @@ fun ConnectionStatusBanner(
         }
         else -> Unit
     }
+}
+
+// Shared Quest IP/hostname input field with live error border/tint and endpoint preview.
+@Composable
+fun QuestIpTextField(
+    value: String,
+    isError: Boolean,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val parsed = QuestEndpointFormatter.parse(value)
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(stringResource(R.string.ip_input_label)) },
+        placeholder = { Text(stringResource(R.string.ip_input_placeholder)) },
+        supportingText = {
+            Text(
+                text = when {
+                    isError -> stringResource(R.string.ip_input_error)
+                    parsed is QuestEndpointFormatter.EndpointParseResult.Valid ->
+                        stringResource(R.string.settings_quest_endpoint_preview, parsed.baseUrl)
+                    else -> stringResource(R.string.ip_input_helper)
+                },
+                color = if (isError) EttColors.Error else EttColors.TextSecondary
+            )
+        },
+        isError = isError,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Uri,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = EttColors.Middle,
+            unfocusedBorderColor = EttColors.Border,
+            errorBorderColor = EttColors.Error,
+            errorContainerColor = EttColors.Error.copy(alpha = 0.08f),
+            focusedLabelColor = EttColors.Middle,
+            unfocusedLabelColor = EttColors.TextSecondary,
+            errorLabelColor = EttColors.Error,
+            focusedTextColor = EttColors.TextPrimary,
+            unfocusedTextColor = EttColors.TextPrimary,
+            errorTextColor = EttColors.TextPrimary,
+            cursorColor = EttColors.Middle,
+            errorCursorColor = EttColors.Error
+        ),
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 // Onboarding card allowing Android users to enter their Meta Quest LAN IP and sync immediately.
@@ -250,11 +301,20 @@ fun QuestIpSetupCard(
     var hostInput by remember(initialHostInput) {
         mutableStateOf(initialHostInput.ifBlank { DEFAULT_QUEST_IP_PREFIX })
     }
-    var showError by remember { mutableStateOf(false) }
+    var hasEdited by remember(initialHostInput) { mutableStateOf(false) }
+    var submitFailed by remember(initialHostInput) { mutableStateOf(false) }
+
+    val isValid = QuestEndpointFormatter.parse(hostInput) is QuestEndpointFormatter.EndpointParseResult.Valid
+    val showError = submitFailed || (hasEdited && !isValid)
 
     val submit = {
-        val ok = onSubmitHost(hostInput)
-        showError = !ok || QuestEndpointFormatter.parse(hostInput) !is QuestEndpointFormatter.EndpointParseResult.Valid
+        if (isValid) {
+            val ok = onSubmitHost(hostInput)
+            submitFailed = !ok
+        } else {
+            hasEdited = true
+            submitFailed = true
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -310,83 +370,27 @@ fun QuestIpSetupCard(
                 color = EttColors.TextSecondary
             )
 
-            OutlinedTextField(
-                value = hostInput,
-                onValueChange = {
-                    hostInput = it
-                    if (showError) showError = false
-                },
-                label = { Text(stringResource(R.string.ip_input_label)) },
-                placeholder = { Text(stringResource(R.string.ip_input_placeholder)) },
-                supportingText = {
-                    val parsed = QuestEndpointFormatter.parse(hostInput)
-                    Text(
-                        text = when {
-                            showError -> stringResource(R.string.ip_input_error)
-                            parsed is QuestEndpointFormatter.EndpointParseResult.Valid ->
-                                stringResource(R.string.settings_quest_endpoint_preview, parsed.baseUrl)
-                            else -> stringResource(R.string.ip_input_helper)
-                        },
-                        color = if (showError) EttColors.Error else EttColors.TextSecondary
-                    )
-                },
-                isError = showError,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = EttColors.Middle,
-                    unfocusedBorderColor = EttColors.Border,
-                    errorBorderColor = EttColors.Error,
-                    focusedLabelColor = EttColors.Middle,
-                    unfocusedLabelColor = EttColors.TextSecondary,
-                    focusedTextColor = EttColors.TextPrimary,
-                    unfocusedTextColor = EttColors.TextPrimary,
-                    cursorColor = EttColors.Middle
-                ),
+            ConnectionStepPills(
+                includeIpStep = true,
+                isCompact = isCompact,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (isCompact) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StepPill(
-                        label = stringResource(R.string.diag_step_logging_label),
-                        path = stringResource(R.string.diag_step_logging_path),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    StepPill(
-                        label = stringResource(R.string.diag_step_sharing_label),
-                        path = stringResource(R.string.diag_step_sharing_path),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StepPill(
-                        label = stringResource(R.string.diag_step_logging_label),
-                        path = stringResource(R.string.diag_step_logging_path),
-                        modifier = Modifier.weight(1f)
-                    )
-                    StepPill(
-                        label = stringResource(R.string.diag_step_sharing_label),
-                        path = stringResource(R.string.diag_step_sharing_path),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            QuestIpTextField(
+                value = hostInput,
+                isError = showError,
+                onValueChange = {
+                    hostInput = it
+                    hasEdited = true
+                    if (submitFailed) submitFailed = false
+                },
+                onSubmit = submit
+            )
 
             QuestPillButton(
                 text = stringResource(R.string.action_connect_sync),
                 onClick = submit,
+                enabled = isValid,
                 variant = QuestButtonVariant.Primary,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -752,6 +756,7 @@ fun ShotProfileContent(
 fun MatchShotWinRatesCard(
     winRates: MatchShotWinRateSummary,
     initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
+    showOpponentServeFault: Boolean = false,
     onShowHelp: () -> Unit = {}
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -830,7 +835,8 @@ fun MatchShotWinRatesCard(
                                             {
                                                 ReceiveErrorFaultSubtitle(
                                                     errorCount = winRates.receiveError.wonShots,
-                                                    oppFaultCount = winRates.receiveOpponentFault.wonShots
+                                                    oppFaultCount = winRates.receiveOpponentFault.wonShots,
+                                                    showOpponentServeFault = showOpponentServeFault
                                                 )
                                             }
                                         } else null,
@@ -890,7 +896,8 @@ fun MatchShotWinRatesCard(
                                         {
                                             ReceiveErrorFaultSubtitle(
                                                 errorCount = winRates.receiveError.wonShots,
-                                                oppFaultCount = winRates.receiveOpponentFault.wonShots
+                                                oppFaultCount = winRates.receiveOpponentFault.wonShots,
+                                                showOpponentServeFault = showOpponentServeFault
                                             )
                                         }
                                     } else null,
@@ -1119,49 +1126,60 @@ fun MatchShotWinRatesCard(
                                         }
                                     }
                                     WinRateDetailTab.RALLY_LENGTH -> {
-                                        val phaseGroup: @Composable () -> Unit = {
-                                            WinRateGroup(
-                                                title = stringResource(R.string.winrate_group_phase),
-                                                rows = listOf(
-                                                    WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_serve),
-                                                        accent = EttColors.Middle,
-                                                        stats = winRates.serve,
-                                                        tooltip = stringResource(R.string.tooltip_serve)
-                                                    ),
-                                                    WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_receive),
-                                                        accent = EttColors.Backhand,
-                                                        stats = winRates.receive,
-                                                        tooltip = stringResource(R.string.tooltip_receive)
-                                                    ),
-                                                    WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_rally),
-                                                        accent = EttColors.TextPrimary,
-                                                        stats = winRates.rally,
-                                                        tooltip = stringResource(R.string.tooltip_rally)
-                                                    ),
-                                                    WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_serve_unreturned),
-                                                        accent = EttColors.Forehand,
-                                                        stats = winRates.serveUnreturned,
-                                                        tooltip = stringResource(R.string.tooltip_serve_unreturned),
-                                                        overrideBarColor = EttColors.Forehand
-                                                    ),
-                                                    WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_serve_fault),
-                                                        accent = EttColors.Error,
-                                                        stats = winRates.serveFault,
-                                                        tooltip = stringResource(R.string.tooltip_serve_fault),
-                                                        overrideBarColor = if (winRates.serveFault.wonShots > 0) EttColors.Error else EttColors.Forehand
-                                                    ),
-                                                    WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_receive_error),
-                                                        accent = EttColors.Error,
-                                                        stats = winRates.receiveError,
-                                                        tooltip = stringResource(R.string.tooltip_receive_error),
-                                                        overrideBarColor = if (winRates.receiveError.wonShots > 0) EttColors.Error else EttColors.Forehand
-                                                    ),
+                                        val phaseRows = buildList {
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_serve),
+                                                    accent = EttColors.Middle,
+                                                    stats = winRates.serve,
+                                                    tooltip = stringResource(R.string.tooltip_serve)
+                                                )
+                                            )
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_receive),
+                                                    accent = EttColors.Backhand,
+                                                    stats = winRates.receive,
+                                                    tooltip = stringResource(R.string.tooltip_receive)
+                                                )
+                                            )
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_rally),
+                                                    accent = EttColors.TextPrimary,
+                                                    stats = winRates.rally,
+                                                    tooltip = stringResource(R.string.tooltip_rally)
+                                                )
+                                            )
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_serve_unreturned),
+                                                    accent = EttColors.Forehand,
+                                                    stats = winRates.serveUnreturned,
+                                                    tooltip = stringResource(R.string.tooltip_serve_unreturned),
+                                                    overrideBarColor = EttColors.Forehand
+                                                )
+                                            )
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_serve_fault),
+                                                    accent = EttColors.Error,
+                                                    stats = winRates.serveFault,
+                                                    tooltip = stringResource(R.string.tooltip_serve_fault),
+                                                    overrideBarColor = if (winRates.serveFault.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                                )
+                                            )
+                                            add(
+                                                WinRateItem(
+                                                    label = stringResource(R.string.winrate_label_receive_error),
+                                                    accent = EttColors.Error,
+                                                    stats = winRates.receiveError,
+                                                    tooltip = stringResource(R.string.tooltip_receive_error),
+                                                    overrideBarColor = if (winRates.receiveError.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                                )
+                                            )
+                                            if (showOpponentServeFault) {
+                                                add(
                                                     WinRateItem(
                                                         label = stringResource(R.string.winrate_label_receive_opp_fault),
                                                         accent = EttColors.Forehand,
@@ -1170,6 +1188,12 @@ fun MatchShotWinRatesCard(
                                                         overrideBarColor = EttColors.Forehand
                                                     )
                                                 )
+                                            }
+                                        }
+                                        val phaseGroup: @Composable () -> Unit = {
+                                            WinRateGroup(
+                                                title = stringResource(R.string.winrate_group_phase),
+                                                rows = phaseRows
                                             )
                                         }
                                         val rallyLengthGroup: @Composable () -> Unit = {
@@ -1260,13 +1284,28 @@ private fun ServeUnreturnedFaultSubtitle(
 @Composable
 private fun ReceiveErrorFaultSubtitle(
     errorCount: Int,
-    oppFaultCount: Int
-) = KpiTwoStatSubtitle(
-    firstText = stringResource(R.string.winrate_kpi_receive_error_count, errorCount),
-    firstColor = if (errorCount > 0) EttColors.Error else EttColors.TextSecondary,
-    secondText = stringResource(R.string.winrate_kpi_receive_opp_fault_count, oppFaultCount),
-    secondColor = if (oppFaultCount > 0) EttColors.Forehand else EttColors.TextSecondary
-)
+    oppFaultCount: Int,
+    showOpponentServeFault: Boolean
+) {
+    val errorText = stringResource(R.string.winrate_kpi_receive_error_count, errorCount)
+    val errorColor = if (errorCount > 0) EttColors.Error else EttColors.TextSecondary
+    if (showOpponentServeFault) {
+        KpiTwoStatSubtitle(
+            firstText = errorText,
+            firstColor = errorColor,
+            secondText = stringResource(R.string.winrate_kpi_receive_opp_fault_count, oppFaultCount),
+            secondColor = if (oppFaultCount > 0) EttColors.Forehand else EttColors.TextSecondary
+        )
+    } else {
+        Text(
+            text = errorText,
+            style = MaterialTheme.typography.labelSmall,
+            color = errorColor,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
 
 @Composable
 private fun KpiTwoStatSubtitle(
@@ -1549,14 +1588,9 @@ fun ConnectionHelpDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextPrimary
             )
-            StepPill(
-                label = stringResource(R.string.diag_step_logging_label),
-                path = stringResource(R.string.diag_step_logging_path),
-                modifier = Modifier.fillMaxWidth()
-            )
-            StepPill(
-                label = stringResource(R.string.diag_step_sharing_label),
-                path = stringResource(R.string.diag_step_sharing_path),
+            ConnectionStepPills(
+                includeIpStep = isRemoteQuest,
+                isCompact = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -3079,6 +3113,7 @@ fun MatchDetailView(
                         MatchShotWinRatesCard(
                             winRates = activeWinRates,
                             initialTab = initialWinRateTab,
+                            showOpponentServeFault = true,
                             onShowHelp = onShowWinRateHelp
                         )
                     }

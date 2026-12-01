@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -46,8 +44,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,8 +59,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +88,7 @@ import com.ettcounter.common.ui.MatchPov
 import com.ettcounter.common.ui.MatchShotWinRatesCard
 import com.ettcounter.common.ui.PeriodSummaryCardContent
 import com.ettcounter.common.ui.PeriodSummaryRow
+import com.ettcounter.common.ui.QuestIpTextField
 import com.ettcounter.common.ui.SectionCard
 import com.ettcounter.common.ui.SettingsInfoSection
 import com.ettcounter.common.ui.ShotProfileContent
@@ -1052,12 +1047,21 @@ private fun AndroidSettingsDialog(
     var hostInput by remember(savedHostInput) {
         mutableStateOf(savedHostInput.ifBlank { DEFAULT_QUEST_IP_PREFIX })
     }
-    var hostError by remember { mutableStateOf(false) }
+    var hasEdited by remember(savedHostInput) { mutableStateOf(false) }
+    var submitFailed by remember(savedHostInput) { mutableStateOf(false) }
     var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
 
+    val isValidHost = QuestEndpointFormatter.parse(hostInput) is QuestEndpointFormatter.EndpointParseResult.Valid
+    val hostError = submitFailed || (hasEdited && !isValidHost)
+
     val submitHost = {
-        val ok = onSaveHost(hostInput)
-        hostError = !ok
+        if (isValidHost) {
+            val ok = onSaveHost(hostInput)
+            submitFailed = !ok
+        } else {
+            hasEdited = true
+            submitFailed = true
+        }
     }
 
     QuestModalDialog(
@@ -1101,48 +1105,20 @@ private fun AndroidSettingsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
-                OutlinedTextField(
+                QuestIpTextField(
                     value = hostInput,
+                    isError = hostError,
                     onValueChange = {
                         hostInput = it
-                        if (hostError) hostError = false
+                        hasEdited = true
+                        if (submitFailed) submitFailed = false
                     },
-                    label = { Text(stringResource(R.string.ip_input_label)) },
-                    placeholder = { Text(stringResource(R.string.ip_input_placeholder)) },
-                    supportingText = {
-                        val parsed = QuestEndpointFormatter.parse(hostInput)
-                        Text(
-                            text = when {
-                                hostError -> stringResource(R.string.ip_input_error)
-                                parsed is QuestEndpointFormatter.EndpointParseResult.Valid ->
-                                    stringResource(R.string.settings_quest_endpoint_preview, parsed.baseUrl)
-                                else -> stringResource(R.string.ip_input_helper)
-                            },
-                            color = if (hostError) EttColors.Error else EttColors.TextSecondary
-                        )
-                    },
-                    isError = hostError,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { submitHost() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EttColors.Middle,
-                        unfocusedBorderColor = EttColors.Border,
-                        errorBorderColor = EttColors.Error,
-                        focusedLabelColor = EttColors.Middle,
-                        unfocusedLabelColor = EttColors.TextSecondary,
-                        focusedTextColor = EttColors.TextPrimary,
-                        unfocusedTextColor = EttColors.TextPrimary,
-                        cursorColor = EttColors.Middle
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                    onSubmit = submitHost
                 )
                 QuestPillButton(
                     text = stringResource(R.string.action_save_sync),
                     onClick = submitHost,
+                    enabled = isValidHost,
                     variant = QuestButtonVariant.Primary,
                     modifier = Modifier.fillMaxWidth()
                 )

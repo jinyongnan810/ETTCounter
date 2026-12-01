@@ -110,6 +110,7 @@ private struct MetricBarGroupView: View {
 struct MatchShotWinRatesCard: View {
     let winRates: MatchShotWinRateSummary
     let containerWidth: CGFloat
+    var showOpponentServeFault: Bool = false
     let onShowHelp: () -> Void
 
     @State private var selectedTab: WinRateDetailTab = .zoneSpin
@@ -208,12 +209,21 @@ struct MatchShotWinRatesCard: View {
             tooltip: L10n.string("tooltip_receive")
         ) {
             if winRates.receive.decidedShots > 0 {
-                KpiTwoStatSubtitle(
-                    firstText: L10n.format("winrate_kpi_receive_error_count", Int64(winRates.receiveError.wonShots)),
-                    firstColor: winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.textSecondary,
-                    secondText: L10n.format("winrate_kpi_receive_opp_fault_count", Int64(winRates.receiveOpponentFault.wonShots)),
-                    secondColor: winRates.receiveOpponentFault.wonShots > 0 ? EttColors.forehand : EttColors.textSecondary
-                )
+                let errorText = L10n.format("winrate_kpi_receive_error_count", Int64(winRates.receiveError.wonShots))
+                let errorColor = winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.textSecondary
+                if showOpponentServeFault {
+                    KpiTwoStatSubtitle(
+                        firstText: errorText,
+                        firstColor: errorColor,
+                        secondText: L10n.format("winrate_kpi_receive_opp_fault_count", Int64(winRates.receiveOpponentFault.wonShots)),
+                        secondColor: winRates.receiveOpponentFault.wonShots > 0 ? EttColors.forehand : EttColors.textSecondary
+                    )
+                } else {
+                    Text(errorText)
+                        .font(.caption2)
+                        .foregroundStyle(errorColor)
+                        .lineLimit(1)
+                }
             }
         }
 
@@ -369,17 +379,23 @@ struct MatchShotWinRatesCard: View {
             }
 
         case .rallyLength:
-            let phaseGroup = MetricBarGroupView(
-                title: L10n.string("winrate_group_phase"),
-                rows: [
+            let phaseRows: [MetricBarItem] = {
+                var rows: [MetricBarItem] = [
                     .winRate(label: L10n.string("winrate_label_serve"), accent: EttColors.middle, stats: winRates.serve, tooltip: L10n.string("tooltip_serve")),
                     .winRate(label: L10n.string("winrate_label_receive"), accent: EttColors.backhand, stats: winRates.receive, tooltip: L10n.string("tooltip_receive")),
                     .winRate(label: L10n.string("winrate_label_rally"), accent: EttColors.textPrimary, stats: winRates.rally, tooltip: L10n.string("tooltip_rally")),
                     .winRate(label: L10n.string("winrate_label_serve_unreturned"), accent: EttColors.forehand, stats: winRates.serveUnreturned, tooltip: L10n.string("tooltip_serve_unreturned"), overrideBarColor: EttColors.forehand),
                     .winRate(label: L10n.string("winrate_label_serve_fault"), accent: EttColors.error, stats: winRates.serveFault, tooltip: L10n.string("tooltip_serve_fault"), overrideBarColor: winRates.serveFault.wonShots > 0 ? EttColors.error : EttColors.forehand),
                     .winRate(label: L10n.string("winrate_label_receive_error"), accent: EttColors.error, stats: winRates.receiveError, tooltip: L10n.string("tooltip_receive_error"), overrideBarColor: winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.forehand),
-                    .winRate(label: L10n.string("winrate_label_receive_opp_fault"), accent: EttColors.forehand, stats: winRates.receiveOpponentFault, tooltip: L10n.string("tooltip_receive_opp_fault"), overrideBarColor: EttColors.forehand),
                 ]
+                if showOpponentServeFault {
+                    rows.append(.winRate(label: L10n.string("winrate_label_receive_opp_fault"), accent: EttColors.forehand, stats: winRates.receiveOpponentFault, tooltip: L10n.string("tooltip_receive_opp_fault"), overrideBarColor: EttColors.forehand))
+                }
+                return rows
+            }()
+            let phaseGroup = MetricBarGroupView(
+                title: L10n.string("winrate_group_phase"),
+                rows: phaseRows
             )
             let lengthGroup = MetricBarGroupView(
                 title: L10n.string("winrate_group_rally_length"),

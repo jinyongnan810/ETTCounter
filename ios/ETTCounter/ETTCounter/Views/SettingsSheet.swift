@@ -5,7 +5,9 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var hostInput: String = ""
-    @State private var hostError: Bool = false
+    @State private var baselineInput: String = ""
+    @State private var hasEdited: Bool = false
+    @State private var submitFailed: Bool = false
     @State private var confirmClear: Bool = false
     @State private var showConnectionHelp: Bool = false
     @State private var showAboutApp: Bool = false
@@ -14,14 +16,15 @@ struct SettingsSheet: View {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
     }
 
-    private var helperInfo: (text: String, isError: Bool) {
-        if hostError {
-            return (L10n.string("ip_input_error"), true)
+    private var isValidHost: Bool {
+        if case .valid = QuestEndpointFormatter.parse(hostInput) {
+            return true
         }
-        if case let .valid(_, _, baseUrl) = QuestEndpointFormatter.parse(hostInput) {
-            return (L10n.format("settings_quest_endpoint_preview", baseUrl), false)
-        }
-        return (L10n.string("ip_input_helper"), false)
+        return false
+    }
+
+    private var hostError: Bool {
+        submitFailed || (hasEdited && !isValidHost)
     }
 
     var body: some View {
@@ -38,36 +41,17 @@ struct SettingsSheet: View {
                             .font(.caption)
                             .foregroundStyle(EttColors.textSecondary)
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L10n.string("ip_input_label"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(hostError ? EttColors.error : EttColors.middle)
-
-                            TextField(L10n.string("ip_input_placeholder"), text: $hostInput)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .keyboardType(.URL)
-                                .submitLabel(.done)
-                                .onSubmit { submitHost() }
-                                .onChange(of: hostInput) {
-                                    if hostError { hostError = false }
+                        QuestIpInputField(
+                            hostInput: $hostInput,
+                            isError: hostError,
+                            onUserEdit: {
+                                if hostInput != baselineInput {
+                                    hasEdited = true
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 11)
-                                .foregroundStyle(EttColors.textPrimary)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(EttColors.background)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(hostError ? EttColors.error : EttColors.border, lineWidth: 1)
-                                )
-
-                            Text(helperInfo.text)
-                                .font(.caption2)
-                                .foregroundStyle(helperInfo.isError ? EttColors.error : EttColors.textSecondary)
-                        }
+                                if submitFailed { submitFailed = false }
+                            },
+                            onSubmit: submitHost
+                        )
 
                         Button(action: submitHost) {
                             Text(L10n.string("action_save_sync"))
@@ -77,6 +61,8 @@ struct SettingsSheet: View {
                                 .padding(.vertical, 11)
                                 .background(Capsule().fill(EttColors.forehand))
                         }
+                        .disabled(!isValidHost)
+                        .opacity(isValidHost ? 1.0 : 0.45)
                     }
                     .padding(16)
                     .background(
@@ -211,7 +197,11 @@ struct SettingsSheet: View {
                 }
             }
             .onAppear {
-                hostInput = store.questHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : store.questHostInput
+                let initial = store.questHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : store.questHostInput
+                baselineInput = initial
+                hostInput = initial
+                hasEdited = false
+                submitFailed = false
             }
             .sheet(isPresented: $showConnectionHelp) {
                 ConnectionHelpSheet(remoteEndpoint: store.resolvedEndpointDisplay)
@@ -223,8 +213,13 @@ struct SettingsSheet: View {
     }
 
     private func submitHost() {
+        guard isValidHost else {
+            hasEdited = true
+            submitFailed = true
+            return
+        }
         let ok = store.saveQuestHost(hostInput)
-        hostError = !ok
+        submitFailed = !ok
         if ok {
             dismiss()
         }
@@ -245,13 +240,9 @@ struct ConnectionHelpSheet: View {
                         .foregroundStyle(EttColors.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    StepPill(
-                        label: L10n.string("diag_step_logging_label"),
-                        path: L10n.string("diag_step_logging_path")
-                    )
-                    StepPill(
-                        label: L10n.string("diag_step_sharing_label"),
-                        path: L10n.string("diag_step_sharing_path")
+                    ConnectionStepPills(
+                        includeIpStep: true,
+                        isCompact: true
                     )
                 }
                 .padding(16)

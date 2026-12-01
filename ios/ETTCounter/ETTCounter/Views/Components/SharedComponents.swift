@@ -209,11 +209,11 @@ struct ConnectionStatusBanner: View {
                     onDismiss: { store.dismissDiagnosticsPanel() }
                 )
             }
-        case let .syncing(currentFile, fileIndex, totalFiles):
+        case let .syncing(_, fileIndex, totalFiles):
             HStack(spacing: 10) {
                 ProgressView()
                     .tint(EttColors.middle)
-                Text(L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles), currentFile))
+                Text(L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles)))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(EttColors.middle)
                     .lineLimit(2)
@@ -264,6 +264,103 @@ struct StepPill: View {
     }
 }
 
+struct ConnectionStepPills: View {
+    let includeIpStep: Bool
+    let isCompact: Bool
+
+    var body: some View {
+        if isCompact {
+            VStack(spacing: 8) {
+                StepPill(
+                    label: L10n.string("diag_step_logging_label"),
+                    path: L10n.string("diag_step_logging_path")
+                )
+                StepPill(
+                    label: L10n.string("diag_step_sharing_label"),
+                    path: L10n.string("diag_step_sharing_path")
+                )
+                if includeIpStep {
+                    StepPill(
+                        label: L10n.string("diag_step_ip_label"),
+                        path: L10n.string("diag_step_ip_path")
+                    )
+                }
+            }
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                StepPill(
+                    label: L10n.string("diag_step_logging_label"),
+                    path: L10n.string("diag_step_logging_path")
+                )
+                .frame(maxHeight: .infinity)
+                StepPill(
+                    label: L10n.string("diag_step_sharing_label"),
+                    path: L10n.string("diag_step_sharing_path")
+                )
+                .frame(maxHeight: .infinity)
+                if includeIpStep {
+                    StepPill(
+                        label: L10n.string("diag_step_ip_label"),
+                        path: L10n.string("diag_step_ip_path")
+                    )
+                    .frame(maxHeight: .infinity)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct QuestIpInputField: View {
+    @Binding var hostInput: String
+    let isError: Bool
+    let onUserEdit: () -> Void
+    let onSubmit: () -> Void
+
+    private var helperInfo: (text: String, isError: Bool) {
+        if isError {
+            return (L10n.string("ip_input_error"), true)
+        }
+        if case let .valid(_, _, baseUrl) = QuestEndpointFormatter.parse(hostInput) {
+            return (L10n.format("settings_quest_endpoint_preview", baseUrl), false)
+        }
+        return (L10n.string("ip_input_helper"), false)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.string("ip_input_label"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isError ? EttColors.error : EttColors.middle)
+
+            TextField(L10n.string("ip_input_placeholder"), text: $hostInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .submitLabel(.done)
+                .onSubmit(onSubmit)
+                .onChange(of: hostInput) { _, _ in
+                    onUserEdit()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .foregroundStyle(EttColors.textPrimary)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(isError ? EttColors.error.opacity(0.10) : EttColors.background)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(isError ? EttColors.error : EttColors.border, lineWidth: isError ? 1.5 : 1)
+                )
+
+            Text(helperInfo.text)
+                .font(.caption2)
+                .foregroundStyle(helperInfo.isError ? EttColors.error : EttColors.textSecondary)
+        }
+    }
+}
+
 struct QuestIpSetupCard: View {
     let initialHostInput: String
     let containerWidth: CGFloat
@@ -271,18 +368,21 @@ struct QuestIpSetupCard: View {
     let onDismiss: () -> Void
 
     @State private var hostInput: String = ""
-    @State private var showError: Bool = false
+    @State private var baselineInput: String = ""
+    @State private var hasEdited: Bool = false
+    @State private var submitFailed: Bool = false
 
     private var isCompact: Bool { containerWidth < 520 }
 
-    private var helperText: (text: String, isError: Bool) {
-        if showError {
-            return (L10n.string("ip_input_error"), true)
+    private var isValidInput: Bool {
+        if case .valid = QuestEndpointFormatter.parse(hostInput) {
+            return true
         }
-        if case let .valid(_, _, baseUrl) = QuestEndpointFormatter.parse(hostInput) {
-            return (L10n.format("settings_quest_endpoint_preview", baseUrl), false)
-        }
-        return (L10n.string("ip_input_helper"), false)
+        return false
+    }
+
+    private var showError: Bool {
+        submitFailed || (hasEdited && !isValidInput)
     }
 
     var body: some View {
@@ -321,60 +421,22 @@ struct QuestIpSetupCard: View {
                 .foregroundStyle(EttColors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.string("ip_input_label"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(showError ? EttColors.error : EttColors.middle)
+            ConnectionStepPills(
+                includeIpStep: true,
+                isCompact: isCompact
+            )
 
-                TextField(L10n.string("ip_input_placeholder"), text: $hostInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.done)
-                    .onSubmit { submit() }
-                    .onChange(of: hostInput) {
-                        if showError { showError = false }
+            QuestIpInputField(
+                hostInput: $hostInput,
+                isError: showError,
+                onUserEdit: {
+                    if hostInput != baselineInput {
+                        hasEdited = true
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 11)
-                    .foregroundStyle(EttColors.textPrimary)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(EttColors.background)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(showError ? EttColors.error : EttColors.border, lineWidth: 1)
-                    )
-
-                Text(helperText.text)
-                    .font(.caption2)
-                    .foregroundStyle(helperText.isError ? EttColors.error : EttColors.textSecondary)
-            }
-
-            if isCompact {
-                VStack(spacing: 8) {
-                    StepPill(
-                        label: L10n.string("diag_step_logging_label"),
-                        path: L10n.string("diag_step_logging_path")
-                    )
-                    StepPill(
-                        label: L10n.string("diag_step_sharing_label"),
-                        path: L10n.string("diag_step_sharing_path")
-                    )
-                }
-            } else {
-                HStack(spacing: 12) {
-                    StepPill(
-                        label: L10n.string("diag_step_logging_label"),
-                        path: L10n.string("diag_step_logging_path")
-                    )
-                    StepPill(
-                        label: L10n.string("diag_step_sharing_label"),
-                        path: L10n.string("diag_step_sharing_path")
-                    )
-                }
-            }
+                    if submitFailed { submitFailed = false }
+                },
+                onSubmit: submit
+            )
 
             Button(action: submit) {
                 Text(L10n.string("action_connect_sync"))
@@ -384,6 +446,8 @@ struct QuestIpSetupCard: View {
                     .padding(.vertical, 12)
                     .background(Capsule().fill(EttColors.forehand))
             }
+            .disabled(!isValidInput)
+            .opacity(isValidInput ? 1.0 : 0.45)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -396,20 +460,29 @@ struct QuestIpSetupCard: View {
                 .strokeBorder(EttColors.middle.opacity(0.45), lineWidth: 1)
         )
         .onAppear {
-            hostInput = initialHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : initialHostInput
+            let initial = initialHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : initialHostInput
+            baselineInput = initial
+            hostInput = initial
+            hasEdited = false
+            submitFailed = false
         }
         .onChange(of: initialHostInput) { _, newValue in
-            hostInput = newValue.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : newValue
+            let initial = newValue.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : newValue
+            baselineInput = initial
+            hostInput = initial
+            hasEdited = false
+            submitFailed = false
         }
     }
 
     private func submit() {
-        let ok = onSubmitHost(hostInput)
-        if case .valid = QuestEndpointFormatter.parse(hostInput) {
-            showError = !ok
-        } else {
-            showError = true
+        guard isValidInput else {
+            hasEdited = true
+            submitFailed = true
+            return
         }
+        let ok = onSubmitHost(hostInput)
+        submitFailed = !ok
     }
 }
 
@@ -472,29 +545,12 @@ struct SetupDiagnosticsCard: View {
                 .foregroundStyle(EttColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            ConnectionStepPills(
+                includeIpStep: remoteEndpoint != nil,
+                isCompact: isCompact
+            )
             if isCompact {
-                VStack(spacing: 8) {
-                    StepPill(
-                        label: L10n.string("diag_step_logging_label"),
-                        path: L10n.string("diag_step_logging_path")
-                    )
-                    StepPill(
-                        label: L10n.string("diag_step_sharing_label"),
-                        path: L10n.string("diag_step_sharing_path")
-                    )
-                }
                 actionButtons
-            } else {
-                HStack(spacing: 12) {
-                    StepPill(
-                        label: L10n.string("diag_step_logging_label"),
-                        path: L10n.string("diag_step_logging_path")
-                    )
-                    StepPill(
-                        label: L10n.string("diag_step_sharing_label"),
-                        path: L10n.string("diag_step_sharing_path")
-                    )
-                }
             }
         }
         .padding(14)

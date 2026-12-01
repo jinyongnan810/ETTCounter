@@ -38,6 +38,18 @@ nonisolated enum ChartHelpers {
         return 3
     }
 
+    static func buildCalendarMonths(minMonthStart: Date, maxMonthStart: Date, calendar: Calendar) -> [Date] {
+        guard maxMonthStart >= minMonthStart else { return [maxMonthStart] }
+        var months: [Date] = []
+        var cursor = minMonthStart
+        while cursor <= maxMonthStart {
+            months.append(cursor)
+            guard let next = calendar.date(byAdding: .month, value: 1, to: cursor), next > cursor else { break }
+            cursor = next
+        }
+        return months
+    }
+
     static func buildSevenBarPages(
         granularity: PeriodGranularity,
         items: [PeriodCountStats],
@@ -116,7 +128,7 @@ struct MonthCalendarChart: View {
     let selectedKey: String?
     let onSelectPeriod: (String) -> Void
 
-    @State private var displayedMonthStart: Date = MonthCalendarChart.monthStart(for: Date())
+    @State private var currentPageIndex: Int = 0
 
     private static var gregorianCalendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
@@ -158,6 +170,33 @@ struct MonthCalendarChart: View {
         return currentMonth
     }
 
+    private var months: [Date] {
+        ChartHelpers.buildCalendarMonths(
+            minMonthStart: minAllowedMonthStart,
+            maxMonthStart: maxAllowedMonthStart,
+            calendar: Self.gregorianCalendar
+        )
+    }
+
+    private var targetPageIndex: Int {
+        let allMonths = months
+        guard !allMonths.isEmpty else { return 0 }
+        let targetMonth: Date
+        if let selectedKey, let selectedDate = TimeBucketFormatter.parseLocalDate(selectedKey) {
+            targetMonth = Self.monthStart(for: selectedDate)
+        } else {
+            targetMonth = maxAllowedMonthStart
+        }
+        return allMonths.firstIndex(of: targetMonth) ?? max(allMonths.count - 1, 0)
+    }
+
+    private var displayedMonthStart: Date {
+        let allMonths = months
+        guard !allMonths.isEmpty else { return maxAllowedMonthStart }
+        let safeIndex = min(max(currentPageIndex, 0), allMonths.count - 1)
+        return allMonths[safeIndex]
+    }
+
     private var monthHeaderTitle: String {
         let fmt = DateFormatter()
         fmt.locale = Locale.current
@@ -170,20 +209,19 @@ struct MonthCalendarChart: View {
         L10n.string("calendar_weekdays_csv").split(separator: ",").map(String.init)
     }
 
-    private var monthGridInfo: (leadingEmpty: Int, daysInMonth: Int, weekCount: Int, year: Int, month: Int) {
+    private func monthGridInfo(for monthStart: Date) -> (leadingEmpty: Int, daysInMonth: Int, weekCount: Int, year: Int, month: Int) {
         let cal = Self.gregorianCalendar
-        let comps = cal.dateComponents([.year, .month], from: displayedMonthStart)
+        let comps = cal.dateComponents([.year, .month], from: monthStart)
         let year = comps.year ?? 2026
         let month = comps.month ?? 1
-        let weekday = cal.component(.weekday, from: displayedMonthStart) // 1 = Sun ... 7 = Sat
+        let weekday = cal.component(.weekday, from: monthStart) // 1 = Sun ... 7 = Sat
         let leadingEmpty = weekday - 1
-        let daysInMonth = cal.range(of: .day, in: .month, for: displayedMonthStart)?.count ?? 30
+        let daysInMonth = cal.range(of: .day, in: .month, for: monthStart)?.count ?? 30
         let weekCount = (leadingEmpty + daysInMonth + 6) / 7
         return (leadingEmpty, daysInMonth, weekCount, year, month)
     }
 
-    private var maxMonthShots: Int {
-        let info = monthGridInfo
+    private func maxMonthShots(for info: (leadingEmpty: Int, daysInMonth: Int, weekCount: Int, year: Int, month: Int)) -> Int {
         var maxShots = 0
         for day in 1 ... info.daysInMonth {
             let key = String(format: "%04d-%02d-%02d", info.year, info.month, day)
@@ -193,16 +231,15 @@ struct MonthCalendarChart: View {
     }
 
     var body: some View {
-        let info = monthGridInfo
-        let canGoPrev = displayedMonthStart > minAllowedMonthStart
-        let canGoNext = displayedMonthStart < maxAllowedMonthStart
-        let maxShots = maxMonthShots
+        let allMonths = months
+        let canGoPrev = currentPageIndex > 0
+        let canGoNext = currentPageIndex < max(allMonths.count - 1, 0)
 
         VStack(spacing: 8) {
             HStack {
                 Button {
-                    if let prev = Self.gregorianCalendar.date(byAdding: .month, value: -1, to: displayedMonthStart) {
-                        displayedMonthStart = prev
+                    withAnimation {
+                        currentPageIndex = max(currentPageIndex - 1, 0)
                     }
                 } label: {
                     Image(systemName: "chevron.left")
@@ -223,8 +260,8 @@ struct MonthCalendarChart: View {
                 Spacer()
 
                 Button {
-                    if let next = Self.gregorianCalendar.date(byAdding: .month, value: 1, to: displayedMonthStart) {
-                        displayedMonthStart = next
+                    withAnimation {
+                        currentPageIndex = min(currentPageIndex + 1, max(allMonths.count - 1, 0))
                     }
                 } label: {
                     Image(systemName: "chevron.right")
@@ -246,39 +283,49 @@ struct MonthCalendarChart: View {
                 }
             }
 
-            VStack(spacing: 4) {
-                ForEach(0 ..< info.weekCount, id: \.self) { week in
-                    HStack(spacing: 4) {
-                        ForEach(0 ..< 7, id: \.self) { dow in
-                            let cellIndex = week * 7 + dow
-                            let dayNum = cellIndex - info.leadingEmpty + 1
-                            if dayNum < 1 || dayNum > info.daysInMonth {
-                                Color.clear
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 28)
-                            } else {
-                                let dateKey = String(format: "%04d-%02d-%02d", info.year, info.month, dayNum)
-                                let dayStats = statsByDateKey[dateKey]
-                                let isSelected = selectedKey == dateKey
-                                let isToday = todayKey == dateKey
-                                let heatLevel = ChartHelpers.computeCalendarHeatLevel(
-                                    shots: dayStats?.totalRallyShots ?? 0,
-                                    maxMonthShots: maxShots
-                                )
-                                CalendarDayTile(
-                                    dayNumber: dayNum,
-                                    heatLevel: heatLevel,
-                                    isSelected: isSelected,
-                                    isToday: isToday,
-                                    isEnabled: dayStats != nil || isToday
-                                ) {
-                                    onSelectPeriod(dateKey)
+            TabView(selection: $currentPageIndex) {
+                ForEach(Array(allMonths.enumerated()), id: \.offset) { pageIdx, monthStart in
+                    let info = monthGridInfo(for: monthStart)
+                    let maxShots = maxMonthShots(for: info)
+                    VStack(spacing: 4) {
+                        ForEach(0 ..< info.weekCount, id: \.self) { week in
+                            HStack(spacing: 4) {
+                                ForEach(0 ..< 7, id: \.self) { dow in
+                                    let cellIndex = week * 7 + dow
+                                    let dayNum = cellIndex - info.leadingEmpty + 1
+                                    if dayNum < 1 || dayNum > info.daysInMonth {
+                                        Color.clear
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 28)
+                                    } else {
+                                        let dateKey = String(format: "%04d-%02d-%02d", info.year, info.month, dayNum)
+                                        let dayStats = statsByDateKey[dateKey]
+                                        let isSelected = selectedKey == dateKey
+                                        let isToday = todayKey == dateKey
+                                        let heatLevel = ChartHelpers.computeCalendarHeatLevel(
+                                            shots: dayStats?.totalRallyShots ?? 0,
+                                            maxMonthShots: maxShots
+                                        )
+                                        CalendarDayTile(
+                                            dayNumber: dayNum,
+                                            heatLevel: heatLevel,
+                                            isSelected: isSelected,
+                                            isToday: isToday,
+                                            isEnabled: dayStats != nil || isToday
+                                        ) {
+                                            onSelectPeriod(dateKey)
+                                        }
+                                    }
                                 }
                             }
                         }
+                        Spacer(minLength: 0)
                     }
+                    .tag(pageIdx)
                 }
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 188)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 10)
@@ -287,13 +334,11 @@ struct MonthCalendarChart: View {
                 .fill(EttColors.surfaceVariant.opacity(0.55))
         )
         .onAppear {
-            if let selectedKey, let selectedDate = TimeBucketFormatter.parseLocalDate(selectedKey) {
-                displayedMonthStart = Self.monthStart(for: selectedDate)
-            }
+            currentPageIndex = targetPageIndex
         }
-        .onChange(of: selectedKey) { _, newKey in
-            if let newKey, let selectedDate = TimeBucketFormatter.parseLocalDate(newKey) {
-                displayedMonthStart = Self.monthStart(for: selectedDate)
+        .onChange(of: selectedKey) { _, _ in
+            withAnimation {
+                currentPageIndex = targetPageIndex
             }
         }
     }

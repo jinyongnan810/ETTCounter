@@ -321,13 +321,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Syncing ETT logs (%1$lld/%2$lld): %3$@"
+            "value" : "Syncing (%1$lld/%2$lld)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ETTログを同期中 (%1$lld/%2$lld): %3$@"
+            "value" : "同期中 (%1$lld/%2$lld)"
           }
         }
       }
@@ -706,13 +706,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make sure your iPhone/iPad and Meta Quest are on the same Wi-Fi network, Eleven Table Tennis is open on Quest, and both settings below are enabled (target: %1$@)."
+            "value" : "On the same Wi-Fi with Eleven Table Tennis open on Quest (target: %1$@):"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone/iPad と Quest が同じWi-Fiにあること、Questで Eleven Table Tennis を起動中であること、次の2つの設定が有効であることを確認してください（接続先: %1$@）。"
+            "value" : "同じWi-FiでQuestのETTを開いた状態で以下を設定してください（接続先: %1$@）:"
           }
         }
       }
@@ -738,13 +738,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connected to ETT file server (port 8090), but no ALL-*.log files are present yet. Verify both settings in Eleven Table Tennis and start a rally:"
+            "value" : "Connected (port 8090), no logs yet. Check ETT settings and hit a ball:"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ETTファイルサーバー（ポート 8090）には接続しましたが、ALL-*.log ファイルがまだありません。Eleven Table Tennis で両方の設定を確認し、ラリーを開始してください:"
+            "value" : "接続済み（ポート 8090）ですがログがありません。ETTで以下を確認し、打球してください:"
           }
         }
       }
@@ -754,13 +754,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connected to your Quest (%1$@), but no ALL-*.log files were found yet. Verify both settings in Eleven Table Tennis and hit a few balls:"
+            "value" : "Connected to %1$@, no logs yet. Check ETT settings and hit a ball:"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quest (%1$@) に接続できましたが、ALL-*.log ファイルがまだありません。Eleven Table Tennis で次の設定を確認してラリーを開始してください:"
+            "value" : "Quest (%1$@) に接続済みですがログがありません。ETTで以下を確認し、打球してください:"
           }
         }
       }
@@ -770,13 +770,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not connect to %1$@. Check that your iPhone/iPad and Quest are on the same Wi-Fi, Eleven Table Tennis is open on Quest, and both settings below are enabled:"
+            "value" : "Cannot reach %1$@. Ensure same Wi-Fi, ETT is open on Quest, and:"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ に接続できませんでした。iPhone/iPad と Quest が同じWi-Fiにあること、Questで Eleven Table Tennis を起動中であること、次の2つの設定が有効であることを確認してください:"
+            "value" : "%1$@ に接続できません。同じWi-Fi・ETT起動中を確認し、以下を設定してください:"
           }
         }
       }
@@ -786,13 +786,45 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not connect to ETT file server. Open Eleven Table Tennis on your Quest and enable both settings:"
+            "value" : "Cannot reach http://127.0.0.1:8090. Open ETT on Quest and enable:"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ETTファイルサーバーに接続できませんでした。Questで Eleven Table Tennis を開き、次の2つの設定を有効にしてください:"
+            "value" : "http://127.0.0.1:8090 に接続できません。QuestのETTで以下を確認してください:"
+          }
+        }
+      }
+    },
+    "diag_step_ip_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Enter IP Address"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. IPアドレスを入力"
+          }
+        }
+      }
+    },
+    "diag_step_ip_path" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the displayed IP address (no :8090 needed)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現れたIPアドレスを入力(:8090の部分は不要)"
           }
         }
       }
@@ -808,7 +840,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1. ログ記録を有効化"
+            "value" : "1. Logging を有効化"
           }
         }
       }
@@ -818,13 +850,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Settings → Advanced → Logging"
+            "value" : "Settings → Advanced → Logging → Check \"Logging Enabled\""
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定 → 詳細 → ログ (Settings → Advanced → Logging)"
+            "value" : "設定→上級→Logging→Logging Enabledをチェック"
           }
         }
       }
@@ -840,7 +872,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "2. ファイル共有を有効化"
+            "value" : "2. File Sharing を有効化"
           }
         }
       }
@@ -850,13 +882,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Settings → Advanced → Network"
+            "value" : "Settings → Advanced → Network → File Sharing → Start Sharing"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定 → 詳細 → ネットワーク (Settings → Advanced → Network)"
+            "value" : "設定→上級→Network→File Sharing→Start Sharing"
           }
         }
       }
@@ -1170,13 +1202,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uses port 8090 automatically (or enter ip:port)"
+            "value" : "No :8090 needed (ip:port also supported)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ポート 8090 を自動使用します（ip:port 形式も可）"
+            "value" : ":8090は不要です（ip:port 形式も可）"
           }
         }
       }
@@ -1218,13 +1250,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter your Meta Quest's Wi-Fi IP address to sync Eleven Table Tennis logs over your local network. Make sure both devices are on the same Wi-Fi and enable Logging + File Sharing in ETT."
+            "value" : "On the same Wi-Fi, follow these steps in ETT on Quest:"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同じWi-Fiに接続された Meta Quest のIPアドレスを入力して、Eleven Table Tennis のログを同期します。Quest側のETTで「ログ記録」と「ファイル共有」を有効にしてください。"
+            "value" : "同じWi-FiでQuestのETTを開き、以下の手順で接続してください。"
           }
         }
       }
@@ -2418,13 +2450,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quest IP on the same Wi-Fi network (port 8090)"
+            "value" : "Quest IP on the same Wi-Fi (no :8090 needed)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同じWi-Fi上の Quest のIPアドレス（ポート 8090）"
+            "value" : "同じWi-Fi上の Quest のIP（:8090の部分は不要）"
           }
         }
       }
@@ -2995,13 +3027,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "True point win rate when receiving the opponent's serve—includes rallies after returning, failed receives (untouched or missed), and opponent serve faults."
+            "value" : "Point win rate when receiving the opponent's serve—includes rallies after returning, failed receives (untouched or missed), and opponent serve faults."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "相手サーブを受ける側のポイント勝率です。返球後のラリー、レシーブミス（ノータッチおよび返球失敗）、相手のサーブミスによる得点を含みます。"
+            "value" : "相手サーブを受ける側のポイント得点率です。返球後のラリー、レシーブミス（ノータッチおよび返球失敗）、相手のサーブミスによる得点を含みます。"
           }
         }
       }
@@ -3043,13 +3075,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ball struck right after a serve toss (including warmup serves). Excluded from rally Contact Zone, Spin, and Stroke Tier counts."
+            "value" : "Point win rate on your serve (excluded from rally Contact Zone, Spin, and Stroke Tier counts). No Return: serves the opponent failed to return (untouched or missed). Fault: serve misses lost before the opponent touches the ball."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーの打球エリア・回転・打法別集計からは除外されます。"
+            "value" : "自分のサーブ権でのポイント得点率です（打球エリア・回転・打法別の集計からは除外）。不返球：相手が返球できなかったサーブ（ノータッチおよび返球失敗）。ミス：相手が触れる前に失点したサーブミス。"
           }
         }
       }
@@ -3827,13 +3859,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unreturned Serve shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent's serve (untouched or touched and missed); Opp. Serve Fault shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point."
+            "value" : "Unreturned Serve (No Return) shows serve points won where the opponent failed to return the serve (untouched or touched and missed); Serve Fault shows serve misses and faults lost before the opponent touches the ball; Failed Receive shows receive points lost where you failed to return the opponent's serve (untouched or touched and missed); Opp. Serve Fault (shown in individual match details) shows points won on receive from opponent serve misses and faults. Within 3 (1–3), Within 5 (1–5), 5–9, and 10+ Shots show your point win rate by total ball contacts from both players in the point."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "相手レシーブミスは自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミスは相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。"
+            "value" : "相手レシーブミス（不返球）は自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミス（試合詳細のみ表示）は相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。"
           }
         }
       }
@@ -3875,13 +3907,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Receive % is your true point win rate when your opponent serves—including rallies started by your return, failed receives (untouched or missed), and opponent serve faults."
+            "value" : "Receive % is your point win rate when your opponent serves—including rallies started by your return, failed receives (untouched or missed), and opponent serve faults."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス（ノータッチおよび返球失敗）、相手のサーブミスによる得点も含まれます。"
+            "value" : "レシーブ得点率は相手のサーブ権でのポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス（ノータッチおよび返球失敗）、相手のサーブミスによる得点も含まれます。"
           }
         }
       }
@@ -3939,13 +3971,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Since you hit one serve per point you serve, Serve % is your true point win rate on your own serve (unreturned serves, serve faults, and rallies won after serving). Serves are excluded from Contact Zone, Spin, and Stroke Tier counts."
+            "value" : "Since you hit one serve per point you serve, Serve % is your point win rate on your own serve (including No Return serves, serve faults, and rallies won after serving). Serves are excluded from Contact Zone, Spin, and Stroke Tier counts."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（相手のレシーブミス・サーブミス・3球目以降のラリー得点を含む）そのものです。サーブは打球エリア・回転・打法別の集計には含まれません。"
+            "value" : "1ポイントにつきサーブは1球のため、サーブ得点率は自分のサーブ権での得点率（不返球・サーブミス・3球目以降のラリー得点を含む）です。サーブは打球エリア・回転・打法別の集計には含まれません。"
           }
         }
       }
