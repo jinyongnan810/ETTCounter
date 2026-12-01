@@ -304,7 +304,7 @@ data class ShotTypeWinRate(
         get() = if (decidedShots > 0) wonShots * 100f / decidedShots else 0f
 }
 
-// Complete match shot winrate breakdown across Serve, Receive, Aces, Rally Length, Serve Type, Wing, Spin, and Stroke Tier.
+// Complete match shot winrate breakdown across Serve, Receive, Rally Length, Serve Type, Wing, Spin, and Stroke Tier.
 data class MatchShotWinRateSummary(
     // Total match shots across all categories in the period.
     val totalMatchShots: Int,
@@ -314,16 +314,16 @@ data class MatchShotWinRateSummary(
     val totalWonShots: Int,
     // Winrate for serves.
     val serve: ShotTypeWinRate,
-    // True receive-point winrate when receiving the server's serve (includes aces and serve faults).
+    // True receive-point winrate when receiving the server's serve (includes failed receives and opponent serve faults).
     val receive: ShotTypeWinRate,
     // Winrate across all non-serve rally shots.
     val rally: ShotTypeWinRate,
-    // Untouched serve ace rate out of decided serve points.
-    val serveAce: ShotTypeWinRate,
+    // Unreturned serve rate (untouched aces + failed opponent receives) out of decided serve points.
+    val serveUnreturned: ShotTypeWinRate,
     // Serve fault/miss rate out of decided serve points.
     val serveFault: ShotTypeWinRate,
-    // Untouched opponent ace rate conceded out of decided receive points.
-    val receiveAce: ShotTypeWinRate,
+    // Failed receive rate conceded (untouched + touched-and-missed) out of decided receive points.
+    val receiveError: ShotTypeWinRate,
     // Opponent serve fault/miss rate out of decided receive points.
     val receiveOpponentFault: ShotTypeWinRate,
     // Point winrate for points ending within 3 total shots (1..3).
@@ -357,9 +357,9 @@ data class MatchShotWinRateSummary(
             serve = ShotTypeWinRate(0, 0, 0),
             receive = ShotTypeWinRate(0, 0, 0),
             rally = ShotTypeWinRate(0, 0, 0),
-            serveAce = ShotTypeWinRate(0, 0, 0),
+            serveUnreturned = ShotTypeWinRate(0, 0, 0),
             serveFault = ShotTypeWinRate(0, 0, 0),
-            receiveAce = ShotTypeWinRate(0, 0, 0),
+            receiveError = ShotTypeWinRate(0, 0, 0),
             receiveOpponentFault = ShotTypeWinRate(0, 0, 0),
             within3Shots = ShotTypeWinRate(0, 0, 0),
             within5Shots = ShotTypeWinRate(0, 0, 0),
@@ -399,9 +399,9 @@ data class MatchShotWinRateSummary(
                 shotWins = shotWins,
                 serve = ShotTypeWinRate(serveTotal, serveDecided, serveWon),
                 receive = ShotTypeWinRate(pointWins.receiveTotalPoints, pointWins.receiveTotalPoints, pointWins.receiveWonPoints),
-                serveAce = ShotTypeWinRate(pointWins.serveTotalPoints, pointWins.serveTotalPoints, pointWins.serveAceCount),
+                serveUnreturned = ShotTypeWinRate(pointWins.serveTotalPoints, pointWins.serveTotalPoints, pointWins.serveUnreturnedCount),
                 serveFault = ShotTypeWinRate(pointWins.serveTotalPoints, pointWins.serveTotalPoints, pointWins.serveFaultCount),
-                receiveAce = ShotTypeWinRate(pointWins.receiveTotalPoints, pointWins.receiveTotalPoints, pointWins.receiveAceCount),
+                receiveError = ShotTypeWinRate(pointWins.receiveTotalPoints, pointWins.receiveTotalPoints, pointWins.receiveErrorCount),
                 receiveOpponentFault = ShotTypeWinRate(pointWins.receiveTotalPoints, pointWins.receiveTotalPoints, pointWins.receiveOpponentFaultCount),
                 within3 = ShotTypeWinRate(stats.within3Count, stats.within3Count, pointWins.within3Won),
                 within5 = ShotTypeWinRate(stats.within5Count, stats.within5Count, pointWins.within5Won),
@@ -425,7 +425,7 @@ data class MatchShotWinRateSummary(
             }
             val oppServeTotal = matchPointWins.receiveTotalPoints
             val oppServeWon = (oppServeTotal - matchPointWins.receiveWonPoints).coerceAtLeast(0)
-            val oppServeAce = matchPointWins.receiveAceCount
+            val oppServeUnreturned = matchPointWins.receiveErrorCount
             val oppServeFault = matchPointWins.receiveOpponentFaultCount
             val oppServeDecided = maxOf(opponentShotWins.serveDecidedShots, oppServeTotal)
             val oppServeTotalShots = maxOf(opponentStats.serveCount, oppServeDecided)
@@ -436,7 +436,7 @@ data class MatchShotWinRateSummary(
             }
             val oppReceiveTotal = matchPointWins.serveTotalPoints
             val oppReceiveWon = (oppReceiveTotal - matchPointWins.serveWonPoints).coerceAtLeast(0)
-            val oppReceiveAce = matchPointWins.serveAceCount
+            val oppReceiveError = matchPointWins.serveUnreturnedCount
             val oppReceiveOpponentFault = matchPointWins.serveFaultCount
 
             return buildSummary(
@@ -447,9 +447,9 @@ data class MatchShotWinRateSummary(
                 shotWins = opponentShotWins,
                 serve = ShotTypeWinRate(oppServeTotalShots, oppServeDecided, oppServeWonShots),
                 receive = ShotTypeWinRate(oppReceiveTotal, oppReceiveTotal, oppReceiveWon),
-                serveAce = ShotTypeWinRate(oppServeTotal, oppServeTotal, oppServeAce),
+                serveUnreturned = ShotTypeWinRate(oppServeTotal, oppServeTotal, oppServeUnreturned),
                 serveFault = ShotTypeWinRate(oppServeTotal, oppServeTotal, oppServeFault),
-                receiveAce = ShotTypeWinRate(oppReceiveTotal, oppReceiveTotal, oppReceiveAce),
+                receiveError = ShotTypeWinRate(oppReceiveTotal, oppReceiveTotal, oppReceiveError),
                 receiveOpponentFault = ShotTypeWinRate(oppReceiveTotal, oppReceiveTotal, oppReceiveOpponentFault),
                 within3 = ShotTypeWinRate(matchStats.within3Count, matchStats.within3Count, (matchStats.within3Count - matchPointWins.within3Won).coerceAtLeast(0)),
                 within5 = ShotTypeWinRate(matchStats.within5Count, matchStats.within5Count, (matchStats.within5Count - matchPointWins.within5Won).coerceAtLeast(0)),
@@ -466,9 +466,9 @@ data class MatchShotWinRateSummary(
             shotWins: ShotCategoryWinStatsEmbedded,
             serve: ShotTypeWinRate,
             receive: ShotTypeWinRate,
-            serveAce: ShotTypeWinRate,
+            serveUnreturned: ShotTypeWinRate,
             serveFault: ShotTypeWinRate,
-            receiveAce: ShotTypeWinRate,
+            receiveError: ShotTypeWinRate,
             receiveOpponentFault: ShotTypeWinRate,
             within3: ShotTypeWinRate,
             within5: ShotTypeWinRate,
@@ -481,9 +481,9 @@ data class MatchShotWinRateSummary(
             serve = serve,
             receive = receive,
             rally = ShotTypeWinRate(stats.totalRallyShots, shotWins.rallyDecidedShots, shotWins.rallyWonShots),
-            serveAce = serveAce,
+            serveUnreturned = serveUnreturned,
             serveFault = serveFault,
-            receiveAce = receiveAce,
+            receiveError = receiveError,
             receiveOpponentFault = receiveOpponentFault,
             within3Shots = within3,
             within5Shots = within5,

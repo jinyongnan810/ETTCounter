@@ -207,15 +207,15 @@ data class SessionStatsEmbedded(
     }
 }
 
-// Point-level serve, receive, ace, fault, and rally-length win counts for a multiplayer match.
+// Point-level serve, receive, fault, and rally-length win counts for a multiplayer match.
 data class PointWinStatsEmbedded(
     val serveTotalPoints: Int = 0,
     val serveWonPoints: Int = 0,
-    val serveAceCount: Int = 0,
+    val serveUnreturnedCount: Int = 0,
     val serveFaultCount: Int = 0,
     val receiveTotalPoints: Int = 0,
     val receiveWonPoints: Int = 0,
-    val receiveAceCount: Int = 0,
+    val receiveErrorCount: Int = 0,
     val receiveOpponentFaultCount: Int = 0,
     val within3Won: Int = 0,
     val within5Won: Int = 0,
@@ -226,11 +226,11 @@ data class PointWinStatsEmbedded(
     fun mergeWith(delta: PointWinStatsEmbedded): PointWinStatsEmbedded = PointWinStatsEmbedded(
         serveTotalPoints = serveTotalPoints + delta.serveTotalPoints,
         serveWonPoints = serveWonPoints + delta.serveWonPoints,
-        serveAceCount = serveAceCount + delta.serveAceCount,
+        serveUnreturnedCount = serveUnreturnedCount + delta.serveUnreturnedCount,
         serveFaultCount = serveFaultCount + delta.serveFaultCount,
         receiveTotalPoints = receiveTotalPoints + delta.receiveTotalPoints,
         receiveWonPoints = receiveWonPoints + delta.receiveWonPoints,
-        receiveAceCount = receiveAceCount + delta.receiveAceCount,
+        receiveErrorCount = receiveErrorCount + delta.receiveErrorCount,
         receiveOpponentFaultCount = receiveOpponentFaultCount + delta.receiveOpponentFaultCount,
         within3Won = within3Won + delta.within3Won,
         within5Won = within5Won + delta.within5Won,
@@ -244,20 +244,23 @@ data class PointWinStatsEmbedded(
         localWon: Boolean,
         totalShotCount: Int,
         receiverHitCount: Int = if (totalShotCount <= 1) 0 else 1
-    ): PointWinStatsEmbedded = PointWinStatsEmbedded(
-        serveTotalPoints = serveTotalPoints + if (isLocalServe) 1 else 0,
-        serveWonPoints = serveWonPoints + if (isLocalServe && localWon) 1 else 0,
-        serveAceCount = serveAceCount + if (isLocalServe && receiverHitCount == 0 && totalShotCount == 1 && localWon) 1 else 0,
-        serveFaultCount = serveFaultCount + if (isLocalServe && receiverHitCount == 0 && !localWon) 1 else 0,
-        receiveTotalPoints = receiveTotalPoints + if (!isLocalServe) 1 else 0,
-        receiveWonPoints = receiveWonPoints + if (!isLocalServe && localWon) 1 else 0,
-        receiveAceCount = receiveAceCount + if (!isLocalServe && receiverHitCount == 0 && totalShotCount == 1 && !localWon) 1 else 0,
-        receiveOpponentFaultCount = receiveOpponentFaultCount + if (!isLocalServe && receiverHitCount == 0 && localWon) 1 else 0,
-        within3Won = within3Won + if (localWon && totalShotCount in 1..3) 1 else 0,
-        within5Won = within5Won + if (localWon && totalShotCount in 1..5) 1 else 0,
-        fiveToNineWon = fiveToNineWon + if (localWon && totalShotCount in 5..9) 1 else 0,
-        tenPlusWon = tenPlusWon + if (localWon && totalShotCount >= 10) 1 else 0
-    )
+    ): PointWinStatsEmbedded {
+        val serverHitCount = totalShotCount - receiverHitCount
+        return PointWinStatsEmbedded(
+            serveTotalPoints = serveTotalPoints + if (isLocalServe) 1 else 0,
+            serveWonPoints = serveWonPoints + if (isLocalServe && localWon) 1 else 0,
+            serveUnreturnedCount = serveUnreturnedCount + if (isLocalServe && serverHitCount == 1 && localWon) 1 else 0,
+            serveFaultCount = serveFaultCount + if (isLocalServe && receiverHitCount == 0 && !localWon) 1 else 0,
+            receiveTotalPoints = receiveTotalPoints + if (!isLocalServe) 1 else 0,
+            receiveWonPoints = receiveWonPoints + if (!isLocalServe && localWon) 1 else 0,
+            receiveErrorCount = receiveErrorCount + if (!isLocalServe && serverHitCount == 1 && !localWon) 1 else 0,
+            receiveOpponentFaultCount = receiveOpponentFaultCount + if (!isLocalServe && receiverHitCount == 0 && localWon) 1 else 0,
+            within3Won = within3Won + if (localWon && totalShotCount in 1..3) 1 else 0,
+            within5Won = within5Won + if (localWon && totalShotCount in 1..5) 1 else 0,
+            fiveToNineWon = fiveToNineWon + if (localWon && totalShotCount in 5..9) 1 else 0,
+            tenPlusWon = tenPlusWon + if (localWon && totalShotCount >= 10) 1 else 0
+        )
+    }
 }
 
 // Per-category decided and won shot counts embedded on matches for local and opponent POVs.
@@ -498,7 +501,7 @@ data class MatchEntity(
     val endedAtMs: Long,
     // Local player's aggregated shot, speed, spin, category, and rally-length metrics.
     @Embedded val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
-    // Local player's point-level serve, receive, ace, and rally-length win metrics.
+    // Local player's point-level serve, receive, fault, and rally-length win metrics.
     @Embedded val pointWins: PointWinStatsEmbedded = PointWinStatsEmbedded(),
     // Local player's per-category decided/won shot counts.
     @Embedded val shotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded(),

@@ -179,11 +179,10 @@
     <string name="empty_match_winrates">この期間の試合ショット記録はまだありません（フリー練習は除外されます）。</string>
     <string name="empty_match_winrates_undecided">試合ショット %1$d球を記録済み（ポイント勝敗の判定待ち）。</string>
     <string name="winrate_kpi_serve">サーブ得点率</string>
-    <string name="winrate_kpi_serve_sub">エース %1$.0f%%</string>
-    <string name="winrate_kpi_serve_ace_count">エース %1$d</string>
+    <string name="winrate_kpi_serve_unreturned_count">不返球 %1$d</string>
     <string name="winrate_kpi_serve_fault_count">ミス %1$d</string>
     <string name="winrate_kpi_receive">レシーブ得点率</string>
-    <string name="winrate_kpi_receive_aced_count">被エース %1$d</string>
+    <string name="winrate_kpi_receive_error_count">ミス %1$d</string>
     <string name="winrate_kpi_receive_opp_fault_count">相手ミス %1$d</string>
     <string name="winrate_kpi_short_rally">短期戦 (1〜3打)</string>
     <string name="winrate_kpi_zones">エリア別ラリー勝率</string>
@@ -201,16 +200,16 @@
     <string name="winrate_subgroup_rev_pendulum">逆ペンデュラム</string>
     <string name="winrate_subgroup_straight">縦回転・フラット</string>
     <string name="winrate_group_serve_tier">サーブ回転強度別</string>
-    <string name="winrate_group_rally_length">エース＆打球数別勝率</string>
+    <string name="winrate_group_rally_length">打球数別勝率</string>
     <string name="winrate_group_wing">打球エリア別（ラリー）</string>
     <string name="winrate_group_spin">回転別（ラリー）</string>
     <string name="winrate_group_tier">打法別（ラリー）</string>
     <string name="winrate_label_serve">サーブ</string>
     <string name="winrate_label_receive">レシーブ</string>
     <string name="winrate_label_rally">ラリー打球</string>
-    <string name="winrate_label_serve_ace">サービスエース率</string>
+    <string name="winrate_label_serve_unreturned">相手レシーブミス</string>
     <string name="winrate_label_serve_fault">サーブミス</string>
-    <string name="winrate_label_receive_ace">被サービスエース率</string>
+    <string name="winrate_label_receive_error">レシーブミス</string>
     <string name="winrate_label_receive_opp_fault">相手サーブミス</string>
     <string name="winrate_label_within_3">3球目以内 (1〜3打)</string>
     <string name="winrate_label_within_5">5球目以内 (1〜5打)</string>
@@ -225,20 +224,20 @@
     <string name="winrate_help_rally_title">ラリー打球（打球エリア・回転・打法別）</string>
     <string name="winrate_help_rally_body" formatted="false">決定打だけでなく、その打球エリア（フォア側 / ミドル / バック側）や回転・打法を打ったポイントで最終的に得点できた割合です。例：フォア側 43% (64/150) は、勝敗が決まったポイントで打ったフォア側150球のうち、64球が得点したポイント内の打球だったことを意味します。</string>
     <string name="winrate_help_serve_title">サーブ</string>
-    <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（エース・レシーブミス・3球目以降のラリー得点を含む）そのものです。サーブは打球エリア・回転・打法別の集計には含まれません。</string>
+    <string name="winrate_help_serve_body" formatted="false">1ポイントにつきサーブは1球のため、サーブ勝率は自分のサーブ権での得点率（相手のレシーブミス・サーブミス・3球目以降のラリー得点を含む）そのものです。サーブは打球エリア・回転・打法別の集計には含まれません。</string>
     <string name="winrate_help_receive_title">レシーブ</string>
-    <string name="winrate_help_receive_body" formatted="false">レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点も含まれます。</string>
+    <string name="winrate_help_receive_body" formatted="false">レシーブ勝率は相手のサーブ権での真のポイント得点率です。返球後のラリー勝敗だけでなく、レシーブミス（ノータッチおよび返球失敗）、相手のサーブミスによる得点も含まれます。</string>
     <string name="winrate_help_serve_type_title">サーブ種別＆回転強度</string>
     <string name="winrate_help_serve_type_body" formatted="false">サーブは 20 回転/秒以上をしきい値として、ペンデュラム（順横）・逆ペンデュラム（逆横）・縦回転/フラットの 9 種類に分類し、各軸の最大回転数から回転強度（軽・中回転 20〜40 / 強回転 40+ 回転/秒）も集計します。なお、ボール回転のみのログではラケット角度が判別できないため、フック/YGサーブはペンデュラム、バック/トマホークサーブは逆ペンデュラムに含まれます。</string>
-    <string name="winrate_help_rally_length_title">エース・サーブミス＆打球数別勝率</string>
-    <string name="winrate_help_rally_length_body" formatted="false">サービスエース率は自分のサーブ権におけるノータッチエース率、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、被サービスエース率は相手サーブ権でのノータッチ被エース率、相手サーブミスは相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
+    <string name="winrate_help_rally_length_title">サーブ・レシーブ結果＆打球数別勝率</string>
+    <string name="winrate_help_rally_length_body" formatted="false">相手レシーブミスは自分のサーブ権で相手が返球できなかった割合（ノータッチおよび返球失敗）、サーブミスは相手が触れる前に失点したフォルト（ネット・オーバー・トスフォルト・空振り）の割合、レシーブミスは相手サーブ権で自分が返球できなかった割合（ノータッチおよび返球失敗）、相手サーブミスは相手のサーブミス・フォルトによる得点率を示します。「3球目以内」「5球目以内」「5〜9球」「10球以上」は、双方の合計打球数に応じたポイント勝率です。</string>
 
     <!-- Stat Tooltips -->
     <string name="tooltip_serve">トス直後に打たれたサーブ打球（練習サーブを含む）。ラリーの打球エリア・回転・打法別集計からは除外されます。</string>
-    <string name="tooltip_receive">相手サーブを受ける側のポイント勝率です。返球後のラリー、レシーブミス、ノータッチのエース失点、相手のサーブミスによる得点を含みます。</string>
-    <string name="tooltip_serve_ace">自分のサーブ権ポイントのうち、相手が触れなかったサービスエース（合計1打・得点）の割合。</string>
+    <string name="tooltip_receive">相手サーブを受ける側のポイント勝率です。返球後のラリー、レシーブミス（ノータッチおよび返球失敗）、相手のサーブミスによる得点を含みます。</string>
+    <string name="tooltip_serve_unreturned">自分のサーブ権ポイントのうち、相手が返球できなかった（ノータッチまたは触れて失敗した）割合と回数。</string>
     <string name="tooltip_serve_fault">自分のサーブ権ポイントのうち、相手が触れる前に失点したサーブミス・フォルト（ネット・オーバー・トスフォルト・空振り）の割合と回数。</string>
-    <string name="tooltip_receive_ace">相手のサーブ権ポイントのうち、自分が触れなかった被サービスエース（合計1打・失点）の割合。</string>
+    <string name="tooltip_receive_error">相手のサーブ権ポイントのうち、自分が返球できなかった（ノータッチまたは触れて失敗した）割合と回数。</string>
     <string name="tooltip_receive_opp_fault">相手のサーブ権ポイントのうち、相手のサーブミス・フォルト（ネット・オーバー・自陣エッジ跳ね返り・空振り）によって得点した割合と回数。</string>
     <string name="tooltip_within_3">双方の合計打球数が 1〜3 打で決着したポイント（サーブ・レシーブ・3球目攻撃など）の勝率。</string>
     <string name="tooltip_within_5">双方の合計打球数が 1〜5 打で決着したポイントの勝率。</string>

@@ -38,11 +38,11 @@ class StatsModelsTest {
         val pointWins = PointWinStatsEmbedded(
             serveTotalPoints = 8,
             serveWonPoints = 6,
-            serveAceCount = 2,
+            serveUnreturnedCount = 2,
             serveFaultCount = 1,
             receiveTotalPoints = 10,
             receiveWonPoints = 4,
-            receiveAceCount = 3,
+            receiveErrorCount = 3,
             receiveOpponentFaultCount = 2,
             within3Won = 6,
             within5Won = 7,
@@ -99,12 +99,12 @@ class StatsModelsTest {
         assertEquals(18, summary.rally.wonShots)
         assertEquals(56.25f, summary.rally.winRatePct, 0.01f)
 
-        // Aces, Faults & Rally Length
-        assertEquals(25f, summary.serveAce.winRatePct, 0.01f)
+        // Unreturned Serves, Faults & Rally Length
+        assertEquals(25f, summary.serveUnreturned.winRatePct, 0.01f)
         assertEquals(1, summary.serveFault.wonShots)
         assertEquals(8, summary.serveFault.decidedShots)
         assertEquals(12.5f, summary.serveFault.winRatePct, 0.01f)
-        assertEquals(30f, summary.receiveAce.winRatePct, 0.01f)
+        assertEquals(30f, summary.receiveError.winRatePct, 0.01f)
         assertEquals(2, summary.receiveOpponentFault.wonShots)
         assertEquals(10, summary.receiveOpponentFault.decidedShots)
         assertEquals(20f, summary.receiveOpponentFault.winRatePct, 0.01f)
@@ -152,12 +152,12 @@ class StatsModelsTest {
         assertEquals(8, oppSummary.receive.decidedShots)
         assertEquals(2, oppSummary.receive.wonShots)
         assertEquals(25f, oppSummary.receive.winRatePct, 0.01f)
-        // Opponent serve aces = local receive aces (3 / 10 = 30%), opponent serve faults = local receiveOpponentFaultCount (2 / 10 = 20%)
-        assertEquals(30f, oppSummary.serveAce.winRatePct, 0.01f)
+        // Opponent unreturned serves = local receive errors (3 / 10 = 30%), opponent serve faults = local receiveOpponentFaultCount (2 / 10 = 20%)
+        assertEquals(30f, oppSummary.serveUnreturned.winRatePct, 0.01f)
         assertEquals(2, oppSummary.serveFault.wonShots)
         assertEquals(10, oppSummary.serveFault.decidedShots)
         assertEquals(20f, oppSummary.serveFault.winRatePct, 0.01f)
-        assertEquals(25f, oppSummary.receiveAce.winRatePct, 0.01f)
+        assertEquals(25f, oppSummary.receiveError.winRatePct, 0.01f)
         assertEquals(1, oppSummary.receiveOpponentFault.wonShots)
         assertEquals(8, oppSummary.receiveOpponentFault.decidedShots)
         assertEquals(12.5f, oppSummary.receiveOpponentFault.winRatePct, 0.01f)

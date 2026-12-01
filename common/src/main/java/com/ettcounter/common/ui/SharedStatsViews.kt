@@ -813,8 +813,8 @@ fun MatchShotWinRatesCard(
                                         subtitle = null,
                                         subtitleContent = if (winRates.serve.decidedShots > 0) {
                                             {
-                                                ServeAceFaultSubtitle(
-                                                    aceCount = winRates.serveAce.wonShots,
+                                                ServeUnreturnedFaultSubtitle(
+                                                    unreturnedCount = winRates.serveUnreturned.wonShots,
                                                     faultCount = winRates.serveFault.wonShots
                                                 )
                                             }
@@ -828,8 +828,8 @@ fun MatchShotWinRatesCard(
                                         subtitle = null,
                                         subtitleContent = if (winRates.receive.decidedShots > 0) {
                                             {
-                                                ReceiveAceFaultSubtitle(
-                                                    acedCount = winRates.receiveAce.wonShots,
+                                                ReceiveErrorFaultSubtitle(
+                                                    errorCount = winRates.receiveError.wonShots,
                                                     oppFaultCount = winRates.receiveOpponentFault.wonShots
                                                 )
                                             }
@@ -873,8 +873,8 @@ fun MatchShotWinRatesCard(
                                     subtitle = null,
                                     subtitleContent = if (winRates.serve.decidedShots > 0) {
                                         {
-                                            ServeAceFaultSubtitle(
-                                                aceCount = winRates.serveAce.wonShots,
+                                            ServeUnreturnedFaultSubtitle(
+                                                unreturnedCount = winRates.serveUnreturned.wonShots,
                                                 faultCount = winRates.serveFault.wonShots
                                             )
                                         }
@@ -888,8 +888,8 @@ fun MatchShotWinRatesCard(
                                     subtitle = null,
                                     subtitleContent = if (winRates.receive.decidedShots > 0) {
                                         {
-                                            ReceiveAceFaultSubtitle(
-                                                acedCount = winRates.receiveAce.wonShots,
+                                            ReceiveErrorFaultSubtitle(
+                                                errorCount = winRates.receiveError.wonShots,
                                                 oppFaultCount = winRates.receiveOpponentFault.wonShots
                                             )
                                         }
@@ -1142,10 +1142,10 @@ fun MatchShotWinRatesCard(
                                                         tooltip = stringResource(R.string.tooltip_rally)
                                                     ),
                                                     WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_serve_ace),
+                                                        label = stringResource(R.string.winrate_label_serve_unreturned),
                                                         accent = EttColors.Forehand,
-                                                        stats = winRates.serveAce,
-                                                        tooltip = stringResource(R.string.tooltip_serve_ace),
+                                                        stats = winRates.serveUnreturned,
+                                                        tooltip = stringResource(R.string.tooltip_serve_unreturned),
                                                         overrideBarColor = EttColors.Forehand
                                                     ),
                                                     WinRateItem(
@@ -1156,11 +1156,11 @@ fun MatchShotWinRatesCard(
                                                         overrideBarColor = if (winRates.serveFault.wonShots > 0) EttColors.Error else EttColors.Forehand
                                                     ),
                                                     WinRateItem(
-                                                        label = stringResource(R.string.winrate_label_receive_ace),
+                                                        label = stringResource(R.string.winrate_label_receive_error),
                                                         accent = EttColors.Error,
-                                                        stats = winRates.receiveAce,
-                                                        tooltip = stringResource(R.string.tooltip_receive_ace),
-                                                        overrideBarColor = if (winRates.receiveAce.wonShots > 0) EttColors.Error else EttColors.Forehand
+                                                        stats = winRates.receiveError,
+                                                        tooltip = stringResource(R.string.tooltip_receive_error),
+                                                        overrideBarColor = if (winRates.receiveError.wonShots > 0) EttColors.Error else EttColors.Forehand
                                                     ),
                                                     WinRateItem(
                                                         label = stringResource(R.string.winrate_label_receive_opp_fault),
@@ -1247,23 +1247,23 @@ private fun MatchWinRateOverallBadge(winRates: MatchShotWinRateSummary) {
 }
 
 @Composable
-private fun ServeAceFaultSubtitle(
-    aceCount: Int,
+private fun ServeUnreturnedFaultSubtitle(
+    unreturnedCount: Int,
     faultCount: Int
 ) = KpiTwoStatSubtitle(
-    firstText = stringResource(R.string.winrate_kpi_serve_ace_count, aceCount),
-    firstColor = if (aceCount > 0) EttColors.Forehand else EttColors.TextSecondary,
+    firstText = stringResource(R.string.winrate_kpi_serve_unreturned_count, unreturnedCount),
+    firstColor = if (unreturnedCount > 0) EttColors.Forehand else EttColors.TextSecondary,
     secondText = stringResource(R.string.winrate_kpi_serve_fault_count, faultCount),
     secondColor = if (faultCount > 0) EttColors.Error else EttColors.TextSecondary
 )
 
 @Composable
-private fun ReceiveAceFaultSubtitle(
-    acedCount: Int,
+private fun ReceiveErrorFaultSubtitle(
+    errorCount: Int,
     oppFaultCount: Int
 ) = KpiTwoStatSubtitle(
-    firstText = stringResource(R.string.winrate_kpi_receive_aced_count, acedCount),
-    firstColor = if (acedCount > 0) EttColors.Error else EttColors.TextSecondary,
+    firstText = stringResource(R.string.winrate_kpi_receive_error_count, errorCount),
+    firstColor = if (errorCount > 0) EttColors.Error else EttColors.TextSecondary,
     secondText = stringResource(R.string.winrate_kpi_receive_opp_fault_count, oppFaultCount),
     secondColor = if (oppFaultCount > 0) EttColors.Forehand else EttColors.TextSecondary
 )

@@ -194,8 +194,8 @@ struct MatchShotWinRatesCard: View {
         ) {
             if winRates.serve.decidedShots > 0 {
                 KpiTwoStatSubtitle(
-                    firstText: L10n.format("winrate_kpi_serve_ace_count", Int64(winRates.serveAce.wonShots)),
-                    firstColor: winRates.serveAce.wonShots > 0 ? EttColors.forehand : EttColors.textSecondary,
+                    firstText: L10n.format("winrate_kpi_serve_unreturned_count", Int64(winRates.serveUnreturned.wonShots)),
+                    firstColor: winRates.serveUnreturned.wonShots > 0 ? EttColors.forehand : EttColors.textSecondary,
                     secondText: L10n.format("winrate_kpi_serve_fault_count", Int64(winRates.serveFault.wonShots)),
                     secondColor: winRates.serveFault.wonShots > 0 ? EttColors.error : EttColors.textSecondary
                 )
@@ -209,8 +209,8 @@ struct MatchShotWinRatesCard: View {
         ) {
             if winRates.receive.decidedShots > 0 {
                 KpiTwoStatSubtitle(
-                    firstText: L10n.format("winrate_kpi_receive_aced_count", Int64(winRates.receiveAce.wonShots)),
-                    firstColor: winRates.receiveAce.wonShots > 0 ? EttColors.error : EttColors.textSecondary,
+                    firstText: L10n.format("winrate_kpi_receive_error_count", Int64(winRates.receiveError.wonShots)),
+                    firstColor: winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.textSecondary,
                     secondText: L10n.format("winrate_kpi_receive_opp_fault_count", Int64(winRates.receiveOpponentFault.wonShots)),
                     secondColor: winRates.receiveOpponentFault.wonShots > 0 ? EttColors.forehand : EttColors.textSecondary
                 )
@@ -375,9 +375,9 @@ struct MatchShotWinRatesCard: View {
                     .winRate(label: L10n.string("winrate_label_serve"), accent: EttColors.middle, stats: winRates.serve, tooltip: L10n.string("tooltip_serve")),
                     .winRate(label: L10n.string("winrate_label_receive"), accent: EttColors.backhand, stats: winRates.receive, tooltip: L10n.string("tooltip_receive")),
                     .winRate(label: L10n.string("winrate_label_rally"), accent: EttColors.textPrimary, stats: winRates.rally, tooltip: L10n.string("tooltip_rally")),
-                    .winRate(label: L10n.string("winrate_label_serve_ace"), accent: EttColors.forehand, stats: winRates.serveAce, tooltip: L10n.string("tooltip_serve_ace"), overrideBarColor: EttColors.forehand),
+                    .winRate(label: L10n.string("winrate_label_serve_unreturned"), accent: EttColors.forehand, stats: winRates.serveUnreturned, tooltip: L10n.string("tooltip_serve_unreturned"), overrideBarColor: EttColors.forehand),
                     .winRate(label: L10n.string("winrate_label_serve_fault"), accent: EttColors.error, stats: winRates.serveFault, tooltip: L10n.string("tooltip_serve_fault"), overrideBarColor: winRates.serveFault.wonShots > 0 ? EttColors.error : EttColors.forehand),
-                    .winRate(label: L10n.string("winrate_label_receive_ace"), accent: EttColors.error, stats: winRates.receiveAce, tooltip: L10n.string("tooltip_receive_ace"), overrideBarColor: winRates.receiveAce.wonShots > 0 ? EttColors.error : EttColors.forehand),
+                    .winRate(label: L10n.string("winrate_label_receive_error"), accent: EttColors.error, stats: winRates.receiveError, tooltip: L10n.string("tooltip_receive_error"), overrideBarColor: winRates.receiveError.wonShots > 0 ? EttColors.error : EttColors.forehand),
                     .winRate(label: L10n.string("winrate_label_receive_opp_fault"), accent: EttColors.forehand, stats: winRates.receiveOpponentFault, tooltip: L10n.string("tooltip_receive_opp_fault"), overrideBarColor: EttColors.forehand),
                 ]
             )

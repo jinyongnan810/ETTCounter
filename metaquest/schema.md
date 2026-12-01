@@ -106,7 +106,7 @@ Stores multiplayer matches parsed from `MatchCreated`, `MatchFinished`, and `Sna
 - **Metadata:** `opponentName`, `opponentElo`, `opponentHand`, `isRanked`, `isWinner`, `localSetsWon`, `opponentSetsWon`, `roundScores` (normalized `local-opponent` scores such as `"11-8, 11-9"`), `startedAtMs`, `endedAtMs`.
 - **Local Embedded Blocks:**
   - `SessionStatsEmbedded` (same columns as `free_practice_days`)
-  - `PointWinStatsEmbedded`: `serveTotalPoints`, `serveWonPoints`, `serveAceCount`, `serveFaultCount`, `receiveTotalPoints`, `receiveWonPoints`, `receiveAceCount`, `receiveOpponentFaultCount`, `within3Won`, `within5Won`, `fiveToNineWon`, `tenPlusWon`
+  - `PointWinStatsEmbedded`: `serveTotalPoints`, `serveWonPoints`, `serveUnreturnedCount`, `serveFaultCount`, `receiveTotalPoints`, `receiveWonPoints`, `receiveErrorCount`, `receiveOpponentFaultCount`, `within3Won`, `within5Won`, `fiveToNineWon`, `tenPlusWon`
   - `ShotCategoryWinStatsEmbedded`: `(decidedShots, wonShots)` counters for `serve`, `rally`, `Wing` (3), `SpinType` (3), `ServeType` (9), `ServeSpinTier` (3), and `StrokeTier` (6)
 - **Opponent Embedded Blocks (`opp_` prefix):**
-  - `opp_SessionStatsEmbedded` and `opp_ShotCategoryWinStatsEmbedded` (point-level serve/receive/ace/rally-length win rates for the Opponent POV are computed directly as the zero-sum complement of `pointWins` and `stats`).
+  - `opp_SessionStatsEmbedded` and `opp_ShotCategoryWinStatsEmbedded` (point-level serve/receive/fault/rally-length win rates for the Opponent POV are computed directly as the zero-sum complement of `pointWins` and `stats`).

@@ -166,11 +166,11 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
 nonisolated struct PointWinStats: Codable, Sendable, Equatable {
     var serveTotalPoints: Int = 0
     var serveWonPoints: Int = 0
-    var serveAceCount: Int = 0
+    var serveUnreturnedCount: Int = 0
     var serveFaultCount: Int = 0
     var receiveTotalPoints: Int = 0
     var receiveWonPoints: Int = 0
-    var receiveAceCount: Int = 0
+    var receiveErrorCount: Int = 0
     var receiveOpponentFaultCount: Int = 0
     var within3Won: Int = 0
     var within5Won: Int = 0
@@ -181,11 +181,11 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
         PointWinStats(
             serveTotalPoints: serveTotalPoints + delta.serveTotalPoints,
             serveWonPoints: serveWonPoints + delta.serveWonPoints,
-            serveAceCount: serveAceCount + delta.serveAceCount,
+            serveUnreturnedCount: serveUnreturnedCount + delta.serveUnreturnedCount,
             serveFaultCount: serveFaultCount + delta.serveFaultCount,
             receiveTotalPoints: receiveTotalPoints + delta.receiveTotalPoints,
             receiveWonPoints: receiveWonPoints + delta.receiveWonPoints,
-            receiveAceCount: receiveAceCount + delta.receiveAceCount,
+            receiveErrorCount: receiveErrorCount + delta.receiveErrorCount,
             receiveOpponentFaultCount: receiveOpponentFaultCount + delta.receiveOpponentFaultCount,
             within3Won: within3Won + delta.within3Won,
             within5Won: within5Won + delta.within5Won,
@@ -201,14 +201,15 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
         receiverHitCount: Int? = nil
     ) -> PointWinStats {
         let effectiveReceiverHits = receiverHitCount ?? (totalShotCount <= 1 ? 0 : 1)
+        let serverHitCount = totalShotCount - effectiveReceiverHits
         return PointWinStats(
             serveTotalPoints: serveTotalPoints + (isLocalServe ? 1 : 0),
             serveWonPoints: serveWonPoints + (isLocalServe && localWon ? 1 : 0),
-            serveAceCount: serveAceCount + (isLocalServe && effectiveReceiverHits == 0 && totalShotCount == 1 && localWon ? 1 : 0),
+            serveUnreturnedCount: serveUnreturnedCount + (isLocalServe && serverHitCount == 1 && localWon ? 1 : 0),
             serveFaultCount: serveFaultCount + (isLocalServe && effectiveReceiverHits == 0 && !localWon ? 1 : 0),
             receiveTotalPoints: receiveTotalPoints + (!isLocalServe ? 1 : 0),
             receiveWonPoints: receiveWonPoints + (!isLocalServe && localWon ? 1 : 0),
-            receiveAceCount: receiveAceCount + (!isLocalServe && effectiveReceiverHits == 0 && totalShotCount == 1 && !localWon ? 1 : 0),
+            receiveErrorCount: receiveErrorCount + (!isLocalServe && serverHitCount == 1 && !localWon ? 1 : 0),
             receiveOpponentFaultCount: receiveOpponentFaultCount + (!isLocalServe && effectiveReceiverHits == 0 && localWon ? 1 : 0),
             within3Won: within3Won + (localWon && (1 ... 3).contains(totalShotCount) ? 1 : 0),
             within5Won: within5Won + (localWon && (1 ... 5).contains(totalShotCount) ? 1 : 0),
@@ -598,9 +599,9 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
     let serve: ShotTypeWinRate
     let receive: ShotTypeWinRate
     let rally: ShotTypeWinRate
-    let serveAce: ShotTypeWinRate
+    let serveUnreturned: ShotTypeWinRate
     let serveFault: ShotTypeWinRate
-    let receiveAce: ShotTypeWinRate
+    let receiveError: ShotTypeWinRate
     let receiveOpponentFault: ShotTypeWinRate
     let within3Shots: ShotTypeWinRate
     let within5Shots: ShotTypeWinRate
@@ -623,9 +624,9 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         serve: .zero,
         receive: .zero,
         rally: .zero,
-        serveAce: .zero,
+        serveUnreturned: .zero,
         serveFault: .zero,
-        receiveAce: .zero,
+        receiveError: .zero,
         receiveOpponentFault: .zero,
         within3Shots: .zero,
         within5Shots: .zero,
@@ -667,20 +668,20 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
                 decidedShots: pointWins.receiveTotalPoints,
                 wonShots: pointWins.receiveWonPoints
             ),
-            serveAce: ShotTypeWinRate(
+            serveUnreturned: ShotTypeWinRate(
                 totalShots: pointWins.serveTotalPoints,
                 decidedShots: pointWins.serveTotalPoints,
-                wonShots: pointWins.serveAceCount
+                wonShots: pointWins.serveUnreturnedCount
             ),
             serveFault: ShotTypeWinRate(
                 totalShots: pointWins.serveTotalPoints,
                 decidedShots: pointWins.serveTotalPoints,
                 wonShots: pointWins.serveFaultCount
             ),
-            receiveAce: ShotTypeWinRate(
+            receiveError: ShotTypeWinRate(
                 totalShots: pointWins.receiveTotalPoints,
                 decidedShots: pointWins.receiveTotalPoints,
-                wonShots: pointWins.receiveAceCount
+                wonShots: pointWins.receiveErrorCount
             ),
             receiveOpponentFault: ShotTypeWinRate(
                 totalShots: pointWins.receiveTotalPoints,
@@ -724,7 +725,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         }
         let oppServeTotal = matchPointWins.receiveTotalPoints
         let oppServeWon = max(oppServeTotal - matchPointWins.receiveWonPoints, 0)
-        let oppServeAce = matchPointWins.receiveAceCount
+        let oppServeUnreturned = matchPointWins.receiveErrorCount
         let oppServeFault = matchPointWins.receiveOpponentFaultCount
         let oppServeDecided = max(opponentShotWins.serveDecidedShots, oppServeTotal)
         let oppServeTotalShots = max(opponentStats.serveCount, oppServeDecided)
@@ -733,7 +734,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
             : opponentShotWins.serveWonShots
         let oppReceiveTotal = matchPointWins.serveTotalPoints
         let oppReceiveWon = max(oppReceiveTotal - matchPointWins.serveWonPoints, 0)
-        let oppReceiveAce = matchPointWins.serveAceCount
+        let oppReceiveError = matchPointWins.serveUnreturnedCount
         let oppReceiveOpponentFault = matchPointWins.serveFaultCount
 
         return buildSummary(
@@ -744,9 +745,9 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
             shotWins: opponentShotWins,
             serve: ShotTypeWinRate(totalShots: oppServeTotalShots, decidedShots: oppServeDecided, wonShots: oppServeWonShots),
             receive: ShotTypeWinRate(totalShots: oppReceiveTotal, decidedShots: oppReceiveTotal, wonShots: oppReceiveWon),
-            serveAce: ShotTypeWinRate(totalShots: oppServeTotal, decidedShots: oppServeTotal, wonShots: oppServeAce),
+            serveUnreturned: ShotTypeWinRate(totalShots: oppServeTotal, decidedShots: oppServeTotal, wonShots: oppServeUnreturned),
             serveFault: ShotTypeWinRate(totalShots: oppServeTotal, decidedShots: oppServeTotal, wonShots: oppServeFault),
-            receiveAce: ShotTypeWinRate(totalShots: oppReceiveTotal, decidedShots: oppReceiveTotal, wonShots: oppReceiveAce),
+            receiveError: ShotTypeWinRate(totalShots: oppReceiveTotal, decidedShots: oppReceiveTotal, wonShots: oppReceiveError),
             receiveOpponentFault: ShotTypeWinRate(
                 totalShots: oppReceiveTotal,
                 decidedShots: oppReceiveTotal,
@@ -783,9 +784,9 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         shotWins: ShotCategoryWinStats,
         serve: ShotTypeWinRate,
         receive: ShotTypeWinRate,
-        serveAce: ShotTypeWinRate,
+        serveUnreturned: ShotTypeWinRate,
         serveFault: ShotTypeWinRate,
-        receiveAce: ShotTypeWinRate,
+        receiveError: ShotTypeWinRate,
         receiveOpponentFault: ShotTypeWinRate,
         within3: ShotTypeWinRate,
         within5: ShotTypeWinRate,
@@ -803,9 +804,9 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
                 decidedShots: shotWins.rallyDecidedShots,
                 wonShots: shotWins.rallyWonShots
             ),
-            serveAce: serveAce,
+            serveUnreturned: serveUnreturned,
             serveFault: serveFault,
-            receiveAce: receiveAce,
+            receiveError: receiveError,
             receiveOpponentFault: receiveOpponentFault,
             within3Shots: within3,
             within5Shots: within5,
