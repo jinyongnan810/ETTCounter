@@ -1,0 +1,7 @@
+{
+  "description": "ETTCounter は、Meta Quest 版「Eleven Table Tennis」向けの非公式・非営利・オープンソースのコンパニオンアプリです。\n\n同じ Wi-Fi ネットワーク経由で Meta Quest のログファイル共有サーバー（ポート 8090）に接続し、サーブやラリーの打球データ・試合勝率を iPhone や iPad 上で見やすく集計・可視化します。\n\n主な機能:\n・今日のダッシュボード: サーブ＆ラリー打球数、フォア側／ミドル／バック側の打球エリア割合、トップスピン／カット・ツッツキ／フラットの回転タイプ内訳、ラリー速度（平均・最高 m/s）、最大回転数（上・下・横 回転/秒）を一目で確認できます。\n・履歴＆統計: アクティビティヒートマップカレンダーで練習の継続状況を把握し、日別・週別・月別・年別の推移を比較できます。\n・試合詳細と勝率分析: ランク戦・カジュアル戦のスコア、自分と相手の視点（POV）切り替え、サーブ／レシーブ得点率、ラリー長さ別・打球エリア別・回転別・打法別の勝率を詳しく振り返れます。\n・フリー練習詳細: フリー練習のショット内訳やラリー長さの分布（1〜3打／4〜5打／6〜9打／10打以上）を確認できます。\n・完全ローカル保存: アカウント登録・クラウド同期・広告・トラッキングは一切なし。解析した統計データや試合履歴はすべて端末内のみに保存されます。\n\n使い方:\n1. Meta Quest で Eleven Table Tennis を開き、「設定 → 上級 → Logging → Logging Enabled」を有効にします。\n2. 「設定 → 上級 → Network → File Sharing → Start Sharing」を有効にします。\n3. ETTCounter に表示された Quest の IP アドレスを入力し、「接続して同期」をタップします。\n\n免責事項:\nETTCounter は非公式のコンパニオンアプリであり、For Fun Labs、Eleven Table Tennis、または Meta とは一切関係ありません。",
+  "keywords": "卓球,ピンポン,VR,Meta Quest,勝率,分析,サーブ,ラリー,回転,スピード,試合,練習",
+  "marketingUrl": "https://github.com/jinyongnan810/ETTCounter",
+  "promotionalText": "Meta Quest版 Eleven Table Tennis のサーブ・ラリー打球数、回転数、打球速度、試合勝率をローカルWi-Fi経由で自動集計。すべてのデータは端末内のみで安全に管理されます。",
+  "supportUrl": "https://github.com/jinyongnan810/ETTCounter"
+}
