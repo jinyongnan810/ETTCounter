@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1655,11 +1656,15 @@ fun AboutAppDialog(
     }
 }
 
-// Shared bottom section for Settings dialogs: About This App, Privacy Policy GitHub link, and Version footer.
+// Shared bottom section for Settings dialogs: Check for Updates, About This App, Privacy Policy, and Version footer.
 @Composable
 fun SettingsInfoSection(
     versionName: String,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    updateStatusText: String? = null,
+    isCheckingForUpdate: Boolean = false,
+    hasAvailableUpdate: Boolean = false,
+    onCheckForUpdates: (() -> Unit)? = null
 ) {
     val uriHandler = LocalUriHandler.current
     val privacyUrl = stringResource(R.string.privacy_policy_url)
@@ -1668,6 +1673,27 @@ fun SettingsInfoSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (onCheckForUpdates != null) {
+            QuestPillButton(
+                text = stringResource(
+                    if (isCheckingForUpdate) R.string.settings_checking_updates else R.string.settings_check_updates
+                ),
+                icon = Icons.Default.SystemUpdate,
+                onClick = onCheckForUpdates,
+                enabled = !isCheckingForUpdate,
+                variant = if (hasAvailableUpdate) QuestButtonVariant.Accent else QuestButtonVariant.Secondary,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (!updateStatusText.isNullOrBlank()) {
+                Text(
+                    text = updateStatusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasAvailableUpdate) EttColors.Middle else EttColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
         QuestPillButton(
             text = stringResource(R.string.settings_about_button),
             icon = Icons.Outlined.Info,

@@ -6,6 +6,9 @@ import com.ettcounter.common.data.prefs.QuestEndpointStore
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.sync.HttpLogSyncManager
 import com.ettcounter.common.sync.QuestEndpointFormatter
+import com.ettcounter.common.update.ApkUpdateManager
+import com.ettcounter.common.update.AppPlatform
+import com.ettcounter.common.update.AppUpdateChecker
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +45,17 @@ open class CommonEttCounterApplication(
     private val _ipSetupDismissed = MutableStateFlow(false)
     val ipSetupDismissed: StateFlow<Boolean> = _ipSetupDismissed.asStateFlow()
 
+    // Platform distribution target used to resolve the matching GitHub Release APK asset.
+    val appPlatform: AppPlatform = if (requiresRemoteQuestHost) AppPlatform.ANDROID else AppPlatform.METAQUEST
+
     // DataStore wrapper persisting the remote Meta Quest host IP.
     val endpointStore: QuestEndpointStore by lazy { QuestEndpointStore(this) }
+
+    // GitHub Releases update checker (reads latest.json with /releases/latest redirect fallback).
+    val appUpdateChecker: AppUpdateChecker by lazy { AppUpdateChecker() }
+
+    // Downloads release APKs into cacheDir/updates, invokes the package installer, and cleans up cached APKs.
+    val apkUpdateManager: ApkUpdateManager by lazy { ApkUpdateManager(this) }
 
     // Singleton Room database instance for persisted shots, matches, and sessions.
     val database: EttCounterDatabase by lazy { EttCounterDatabase.getInstance(this) }
@@ -60,6 +72,8 @@ open class CommonEttCounterApplication(
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
+            // Ensure any leftover update APK from an earlier install or cancelled flow is cleaned up at startup.
+            ApkUpdateManager.cleanupDownloadedApks(this@CommonEttCounterApplication)
             _diagnosticsDismissed.value = endpointStore.diagnosticsDismissedFlow.first()
             _ipSetupDismissed.value = endpointStore.ipSetupDismissedFlow.first()
             if (requiresRemoteQuestHost) {

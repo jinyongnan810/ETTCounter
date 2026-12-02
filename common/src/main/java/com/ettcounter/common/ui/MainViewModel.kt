@@ -13,7 +13,11 @@ import com.ettcounter.common.data.db.PeriodCountStats
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.sync.QuestEndpointFormatter
+import com.ettcounter.common.update.AppUpdateCheckResult
+import com.ettcounter.common.update.AppUpdateRelease
+import com.ettcounter.common.update.VersionComparator
 import com.ettcounter.common.util.TimeBucketFormatter
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +74,33 @@ sealed interface DayActivitySelection {
     data class FreePractice(val localDate: String) : DayActivitySelection
     // Individual multiplayer match identified by matchId.
     data class Match(val matchId: String) : DayActivitySelection
+}
+
+// UI state machine for the in-app GitHub Release APK updater.
+sealed interface AppUpdateUiState {
+    data object Idle : AppUpdateUiState
+    data object Checking : AppUpdateUiState
+    data class UpToDate(val versionName: String) : AppUpdateUiState
+    data class CheckFailed(val message: String) : AppUpdateUiState
+    data class Available(val release: AppUpdateRelease) : AppUpdateUiState
+    data class Downloading(
+        val release: AppUpdateRelease,
+        val downloadedBytes: Long,
+        val totalBytes: Long?
+    ) : AppUpdateUiState
+    data class NeedsInstallPermission(
+        val release: AppUpdateRelease,
+        val apkFile: File
+    ) : AppUpdateUiState
+    data class ReadyToInstall(
+        val release: AppUpdateRelease,
+        val apkFile: File,
+        val launchAttempted: Boolean = false
+    ) : AppUpdateUiState
+    data class Error(
+        val release: AppUpdateRelease,
+        val message: String
+    ) : AppUpdateUiState
 }
 
 // Combined UI state backing the History & Stats tab.
@@ -194,12 +225,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Indicates whether a foreground or manual log sync is in progress.
     val isSyncing: StateFlow<Boolean> = _isSyncing
 
+    // Current in-app update status and modal dialog state.
+    private val _appUpdateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    val appUpdateState: StateFlow<AppUpdateUiState> = _appUpdateState
+
     // Lock serializing active sync/maintenance job transitions and sync generation tracking.
     private val syncLock = Any()
     private var activeSyncJob: Job? = null
     private var activePipelineJob: Job? = null
     private var foregroundWaitJob: Job? = null
     private var syncGeneration: Long = 0L
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private var hasAttemptedAutoUpdateCheckThisSession: Boolean = false
 
     // Stream of daily stats rows from Room.
     private val dailyStatsFlow = dao.observeDailyStats()
@@ -430,8 +468,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedActivity.value = activity
     }
 
-    // Triggers a foreground sync once initial persisted endpoint configuration has loaded.
+    // Triggers a foreground sync and throttled update check once initial persisted endpoint configuration has loaded.
     fun onForeground() {
+        refreshInstallPermissionOnResume()
+        checkForAppUpdate(manual = false)
         foregroundWaitJob?.cancel()
         foregroundWaitJob = viewModelScope.launch {
             app.awaitInitialEndpointLoaded()
@@ -639,6 +679,201 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             activePipelineJob = job
         }
         job.start()
+    }
+
+    // Manually triggers a GitHub Release version check from Settings, bypassing the foreground throttle and skipped tag.
+    fun checkForUpdatesNow() {
+        checkForAppUpdate(manual = true)
+    }
+
+    // Starts downloading the APK for the currently available (or errored) release.
+    fun startAppUpdateDownload() {
+        val release = when (val current = _appUpdateState.value) {
+            is AppUpdateUiState.Available -> current.release
+            is AppUpdateUiState.Error -> current.release
+            else -> return
+        }
+        if (updateDownloadJob?.isActive == true) return
+        _appUpdateState.value = AppUpdateUiState.Downloading(release, 0L, release.sizeBytes)
+        updateDownloadJob = viewModelScope.launch {
+            try {
+                val apkFile = withContext(Dispatchers.IO) {
+                    app.apkUpdateManager.downloadApk(release) { downloaded, total ->
+                        _appUpdateState.value = AppUpdateUiState.Downloading(release, downloaded, total)
+                    }
+                }
+                if (app.apkUpdateManager.canRequestPackageInstalls()) {
+                    _appUpdateState.value = AppUpdateUiState.ReadyToInstall(release, apkFile, launchAttempted = false)
+                } else {
+                    _appUpdateState.value = AppUpdateUiState.NeedsInstallPermission(release, apkFile)
+                }
+            } catch (ce: CancellationException) {
+                if (_appUpdateState.value is AppUpdateUiState.Downloading) {
+                    _appUpdateState.value = AppUpdateUiState.Available(release)
+                }
+                throw ce
+            } catch (e: Exception) {
+                _appUpdateState.value = AppUpdateUiState.Error(
+                    release = release,
+                    message = e.message ?: "Download failed"
+                )
+            }
+        }
+    }
+
+    // Cancels an active APK download and deletes any temporary partial file.
+    fun cancelAppUpdateDownload() {
+        val current = _appUpdateState.value
+        val release = (current as? AppUpdateUiState.Downloading)?.release
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        viewModelScope.launch(Dispatchers.IO) {
+            app.apkUpdateManager.cleanupDownloadedApks()
+        }
+        _appUpdateState.value = if (release != null) {
+            AppUpdateUiState.Available(release)
+        } else {
+            AppUpdateUiState.Idle
+        }
+    }
+
+    // Marks that the system installer Intent has been launched for ReadyToInstall so LaunchedEffect won't re-fire.
+    fun markInstallerLaunched() {
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.ReadyToInstall && !current.launchAttempted) {
+            _appUpdateState.value = current.copy(launchAttempted = true)
+        }
+    }
+
+    // Resets launchAttempted so the user can re-open the system installer from ReadyToInstall.
+    fun retryLaunchInstaller() {
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.ReadyToInstall) {
+            if (current.apkFile.exists()) {
+                _appUpdateState.value = current.copy(launchAttempted = false)
+            } else {
+                _appUpdateState.value = AppUpdateUiState.Available(current.release)
+            }
+        }
+    }
+
+    // Handles Activity launch failures (for example on restricted Quest OS builds) and cleans up cached APK.
+    fun onInstallLaunchFailed(release: AppUpdateRelease, message: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.apkUpdateManager.cleanupDownloadedApks()
+        }
+        _appUpdateState.value = AppUpdateUiState.Error(release, message)
+    }
+
+    // Checks whether "Install unknown apps" permission was granted after returning from Settings.
+    fun refreshInstallPermissionOnResume() {
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.NeedsInstallPermission && app.apkUpdateManager.canRequestPackageInstalls()) {
+            if (current.apkFile.exists()) {
+                _appUpdateState.value = AppUpdateUiState.ReadyToInstall(
+                    release = current.release,
+                    apkFile = current.apkFile,
+                    launchAttempted = false
+                )
+            } else {
+                _appUpdateState.value = AppUpdateUiState.Available(current.release)
+            }
+        }
+    }
+
+    // Persists the release version as skipped, deletes any cached APK, and closes the update dialog.
+    fun skipCurrentAppUpdate() {
+        val release = extractRelease(_appUpdateState.value)
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _appUpdateState.value = AppUpdateUiState.Idle
+        viewModelScope.launch(Dispatchers.IO) {
+            app.apkUpdateManager.cleanupDownloadedApks()
+            if (release != null) {
+                app.endpointStore.setSkippedUpdateVersion(release.versionName)
+            }
+        }
+    }
+
+    // Dismisses the update dialog (or status banner) and cleans up any cached APK file.
+    fun dismissAppUpdateDialog() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _appUpdateState.value = AppUpdateUiState.Idle
+        viewModelScope.launch(Dispatchers.IO) {
+            app.apkUpdateManager.cleanupDownloadedApks()
+        }
+    }
+
+    private fun checkForAppUpdate(manual: Boolean) {
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.Downloading ||
+            current is AppUpdateUiState.NeedsInstallPermission ||
+            current is AppUpdateUiState.ReadyToInstall
+        ) {
+            return
+        }
+        if (!manual) {
+            if (hasAttemptedAutoUpdateCheckThisSession || current is AppUpdateUiState.Available) return
+        }
+        if (updateCheckJob?.isActive == true) return
+
+        updateCheckJob = viewModelScope.launch {
+            if (!manual) {
+                val lastCheckMillis = withContext(Dispatchers.IO) {
+                    app.endpointStore.lastUpdateCheckMillisFlow.first()
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastCheckMillis < UPDATE_CHECK_INTERVAL_MS) {
+                    hasAttemptedAutoUpdateCheckThisSession = true
+                    return@launch
+                }
+            } else {
+                _appUpdateState.value = AppUpdateUiState.Checking
+            }
+
+            val result = withContext(Dispatchers.IO) {
+                app.appUpdateChecker.fetchLatestRelease(app.appPlatform)
+            }
+            when (result) {
+                is AppUpdateCheckResult.Success -> {
+                    hasAttemptedAutoUpdateCheckThisSession = true
+                    val release = result.release
+                    val (currentName, currentCode) = withContext(Dispatchers.IO) {
+                        app.endpointStore.setLastUpdateCheckMillis(System.currentTimeMillis())
+                        app.apkUpdateManager.getInstalledVersion()
+                    }
+                    if (VersionComparator.isNewerRelease(currentName, currentCode, release)) {
+                        val skipped = withContext(Dispatchers.IO) {
+                            app.endpointStore.skippedUpdateVersionFlow.first()
+                        }
+                        if (manual || skipped != release.versionName) {
+                            _appUpdateState.value = AppUpdateUiState.Available(release)
+                        }
+                    } else if (manual) {
+                        _appUpdateState.value = AppUpdateUiState.UpToDate(currentName)
+                    }
+                }
+                is AppUpdateCheckResult.Failure -> {
+                    if (manual) {
+                        _appUpdateState.value = AppUpdateUiState.CheckFailed(result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun extractRelease(state: AppUpdateUiState): AppUpdateRelease? = when (state) {
+        is AppUpdateUiState.Available -> state.release
+        is AppUpdateUiState.Downloading -> state.release
+        is AppUpdateUiState.NeedsInstallPermission -> state.release
+        is AppUpdateUiState.ReadyToInstall -> state.release
+        is AppUpdateUiState.Error -> state.release
+        else -> null
+    }
+
+    companion object {
+        private const val UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
     }
 }
 

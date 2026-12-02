@@ -33,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,16 +41,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ettcounter.app.BuildConfig
+import com.ettcounter.common.CommonEttCounterApplication
 import com.ettcounter.common.R
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.ui.AboutAppDialog
+import com.ettcounter.common.ui.AppUpdateDialogHost
+import com.ettcounter.common.ui.AppUpdateUiState
+import com.ettcounter.common.ui.appUpdateSettingsStatusText
 import com.ettcounter.common.ui.COLLAPSED_LIST_LIMIT
 import com.ettcounter.common.ui.CalendarLegend
 import com.ettcounter.common.ui.ConnectionHelpDialog
@@ -98,6 +104,8 @@ fun MainScreen(viewModel: MainViewModel) {
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
     val ipSetupDismissed by viewModel.ipSetupDismissed.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val app = LocalContext.current.applicationContext as CommonEttCounterApplication
 
     MainScreenContent(
         connectionState = connectionState,
@@ -107,6 +115,7 @@ fun MainScreen(viewModel: MainViewModel) {
         isSyncing = isSyncing,
         diagnosticsDismissed = diagnosticsDismissed,
         ipSetupDismissed = ipSetupDismissed,
+        appUpdateState = appUpdateState,
         onSelectTab = viewModel::selectTab,
         onSyncNow = viewModel::syncNow,
         onDismissDiagnostics = viewModel::dismissDiagnosticsPanel,
@@ -117,7 +126,22 @@ fun MainScreen(viewModel: MainViewModel) {
         onNextPeriod = viewModel::selectNextPeriod,
         onSelectPeriodKey = viewModel::selectPeriodByKey,
         onSelectHistoryActivity = viewModel::selectActivity,
-        onClearAllHistory = viewModel::clearAllHistory
+        onClearAllHistory = viewModel::clearAllHistory,
+        onCheckForUpdates = viewModel::checkForUpdatesNow
+    )
+
+    AppUpdateDialogHost(
+        state = appUpdateState,
+        currentVersionName = BuildConfig.VERSION_NAME,
+        apkUpdateManager = app.apkUpdateManager,
+        onStartDownload = viewModel::startAppUpdateDownload,
+        onCancelDownload = viewModel::cancelAppUpdateDownload,
+        onRetryLaunchInstaller = viewModel::retryLaunchInstaller,
+        onMarkInstallerLaunched = viewModel::markInstallerLaunched,
+        onInstallLaunchFailed = viewModel::onInstallLaunchFailed,
+        onRefreshInstallPermission = viewModel::refreshInstallPermissionOnResume,
+        onSkipUpdate = viewModel::skipCurrentAppUpdate,
+        onDismiss = viewModel::dismissAppUpdateDialog
     )
 }
 
@@ -131,6 +155,7 @@ internal fun MainScreenContent(
     isSyncing: Boolean,
     diagnosticsDismissed: Boolean = false,
     ipSetupDismissed: Boolean = false,
+    appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
     initialShowWinRateHelp: Boolean = false,
@@ -148,12 +173,19 @@ internal fun MainScreenContent(
     onNextPeriod: () -> Unit = {},
     onSelectPeriodKey: (String) -> Unit = {},
     onSelectHistoryActivity: (DayActivitySelection?) -> Unit = {},
-    onClearAllHistory: () -> Unit = {}
+    onClearAllHistory: () -> Unit = {},
+    onCheckForUpdates: () -> Unit = {}
 ) {
     var showSettings by remember(initialShowSettings) { mutableStateOf(initialShowSettings) }
     var showWinRateHelp by remember(initialShowWinRateHelp) { mutableStateOf(initialShowWinRateHelp) }
     var showConnectionHelp by remember { mutableStateOf(false) }
     var showAboutApp by remember { mutableStateOf(false) }
+
+    LaunchedEffect(appUpdateState) {
+        if (appUpdateState is AppUpdateUiState.Available) {
+            showSettings = false
+        }
+    }
     val activeActivity = if (selectedTab == MainTab.TODAY) todayState.selectedActivity else history.selectedActivity
     val underlyingScrollFraction = if (activeActivity == null) scrollFraction else 0f
 
@@ -271,10 +303,12 @@ internal fun MainScreenContent(
         if (showSettings) {
             SettingsDialog(
                 versionName = BuildConfig.VERSION_NAME,
+                appUpdateState = appUpdateState,
                 initialConfirmClear = initialConfirmClear,
                 onDismiss = { showSettings = false },
                 onOpenConnectionHelp = { showConnectionHelp = true },
                 onOpenAbout = { showAboutApp = true },
+                onCheckForUpdates = onCheckForUpdates,
                 onClearAll = {
                     onClearAllHistory()
                     showSettings = false
@@ -741,10 +775,12 @@ private fun HistoryAndStatsContent(
 @Composable
 private fun SettingsDialog(
     versionName: String,
+    appUpdateState: AppUpdateUiState,
     initialConfirmClear: Boolean = false,
     onDismiss: () -> Unit,
     onOpenConnectionHelp: () -> Unit,
     onOpenAbout: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onClearAll: () -> Unit
 ) {
     var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
@@ -830,7 +866,11 @@ private fun SettingsDialog(
 
             SettingsInfoSection(
                 versionName = versionName,
-                onOpenAbout = onOpenAbout
+                onOpenAbout = onOpenAbout,
+                updateStatusText = appUpdateSettingsStatusText(appUpdateState),
+                isCheckingForUpdate = appUpdateState is AppUpdateUiState.Checking,
+                hasAvailableUpdate = appUpdateState is AppUpdateUiState.Available,
+                onCheckForUpdates = onCheckForUpdates
             )
         }
     }

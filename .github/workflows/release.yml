@@ -205,6 +205,64 @@ jobs:
           echo "file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
           echo "Generated $NOTES_FILE"
 
+      - name: Generate latest.json update manifest
+        run: |
+          TAG="${{ steps.tag.outputs.name }}"
+          REPO="${{ github.repository }}"
+          APK_DIR="$RUNNER_TEMP/release-apks"
+          NOTES_FILE="${{ steps.notes.outputs.file }}"
+          python3 - "$TAG" "$REPO" "$APK_DIR" "$NOTES_FILE" << 'PYEOF'
+          import hashlib
+          import json
+          import os
+          import re
+          import sys
+
+          tag, repo, apk_dir, notes_file = sys.argv[1:5]
+          version = tag.lstrip("v")
+
+          def read_gradle_version(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  text = f.read()
+              code = int(re.search(r"\bversionCode\s*=\s*(\d+)", text).group(1))
+              name = re.search(r'\bversionName\s*=\s*"([^"]+)"', text).group(1)
+              return code, name
+
+          def apk_metadata(platform, gradle_path):
+              code, name = read_gradle_version(gradle_path)
+              apk_name = f"ETTCounter-{platform}-{tag}.apk"
+              apk_path = os.path.join(apk_dir, apk_name)
+              h = hashlib.sha256()
+              with open(apk_path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+              return {
+                  "versionCode": code,
+                  "versionName": name,
+                  "apkName": apk_name,
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{apk_name}",
+                  "sha256": h.hexdigest(),
+                  "sizeBytes": os.path.getsize(apk_path),
+              }
+
+          with open(notes_file, "r", encoding="utf-8") as f:
+              notes = f.read().strip()
+
+          manifest = {
+              "tag": tag,
+              "version": version,
+              "releaseUrl": f"https://github.com/{repo}/releases/tag/{tag}",
+              "notes": notes,
+              "android": apk_metadata("android", "android/app/build.gradle.kts"),
+              "metaquest": apk_metadata("metaquest", "metaquest/app/build.gradle.kts"),
+          }
+
+          out_path = os.path.join(apk_dir, "latest.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+          print(f"Generated {out_path}")
+          PYEOF
+
       - name: Create release tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -216,6 +274,7 @@ jobs:
           gh release create "$TAG" \
             "$APK_DIR/ETTCounter-android-${TAG}.apk" \
             "$APK_DIR/ETTCounter-metaquest-${TAG}.apk" \
+            "$APK_DIR/latest.json" \
             --title "$TAG" \
             --notes-file "${{ steps.notes.outputs.file }}" \
             --latest
