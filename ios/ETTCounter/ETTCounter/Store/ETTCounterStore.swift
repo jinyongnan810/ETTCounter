@@ -11,6 +11,7 @@ final class ETTCounterStore {
     private enum PrefKeys {
         static let questHost = "quest_host_input"
         static let diagnosticsDismissed = "diagnostics_dismissed"
+        static let localNetworkDeniedDismissed = "local_network_denied_dismissed"
         static let ipSetupDismissed = "ip_setup_dismissed"
     }
 
@@ -28,6 +29,12 @@ final class ETTCounterStore {
     var diagnosticsDismissed: Bool {
         didSet {
             defaults.set(diagnosticsDismissed, forKey: PrefKeys.diagnosticsDismissed)
+        }
+    }
+
+    var localNetworkDeniedDismissed: Bool {
+        didSet {
+            defaults.set(localNetworkDeniedDismissed, forKey: PrefKeys.localNetworkDeniedDismissed)
         }
     }
 
@@ -95,6 +102,7 @@ final class ETTCounterStore {
         self.syncManager = syncManager
         questHostInput = defaults.string(forKey: PrefKeys.questHost) ?? ""
         diagnosticsDismissed = defaults.bool(forKey: PrefKeys.diagnosticsDismissed)
+        localNetworkDeniedDismissed = defaults.bool(forKey: PrefKeys.localNetworkDeniedDismissed)
         ipSetupDismissed = defaults.bool(forKey: PrefKeys.ipSetupDismissed)
         reloadFromDatabase()
     }
@@ -186,6 +194,12 @@ final class ETTCounterStore {
 
             guard !Task.isCancelled, syncGeneration == generation else { return }
             connectionState = result.connectionState
+            switch result.connectionState {
+            case .synced, .noLogsFound:
+                localNetworkDeniedDismissed = false
+            default:
+                break
+            }
             isSyncing = false
             activeSyncTask = nil
         }
@@ -207,6 +221,7 @@ final class ETTCounterStore {
             let generation = syncGeneration
             isSyncing = false
             questHostInput = ""
+            localNetworkDeniedDismissed = false
             ipSetupDismissed = false
             connectionState = .hostNotConfigured
             activePipelineTask = Task { @MainActor [weak self] in
@@ -222,6 +237,7 @@ final class ETTCounterStore {
             let changed = cleanedInput != questHostInput
             questHostInput = cleanedInput
             diagnosticsDismissed = false
+            localNetworkDeniedDismissed = false
             ipSetupDismissed = false
             if changed {
                 _ = startSyncPipeline(cancelExisting: true) { [weak self] in
@@ -236,6 +252,10 @@ final class ETTCounterStore {
 
     func dismissDiagnosticsPanel() {
         diagnosticsDismissed = true
+    }
+
+    func dismissLocalNetworkDeniedPanel() {
+        localNetworkDeniedDismissed = true
     }
 
     func dismissIpSetupPanel() {

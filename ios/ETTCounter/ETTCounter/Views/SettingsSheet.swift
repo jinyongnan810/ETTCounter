@@ -1,8 +1,12 @@
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct SettingsSheet: View {
     @Environment(ETTCounterStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     @State private var hostInput: String = ""
     @State private var baselineInput: String = ""
@@ -31,6 +35,48 @@ struct SettingsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    if case .localNetworkDenied = store.connectionState {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "wifi.exclamationmark")
+                                    .foregroundStyle(EttColors.error)
+                                Text(L10n.string("diag_title_local_network_denied"))
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(EttColors.error)
+                            }
+
+                            Text(L10n.string("settings_local_network_denied_desc"))
+                                .font(.caption)
+                                .foregroundStyle(EttColors.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button {
+                                #if canImport(UIKit)
+                                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                                        openURL(url)
+                                    }
+                                #endif
+                            } label: {
+                                Label(L10n.string("action_open_settings"), systemImage: "gear")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(Color(hex: 0x0B1220))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(Capsule().fill(EttColors.middle))
+                            }
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(EttColors.error.opacity(0.12))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(EttColors.error.opacity(0.55), lineWidth: 1)
+                        )
+                    }
+
                     // Meta Quest Connection
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L10n.string("settings_quest_ip_title"))

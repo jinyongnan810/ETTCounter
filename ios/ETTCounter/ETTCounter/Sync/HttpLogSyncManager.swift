@@ -31,10 +31,52 @@ actor HttpLogSyncManager {
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 30
-        config.waitsForConnectivity = false
+        config.timeoutIntervalForResource = 60
+        config.waitsForConnectivity = true
         session = URLSession(configuration: config)
         self.timeZone = timeZone
+    }
+
+    private func fetchData(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let delegate = ConnectivityWaitDelegate()
+        defer { delegate.cleanup() }
+        do {
+            let result = try await session.data(for: request, delegate: delegate)
+            try Task.checkCancellation()
+            return result
+        } catch is CancellationError {
+            throw SyncFetchError.cancelled
+        } catch let urlErr as URLError where urlErr.code == .cancelled {
+            if Task.isCancelled {
+                throw SyncFetchError.cancelled
+            }
+            switch delegate.cancellationReason {
+            case .localNetworkDenied:
+                throw SyncFetchError.localNetworkDenied
+            case let .networkUnavailable(reason):
+                throw SyncFetchError.unreachable(reason)
+            case nil:
+                throw SyncFetchError.cancelled
+            }
+        } catch {
+            if Task.isCancelled {
+                throw SyncFetchError.cancelled
+            }
+            if delegate.cancellationReason == .localNetworkDenied ||
+                delegate.sawLocalNetworkDenied ||
+                LocalNetworkDiagnostics.isLocalNetworkDeniedError(error)
+            {
+                throw SyncFetchError.localNetworkDenied
+            }
+            if let urlErr = error as? URLError,
+               urlErr.code == .notConnectedToInternet,
+               let url = request.url,
+               await LocalNetworkDiagnostics.probeIsLocalNetworkDenied(for: url)
+            {
+                throw SyncFetchError.localNetworkDenied
+            }
+            throw SyncFetchError.unreachable(error.localizedDescription)
+        }
     }
 
     private func withSyncLock<T>(_ operation: () async throws -> T) async rethrows -> T {
@@ -134,7 +176,7 @@ actor HttpLogSyncManager {
             request.httpMethod = "GET"
             request.cachePolicy = .reloadIgnoringLocalCacheData
             request.timeoutInterval = 5
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await fetchData(for: request)
             try Task.checkCancellation()
             guard let httpResp = response as? HTTPURLResponse else {
                 return SyncCycleResult(
@@ -168,16 +210,37 @@ actor HttpLogSyncManager {
                     latestBestRallyStreak: 0
                 )
             }
+        } catch let fetchErr as SyncFetchError {
+            switch fetchErr {
+            case .cancelled:
+                return SyncCycleResult(
+                    connectionState: .idle,
+                    newlyIngestedShotCount: 0,
+                    latestOpponent: nil,
+                    latestOpponentElo: nil,
+                    latestRallyStreak: 0,
+                    latestBestRallyStreak: 0
+                )
+            case .localNetworkDenied:
+                return SyncCycleResult(
+                    connectionState: .localNetworkDenied(endpoint: rootBase),
+                    newlyIngestedShotCount: 0,
+                    latestOpponent: nil,
+                    latestOpponentElo: nil,
+                    latestRallyStreak: 0,
+                    latestBestRallyStreak: 0
+                )
+            case let .unreachable(reason):
+                return SyncCycleResult(
+                    connectionState: .unreachable(reason: reason, endpoint: rootBase),
+                    newlyIngestedShotCount: 0,
+                    latestOpponent: nil,
+                    latestOpponentElo: nil,
+                    latestRallyStreak: 0,
+                    latestBestRallyStreak: 0
+                )
+            }
         } catch is CancellationError {
-            return SyncCycleResult(
-                connectionState: .idle,
-                newlyIngestedShotCount: 0,
-                latestOpponent: nil,
-                latestOpponentElo: nil,
-                latestRallyStreak: 0,
-                latestBestRallyStreak: 0
-            )
-        } catch let urlErr as URLError where urlErr.code == .cancelled {
             return SyncCycleResult(
                 connectionState: .idle,
                 newlyIngestedShotCount: 0,
@@ -343,6 +406,15 @@ actor HttpLogSyncManager {
                     if isLatestFile {
                         latestFileFailureReason = reason
                     }
+                case .localNetworkDenied:
+                    return SyncCycleResult(
+                        connectionState: .localNetworkDenied(endpoint: rootBase),
+                        newlyIngestedShotCount: syncedShotCount,
+                        latestOpponent: latestOpponent,
+                        latestOpponentElo: latestOpponentElo,
+                        latestRallyStreak: latestRallyStreak,
+                        latestBestRallyStreak: latestBestRallyStreak
+                    )
                 }
             } catch is CancellationError {
                 return SyncCycleResult(
@@ -384,6 +456,7 @@ actor HttpLogSyncManager {
     private enum FileSyncOutcome {
         case success(FileSyncResult)
         case failure(String)
+        case localNetworkDenied
     }
 
     private struct FileSyncResult {
@@ -462,7 +535,7 @@ actor HttpLogSyncManager {
         var parserTouched = false
         let bytesConsumed: Int64
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await fetchData(for: request)
             try Task.checkCancellation()
             guard let httpResp = response as? HTTPURLResponse else {
                 return .failure("Invalid response")
@@ -518,20 +591,18 @@ actor HttpLogSyncManager {
             default:
                 return .failure("HTTP \(httpResp.statusCode)")
             }
+        } catch let fetchErr as SyncFetchError {
+            switch fetchErr {
+            case .cancelled:
+                throw CancellationError()
+            case .localNetworkDenied:
+                return .localNetworkDenied
+            case let .unreachable(reason):
+                return .failure(reason)
+            }
         } catch is CancellationError {
-            if parserTouched {
-                parsers.removeValue(forKey: remoteFile.fileName)
-            }
-            throw CancellationError()
-        } catch let urlErr as URLError where urlErr.code == .cancelled {
-            if parserTouched {
-                parsers.removeValue(forKey: remoteFile.fileName)
-            }
             throw CancellationError()
         } catch {
-            if parserTouched {
-                parsers.removeValue(forKey: remoteFile.fileName)
-            }
             return .failure(error.localizedDescription)
         }
 

@@ -238,6 +238,7 @@ nonisolated enum PeriodGranularity: String, CaseIterable, Identifiable, Sendable
 nonisolated enum ServerConnectionState: Equatable, Sendable {
     case idle
     case hostNotConfigured
+    case localNetworkDenied(endpoint: String)
     case unreachable(reason: String, endpoint: String)
     case noLogsFound
     case syncing(currentFile: String, fileIndex: Int, totalFiles: Int)

@@ -164,6 +164,11 @@ struct ConnectionStatusDot: View {
                 return (L10n.format("status_host_offline", shortHost), EttColors.error)
             }
             return (L10n.string("status_port_offline"), EttColors.error)
+        case .localNetworkDenied:
+            if let shortHost {
+                return (L10n.format("status_host_local_network_denied", shortHost), EttColors.error)
+            }
+            return (L10n.string("status_local_network_denied"), EttColors.error)
         case .hostNotConfigured:
             return (L10n.string("status_set_ip"), EttColors.warning)
         case .idle:
@@ -202,6 +207,15 @@ struct ConnectionStatusBanner: View {
                     containerWidth: containerWidth,
                     onSubmitHost: { store.saveQuestHost($0) },
                     onDismiss: { store.dismissIpSetupPanel() }
+                )
+            }
+        case .localNetworkDenied:
+            if !store.isSyncing, !store.localNetworkDeniedDismissed {
+                LocalNetworkDeniedCard(
+                    remoteEndpoint: store.resolvedEndpointDisplay,
+                    containerWidth: containerWidth,
+                    onRetry: { store.syncNow() },
+                    onDismiss: { store.dismissLocalNetworkDeniedPanel() }
                 )
             }
         case .unreachable, .noLogsFound:
@@ -592,6 +606,106 @@ struct SetupDiagnosticsCard: View {
                     .background(Capsule().fill(EttColors.warning))
             }
         }
+    }
+}
+
+struct LocalNetworkDeniedCard: View {
+    @Environment(\.openURL) private var openURL
+
+    let remoteEndpoint: String?
+    let containerWidth: CGFloat
+    let onRetry: () -> Void
+    let onDismiss: () -> Void
+
+    private var isCompact: Bool { containerWidth < 520 }
+
+    private var detailText: String {
+        if let remoteEndpoint {
+            return L10n.format("diag_detail_remote_local_network_denied", remoteEndpoint)
+        }
+        return L10n.string("diag_detail_local_network_denied")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "wifi.exclamationmark")
+                    .foregroundStyle(EttColors.error)
+                Text(L10n.string("diag_title_local_network_denied"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(EttColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+
+                if !isCompact {
+                    actionButtons
+                }
+
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(EttColors.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(EttColors.surfaceVariant))
+                }
+                .accessibilityLabel(L10n.string("cd_close"))
+            }
+
+            Text(detailText)
+                .font(.caption)
+                .foregroundStyle(EttColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            StepPill(
+                label: L10n.string("diag_step_local_network_label"),
+                path: L10n.string("diag_step_local_network_path")
+            )
+
+            if isCompact {
+                actionButtons
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(EttColors.error.opacity(0.12))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(EttColors.error.opacity(0.55), lineWidth: 1)
+        )
+    }
+
+    private var actionButtons: some View {
+        HStack(spacing: 8) {
+            Button(action: openAppSettings) {
+                Label(L10n.string("action_open_settings"), systemImage: "gear")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(hex: 0x0B1220))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(EttColors.middle))
+            }
+
+            Button(action: onRetry) {
+                Label(L10n.string("action_retry"), systemImage: "arrow.clockwise")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(EttColors.textPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(EttColors.surfaceVariant))
+                    .overlay(Capsule().strokeBorder(EttColors.border, lineWidth: 1))
+            }
+        }
+    }
+
+    private func openAppSettings() {
+        #if canImport(UIKit)
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
+            }
+        #endif
     }
 }
 

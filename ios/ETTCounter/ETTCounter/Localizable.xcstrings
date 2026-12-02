@@ -186,6 +186,22 @@
         }
       }
     },
+    "action_open_settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を開く"
+          }
+        }
+      }
+    },
     "action_retry" : {
       "localizations" : {
         "en" : {
@@ -733,6 +749,22 @@
         }
       }
     },
+    "diag_detail_local_network_denied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS blocked ETTCounter from accessing your local Wi-Fi network. Allow Local Network access in Settings to sync logs from Meta Quest."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS によりローカル Wi-Fi ネットワークへのアクセスがブロックされました。Meta Quest からログを同期するには、設定でローカルネットワークを許可してください。"
+          }
+        }
+      }
+    },
     "diag_detail_no_logs" : {
       "localizations" : {
         "en" : {
@@ -745,6 +777,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "接続済み（ポート 8090）ですがログがありません。ETTで以下を確認し、打球してください:"
+          }
+        }
+      }
+    },
+    "diag_detail_remote_local_network_denied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS blocked ETTCounter from connecting to Meta Quest (%1$@) on your local Wi-Fi network. Allow Local Network access in Settings to sync logs."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS により、ローカル Wi-Fi ネットワーク上の Meta Quest（%1$@）への接続がブロックされました。ログを同期するには、設定でローカルネットワークを許可してください。"
           }
         }
       }
@@ -829,6 +877,38 @@
         }
       }
     },
+    "diag_step_local_network_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Local Network"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルネットワークを許可"
+          }
+        }
+      }
+    },
+    "diag_step_local_network_path" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Open Settings below and turn on Local Network (or Settings → Privacy & Security → Local Network → ETTCounter)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下の「設定を開く」から「ローカルネットワーク」をオンにしてください（または 設定 → プライバシーとセキュリティ → ローカルネットワーク → ETTCounter）"
+          }
+        }
+      }
+    },
     "diag_step_logging_label" : {
       "localizations" : {
         "en" : {
@@ -889,6 +969,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定→上級→Network→File Sharing→Start Sharing"
+          }
+        }
+      }
+    },
+    "diag_title_local_network_denied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Network Access Denied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルネットワークのアクセスが拒否されています"
           }
         }
       }
@@ -2461,6 +2557,22 @@
         }
       }
     },
+    "settings_local_network_denied_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ETTCounter needs Local Network permission in iOS Settings to reach Eleven Table Tennis on your Meta Quest."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest 上の Eleven Table Tennis と通信するには、iOS の設定でローカルネットワークへのアクセスを許可する必要があります。"
+          }
+        }
+      }
+    },
     "settings_privacy_policy" : {
       "localizations" : {
         "en" : {
@@ -2654,6 +2766,22 @@
         }
       }
     },
+    "status_host_local_network_denied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · Permission Denied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 権限未許可"
+          }
+        }
+      }
+    },
     "status_host_offline" : {
       "localizations" : {
         "en" : {
@@ -2698,6 +2826,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "待機中"
+          }
+        }
+      }
+    },
+    "status_local_network_denied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Network Denied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルネットワーク未許可"
           }
         }
       }
