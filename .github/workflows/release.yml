@@ -41,7 +41,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Current version: $VERSION"
 
-      - name: Bump app and test target versions
+      - name: Bump iOS, Android, and MetaQuest versions
         if: inputs.action != 'keep'
         id: bump
         run: |
@@ -50,7 +50,10 @@ jobs:
       - name: Commit version bump
         if: inputs.action != 'keep'
         run: |
-          git add ios/ETTCounter/ETTCounter.xcodeproj/project.xcproj
+          git add \
+            ios/ETTCounter/ETTCounter.xcodeproj/project.xcproj \
+            android/app/build.gradle.kts \
+            metaquest/app/build.gradle.kts
           git commit -m "chore: bump version to ${{ steps.bump.outputs.new_version }}"
           git push origin main
 
@@ -93,6 +96,41 @@ jobs:
           git tag -d "$TAG" 2>/dev/null || true
           echo "Deleted release/tag: $TAG"
 
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed Android & MetaQuest release APKs
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Missing one or more Android signing secrets."
+            exit 1
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/ettcounter-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+          export ANDROID_KEYSTORE_PATH="$KEYSTORE_PATH"
+
+          TAG="${{ steps.tag.outputs.name }}"
+          APK_DIR="$RUNNER_TEMP/release-apks"
+          mkdir -p "$APK_DIR"
+
+          (cd android && ./gradlew assembleRelease)
+          (cd metaquest && ./gradlew assembleRelease)
+
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_DIR/ETTCounter-android-${TAG}.apk"
+          cp metaquest/app/build/outputs/apk/release/app-release.apk "$APK_DIR/ETTCounter-metaquest-${TAG}.apk"
+
       - name: Generate release notes from commits
         id: notes
         run: |
@@ -108,7 +146,7 @@ jobs:
             BASE_TAG=$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)
           fi
 
-          NOTES_FILE="release-notes.md"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           : > "$NOTES_FILE"
 
           if [ -n "$BASE_TAG" ]; then
@@ -172,9 +210,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.tag.outputs.name }}"
+          APK_DIR="$RUNNER_TEMP/release-apks"
           git tag "$TAG"
           git push origin "$TAG"
           gh release create "$TAG" \
+            "$APK_DIR/ETTCounter-android-${TAG}.apk" \
+            "$APK_DIR/ETTCounter-metaquest-${TAG}.apk" \
             --title "$TAG" \
             --notes-file "${{ steps.notes.outputs.file }}" \
             --latest
