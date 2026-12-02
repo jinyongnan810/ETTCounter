@@ -7,10 +7,15 @@ import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.model.TableSide
 import com.ettcounter.common.parser.EttLogParser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URLEncoder
@@ -80,7 +85,7 @@ class HttpLogSyncManager(
     private var carriedLocalPlayerName: String? = null
 
     // Clears in-memory parser caches and state, typically after wiping stored history.
-    fun resetRuntimeState() {
+    suspend fun resetRuntimeState() = syncMutex.withLock {
         parsers.clear()
         cachedWatermarks.clear()
         finalizedNonLatestFiles.clear()
@@ -92,13 +97,14 @@ class HttpLogSyncManager(
     }
 
     // Clears volatile parser/skip caches when switching Quest endpoints while preserving Room watermarks.
-    fun onEndpointChanged() {
+    suspend fun onEndpointChanged() = syncMutex.withLock {
         parsers.clear()
         finalizedNonLatestFiles.clear()
     }
 
     // Fetches the HTTP server directory and incrementally syncs all new or updated log files.
     suspend fun syncOnce(nowMs: Long = System.currentTimeMillis()): SyncCycleResult = syncMutex.withLock {
+        currentCoroutineContext().ensureActive()
         val rootBase = baseUrlProvider()?.trim()?.trimEnd('/')
         if (rootBase.isNullOrEmpty()) {
             return SyncCycleResult(
@@ -114,33 +120,30 @@ class HttpLogSyncManager(
         val listReq = Request.Builder().url(listingUrl).get().build()
 
         val remoteFiles = try {
-            client.newCall(listReq).execute().use { resp ->
+            val listingResult = executeCancellable(listReq) { _, resp ->
                 when {
                     resp.isSuccessful -> {
                         val body = resp.body?.string().orEmpty()
-                        HttpDirectoryParser.parseFileShareListingJson(body, zoneId)
+                        Result.success(HttpDirectoryParser.parseFileShareListingJson(body, zoneId))
                     }
-                    resp.code == 404 -> {
-                        return SyncCycleResult(
-                            connectionState = ServerConnectionState.NoLogsFound,
-                            newlyIngestedShotCount = 0,
-                            latestOpponent = null,
-                            latestOpponentElo = null,
-                            latestRallyStreak = 0,
-                            latestBestRallyStreak = 0
-                        )
-                    }
-                    else -> {
-                        return SyncCycleResult(
-                            connectionState = ServerConnectionState.Unreachable("HTTP ${resp.code}", rootBase),
-                            newlyIngestedShotCount = 0,
-                            latestOpponent = null,
-                            latestOpponentElo = null,
-                            latestRallyStreak = 0,
-                            latestBestRallyStreak = 0
-                        )
-                    }
+                    resp.code == 404 -> Result.failure(NoSuchElementException("HTTP 404"))
+                    else -> Result.failure(IOException("HTTP ${resp.code}"))
                 }
+            }
+            listingResult.getOrElse { err ->
+                val state = if (err is NoSuchElementException) {
+                    ServerConnectionState.NoLogsFound
+                } else {
+                    ServerConnectionState.Unreachable(err.message ?: "Connection failed", rootBase)
+                }
+                return SyncCycleResult(
+                    connectionState = state,
+                    newlyIngestedShotCount = 0,
+                    latestOpponent = null,
+                    latestOpponentElo = null,
+                    latestRallyStreak = 0,
+                    latestBestRallyStreak = 0
+                )
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -181,12 +184,16 @@ class HttpLogSyncManager(
         var latestRallyStreak = 0
         var latestBestRallyStreak = 0
         var finalState: ServerConnectionState = ServerConnectionState.NoLogsFound
+        var lastFailureReason: String? = null
+        var latestFileFailureReason: String? = null
 
         val totalFiles = remoteFiles.size
         for ((index, remoteFile) in remoteFiles.withIndex()) {
+            currentCoroutineContext().ensureActive()
             val isLatestFile = (index == totalFiles - 1)
 
             if (!isLatestFile && finalizedNonLatestFiles.contains(remoteFile.fileName)) {
+                parsers.remove(remoteFile.fileName)
                 continue
             }
 
@@ -206,6 +213,7 @@ class HttpLogSyncManager(
                 carriedLocalPlayerId = existingWatermark.lastLocalPlayerId ?: carriedLocalPlayerId
                 carriedLocalPlayerName = existingWatermark.lastLocalPlayerName ?: carriedLocalPlayerName
                 finalizedNonLatestFiles.add(remoteFile.fileName)
+                parsers.remove(remoteFile.fileName)
                 continue
             }
 
@@ -226,6 +234,7 @@ class HttpLogSyncManager(
                 carriedLocalPlayerName = wm.lastLocalPlayerName ?: carriedLocalPlayerName
                 if (!isLatestFile) {
                     finalizedNonLatestFiles.add(remoteFile.fileName)
+                    parsers.remove(remoteFile.fileName)
                 } else {
                     finalState = ServerConnectionState.Synced(
                         activeFileName = remoteFile.fileName,
@@ -243,40 +252,55 @@ class HttpLogSyncManager(
             )
             onProgressState(syncProgressState)
 
-            val fileResult = syncSingleFile(
-                rootBase = rootBase,
-                remoteFile = remoteFile,
-                existingWatermark = existingWatermark,
-                isLatestFile = isLatestFile,
-                nowMs = nowMs
-            )
-
-            if (fileResult != null) {
-                syncedShotCount += fileResult.insertedShotCount
-                if (!isLatestFile) {
-                    finalizedNonLatestFiles.add(remoteFile.fileName)
-                }
-                if (isLatestFile) {
-                    latestOpponent = fileResult.opponent
-                    latestOpponentElo = fileResult.opponentElo
-                    latestRallyStreak = fileResult.rallyStreak
-                    latestBestRallyStreak = fileResult.bestRallyStreak
-                }
-                finalState = ServerConnectionState.Synced(
-                    activeFileName = remoteFile.fileName,
-                    tableSide = fileResult.tableSide,
-                    detectedHand = fileResult.detectedHand
+            when (
+                val outcome = syncSingleFile(
+                    rootBase = rootBase,
+                    remoteFile = remoteFile,
+                    existingWatermark = existingWatermark,
+                    isLatestFile = isLatestFile,
+                    nowMs = nowMs
                 )
+            ) {
+                is FileSyncOutcome.Success -> {
+                    val fileResult = outcome.result
+                    syncedShotCount += fileResult.insertedShotCount
+                    if (!isLatestFile) {
+                        finalizedNonLatestFiles.add(remoteFile.fileName)
+                    }
+                    if (isLatestFile) {
+                        latestOpponent = fileResult.opponent
+                        latestOpponentElo = fileResult.opponentElo
+                        latestRallyStreak = fileResult.rallyStreak
+                        latestBestRallyStreak = fileResult.bestRallyStreak
+                    }
+                    finalState = ServerConnectionState.Synced(
+                        activeFileName = remoteFile.fileName,
+                        tableSide = fileResult.tableSide,
+                        detectedHand = fileResult.detectedHand
+                    )
+                }
+                is FileSyncOutcome.Failure -> {
+                    lastFailureReason = outcome.reason
+                    if (isLatestFile) {
+                        latestFileFailureReason = outcome.reason
+                    }
+                }
             }
         }
 
-        if (finalState is ServerConnectionState.NoLogsFound && remoteFiles.isNotEmpty()) {
-            val latest = remoteFiles.last()
-            finalState = ServerConnectionState.Synced(
-                activeFileName = latest.fileName,
-                tableSide = carriedSide,
-                detectedHand = carriedHand
-            )
+        if (latestFileFailureReason != null) {
+            finalState = ServerConnectionState.Unreachable(latestFileFailureReason, rootBase)
+        } else if (finalState is ServerConnectionState.NoLogsFound && remoteFiles.isNotEmpty()) {
+            if (lastFailureReason != null) {
+                finalState = ServerConnectionState.Unreachable(lastFailureReason, rootBase)
+            } else {
+                val latest = remoteFiles.last()
+                finalState = ServerConnectionState.Synced(
+                    activeFileName = latest.fileName,
+                    tableSide = carriedSide,
+                    detectedHand = carriedHand
+                )
+            }
         }
 
         return SyncCycleResult(
@@ -287,6 +311,11 @@ class HttpLogSyncManager(
             latestRallyStreak = latestRallyStreak,
             latestBestRallyStreak = latestBestRallyStreak
         )
+    }
+
+    private sealed interface FileSyncOutcome {
+        data class Success(val result: FileSyncResult) : FileSyncOutcome
+        data class Failure(val reason: String) : FileSyncOutcome
     }
 
     private data class FileSyncResult(
@@ -305,7 +334,7 @@ class HttpLogSyncManager(
         existingWatermark: IngestedFileEntity?,
         isLatestFile: Boolean,
         nowMs: Long
-    ): FileSyncResult? {
+    ): FileSyncOutcome {
         var offset = existingWatermark?.lastByteOffset ?: 0L
         if (remoteFile.sizeBytes != null && remoteFile.sizeBytes < offset) {
             offset = 0L
@@ -340,40 +369,65 @@ class HttpLogSyncManager(
             }
         )
 
-        val bytesConsumedResult = try {
-            client.newCall(reqBuilder.build()).execute().use { resp ->
+        var parserTouched = false
+        val outcomeOrBytes: Pair<FileSyncOutcome.Failure?, Long> = try {
+            executeCancellable(reqBuilder.build()) { call, resp ->
                 when (resp.code) {
                     206 -> {
-                        val stream = resp.body?.byteStream() ?: return null
-                        consumeStream(stream, parser)
+                        val stream = resp.body?.byteStream()
+                        if (stream == null) {
+                            FileSyncOutcome.Failure("Empty response") to 0L
+                        } else {
+                            null to consumeStream(stream, parser, call) { parserTouched = true }
+                        }
                     }
                     200 -> {
-                        val stream = resp.body?.byteStream() ?: return null
-                        if (offset > 0L) {
-                            skipExactBytes(stream, offset)
+                        val stream = resp.body?.byteStream()
+                        if (stream == null) {
+                            FileSyncOutcome.Failure("Empty response") to 0L
+                        } else {
+                            if (offset > 0L) {
+                                skipExactBytes(stream, offset, call)
+                            }
+                            null to consumeStream(stream, parser, call) { parserTouched = true }
                         }
-                        consumeStream(stream, parser)
                     }
                     416 -> {
                         val contentRange = resp.header("Content-Range")
                         val totalLen = contentRange?.substringAfter('/')?.toLongOrNull()
                         if (totalLen != null && totalLen < offset) {
-                            offset = 0L
-                            parsers.remove(remoteFile.fileName)
-                            return syncSingleFileFromZero(rootBase, remoteFile, existingWatermark, isLatestFile, nowMs)
+                            FileSyncOutcome.Failure("RETRY_FROM_ZERO") to 0L
+                        } else {
+                            null to 0L
                         }
-                        0L
                     }
-                    else -> return null
+                    else -> FileSyncOutcome.Failure("HTTP ${resp.code}") to 0L
                 }
             }
         } catch (ce: CancellationException) {
+            if (parserTouched) {
+                parsers.remove(remoteFile.fileName)
+            }
             throw ce
-        } catch (_: IOException) {
-            return null
+        } catch (ioe: IOException) {
+            if (parserTouched) {
+                parsers.remove(remoteFile.fileName)
+            }
+            return FileSyncOutcome.Failure(ioe.message ?: "Connection failed")
         }
 
-        val newOffset = offset + bytesConsumedResult
+        val (earlyFailure, bytesConsumed) = outcomeOrBytes
+        if (earlyFailure != null) {
+            if (earlyFailure.reason == "RETRY_FROM_ZERO") {
+                parsers.remove(remoteFile.fileName)
+                return syncSingleFileFromZero(rootBase, remoteFile, existingWatermark, isLatestFile, nowMs)
+            }
+            return earlyFailure
+        }
+
+        currentCoroutineContext().ensureActive()
+
+        val newOffset = offset + bytesConsumed
         val output = parser.drainOutput()
         carriedHand = output.detectedHand ?: carriedHand
         carriedSide = output.tableSide
@@ -384,6 +438,7 @@ class HttpLogSyncManager(
             ?: existingWatermark?.fileStartTimeMs?.takeIf { it > 0L }
             ?: nowMs
 
+        val isFinalized = !isLatestFile || output.closedFileSeen
         val newWatermark = IngestedFileEntity(
             fileName = remoteFile.fileName,
             fileStartTimeMs = fileStartMs,
@@ -393,7 +448,7 @@ class HttpLogSyncManager(
             lastFrame = output.lastFrame,
             lastPaddleHand = (output.detectedHand ?: carriedHand)?.name,
             lastTableSide = output.tableSide.name,
-            isFinalized = !isLatestFile || output.closedFileSeen,
+            isFinalized = isFinalized,
             updatedAtMs = nowMs,
             lastLocalPlayerId = output.localPlayerId ?: existingWatermark?.lastLocalPlayerId ?: carriedLocalPlayerId,
             lastLocalPlayerName = output.localPlayerName ?: existingWatermark?.lastLocalPlayerName ?: carriedLocalPlayerName,
@@ -405,7 +460,7 @@ class HttpLogSyncManager(
 
         if (output.freePracticeDeltas.isNotEmpty() ||
             output.matchUpdates.isNotEmpty() ||
-            bytesConsumedResult > 0L ||
+            bytesConsumed > 0L ||
             existingWatermark == null ||
             newWatermark.isFinalized != existingWatermark.isFinalized
         ) {
@@ -417,14 +472,20 @@ class HttpLogSyncManager(
             cachedWatermarks[remoteFile.fileName] = newWatermark
         }
 
-        return FileSyncResult(
-            insertedShotCount = output.newlyIngestedShotCount,
-            tableSide = output.tableSide,
-            detectedHand = output.detectedHand ?: carriedHand,
-            opponent = output.currentOpponent,
-            opponentElo = output.currentOpponentElo,
-            rallyStreak = output.currentRallyStreak,
-            bestRallyStreak = output.bestRallyStreak
+        if (isFinalized) {
+            parsers.remove(remoteFile.fileName)
+        }
+
+        return FileSyncOutcome.Success(
+            FileSyncResult(
+                insertedShotCount = output.newlyIngestedShotCount,
+                tableSide = output.tableSide,
+                detectedHand = output.detectedHand ?: carriedHand,
+                opponent = output.currentOpponent,
+                opponentElo = output.currentOpponentElo,
+                rallyStreak = output.currentRallyStreak,
+                bestRallyStreak = output.bestRallyStreak
+            )
         )
     }
 
@@ -434,9 +495,32 @@ class HttpLogSyncManager(
         existingWatermark: IngestedFileEntity?,
         isLatestFile: Boolean,
         nowMs: Long
-    ): FileSyncResult? {
+    ): FileSyncOutcome {
         val resetWatermark = existingWatermark?.copy(lastByteOffset = 0L)
         return syncSingleFile(rootBase, remoteFile, resetWatermark, isLatestFile, nowMs)
+    }
+
+    private suspend inline fun <T> executeCancellable(
+        request: Request,
+        crossinline block: (Call, Response) -> T
+    ): T {
+        val call = client.newCall(request)
+        val handle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                call.cancel()
+            }
+        }
+        return try {
+            call.execute().use { resp ->
+                currentCoroutineContext().ensureActive()
+                block(call, resp)
+            }
+        } catch (ioe: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw ioe
+        } finally {
+            handle?.dispose()
+        }
     }
 
     private fun getOrCreateParser(
@@ -478,7 +562,9 @@ class HttpLogSyncManager(
 
     private fun consumeStream(
         stream: java.io.InputStream,
-        parser: EttLogParser
+        parser: EttLogParser,
+        call: Call,
+        onLineProcessed: () -> Unit
     ): Long {
         val lineBuf = ByteArrayOutputStream(512)
         val readBuf = ByteArray(16 * 1024)
@@ -486,6 +572,7 @@ class HttpLogSyncManager(
         var currentLineBytes = 0L
 
         while (true) {
+            if (call.isCanceled()) throw IOException("Canceled")
             val n = stream.read(readBuf)
             if (n <= 0) break
             for (i in 0 until n) {
@@ -493,7 +580,9 @@ class HttpLogSyncManager(
                 lineBuf.write(b.toInt())
                 currentLineBytes++
                 if (b == '\n'.code.toByte()) {
+                    if (call.isCanceled()) throw IOException("Canceled")
                     val lineStr = lineBuf.toString(Charsets.UTF_8.name())
+                    onLineProcessed()
                     parser.processLine(lineStr)
                     lineBuf.reset()
                     bytesCommitted += currentLineBytes
@@ -504,10 +593,11 @@ class HttpLogSyncManager(
         return bytesCommitted
     }
 
-    private fun skipExactBytes(stream: java.io.InputStream, bytesToSkip: Long) {
+    private fun skipExactBytes(stream: java.io.InputStream, bytesToSkip: Long, call: Call) {
         var remaining = bytesToSkip
         val buf = ByteArray(32 * 1024)
         while (remaining > 0) {
+            if (call.isCanceled()) throw IOException("Canceled")
             val n = stream.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
             if (n <= 0) break
             remaining -= n

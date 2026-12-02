@@ -14,8 +14,14 @@ import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.sync.QuestEndpointFormatter
 import com.ettcounter.common.util.TimeBucketFormatter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -187,6 +193,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSyncing = MutableStateFlow(false)
     // Indicates whether a foreground or manual log sync is in progress.
     val isSyncing: StateFlow<Boolean> = _isSyncing
+
+    // Lock serializing active sync/maintenance job transitions and sync generation tracking.
+    private val syncLock = Any()
+    private var activeSyncJob: Job? = null
+    private var activePipelineJob: Job? = null
+    private var foregroundWaitJob: Job? = null
+    private var syncGeneration: Long = 0L
 
     // Stream of daily stats rows from Room.
     private val dailyStatsFlow = dao.observeDailyStats()
@@ -419,16 +432,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Triggers a foreground sync once initial persisted endpoint configuration has loaded.
     fun onForeground() {
-        viewModelScope.launch {
-            val loadedHost = app.awaitInitialEndpointLoaded()
+        foregroundWaitJob?.cancel()
+        foregroundWaitJob = viewModelScope.launch {
+            app.awaitInitialEndpointLoaded()
+            val currentHost = app.questHostInput.value
             if (requiresRemoteQuestHost &&
-                QuestEndpointFormatter.parse(loadedHost) !is QuestEndpointFormatter.EndpointParseResult.Valid
+                QuestEndpointFormatter.parse(currentHost) !is QuestEndpointFormatter.EndpointParseResult.Valid
             ) {
-                app.updateConnectionState(ServerConnectionState.HostNotConfigured)
+                synchronized(syncLock) {
+                    if (activeSyncJob?.isActive != true) {
+                        app.updateConnectionState(ServerConnectionState.HostNotConfigured)
+                    }
+                }
                 return@launch
             }
             syncNow()
         }
+    }
+
+    // Cancels any in-flight HTTP log sync when leaving the foreground so stale sockets don't block resume.
+    fun onBackground() {
+        foregroundWaitJob?.cancel()
+        foregroundWaitJob = null
+        val runningSync: Job?
+        synchronized(syncLock) {
+            runningSync = activeSyncJob
+            if (runningSync == null) return
+            syncGeneration++
+            activeSyncJob = null
+            _isSyncing.value = false
+        }
+        runningSync?.cancel()
     }
 
     // Permanently hides the connection diagnostics panel after the user closes it.
@@ -450,19 +484,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return when (val parsed = QuestEndpointFormatter.parse(rawInput)) {
             QuestEndpointFormatter.EndpointParseResult.Invalid -> false
             QuestEndpointFormatter.EndpointParseResult.Empty -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    app.persistQuestHost("")
-                    app.syncManager.onEndpointChanged()
-                    app.updateConnectionState(ServerConnectionState.HostNotConfigured)
+                val previousJob: Job?
+                val toCancel: Job?
+                val generation: Long
+                synchronized(syncLock) {
+                    previousJob = activePipelineJob
+                    toCancel = activeSyncJob
+                    activeSyncJob = null
+                    generation = ++syncGeneration
+                    _isSyncing.value = false
                 }
+                toCancel?.cancel()
+
+                lateinit var job: Job
+                job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+                    withContext(NonCancellable) {
+                        previousJob?.join()
+                        withContext(Dispatchers.IO) {
+                            app.persistQuestHost("")
+                            app.syncManager.onEndpointChanged()
+                        }
+                    }
+                    synchronized(syncLock) {
+                        if (syncGeneration == generation) {
+                            app.updateConnectionState(ServerConnectionState.HostNotConfigured)
+                        }
+                        if (activePipelineJob === job) {
+                            activePipelineJob = null
+                        }
+                    }
+                }
+                synchronized(syncLock) {
+                    activePipelineJob = job
+                }
+                job.start()
                 true
             }
             is QuestEndpointFormatter.EndpointParseResult.Valid -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    app.persistQuestHost(parsed.cleanedInput)
-                    app.syncManager.onEndpointChanged()
-                    runSyncInternal()
-                }
+                launchSyncPipeline(
+                    cancelExisting = true,
+                    beforeSync = {
+                        app.persistQuestHost(parsed.cleanedInput)
+                        app.syncManager.onEndpointChanged()
+                    }
+                )
                 true
             }
         }
@@ -470,23 +535,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Runs an on-demand or foreground-triggered HTTP log sync and updates the connection state.
     fun syncNow() {
-        _todayDateKey.value = TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate
-        if (_isSyncing.value) return
-        viewModelScope.launch(Dispatchers.IO) {
-            runSyncInternal()
-        }
+        launchSyncPipeline(cancelExisting = false)
     }
 
-    private suspend fun runSyncInternal() {
+    private fun launchSyncPipeline(
+        cancelExisting: Boolean,
+        beforeSync: (suspend () -> Unit)? = null
+    ) {
         _todayDateKey.value = TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate
-        if (_isSyncing.value) return
-        _isSyncing.value = true
-        try {
-            val result = app.syncManager.syncOnce()
-            app.updateConnectionState(result.connectionState)
-        } finally {
-            _isSyncing.value = false
+        val previousJob: Job?
+        val toCancel: Job?
+        val generation: Long
+        lateinit var job: Job
+        synchronized(syncLock) {
+            if (!cancelExisting && activeSyncJob?.isActive == true) return
+            previousJob = activePipelineJob
+            toCancel = if (cancelExisting) activeSyncJob else null
+            generation = ++syncGeneration
+            _isSyncing.value = true
+            job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    withContext(NonCancellable) {
+                        previousJob?.join()
+                        if (beforeSync != null) {
+                            withContext(Dispatchers.IO) {
+                                beforeSync()
+                            }
+                        }
+                    }
+                    if (!isActive || syncGeneration != generation) return@launch
+                    val result = withContext(Dispatchers.IO) {
+                        app.syncManager.syncOnce()
+                    }
+                    synchronized(syncLock) {
+                        if (syncGeneration == generation) {
+                            app.updateConnectionState(result.connectionState)
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } finally {
+                    synchronized(syncLock) {
+                        if (syncGeneration == generation) {
+                            _isSyncing.value = false
+                            if (activeSyncJob === job) {
+                                activeSyncJob = null
+                            }
+                        }
+                        if (activePipelineJob === job) {
+                            activePipelineJob = null
+                        }
+                    }
+                }
+            }
+            activeSyncJob = job
+            activePipelineJob = job
         }
+        toCancel?.cancel()
+        job.start()
     }
 
     // Clears all persisted database records, sync parser caches, and connection state.
@@ -494,16 +600,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _todaySelectedActivity.value = null
         _selectedPeriodKey.value = null
         _selectedActivity.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            app.database.dao().clearAllData()
-            app.syncManager.resetRuntimeState()
-            val resetState = if (requiresRemoteQuestHost && app.resolveActiveBaseUrl() == null) {
-                ServerConnectionState.HostNotConfigured
-            } else {
-                ServerConnectionState.Idle
-            }
-            app.updateConnectionState(resetState)
+        val previousJob: Job?
+        val toCancel: Job?
+        val generation: Long
+        synchronized(syncLock) {
+            previousJob = activePipelineJob
+            toCancel = activeSyncJob
+            activeSyncJob = null
+            generation = ++syncGeneration
+            _isSyncing.value = false
         }
+        toCancel?.cancel()
+
+        lateinit var job: Job
+        job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            withContext(NonCancellable) {
+                previousJob?.join()
+                withContext(Dispatchers.IO) {
+                    app.database.dao().clearAllData()
+                    app.syncManager.resetRuntimeState()
+                }
+            }
+            synchronized(syncLock) {
+                if (syncGeneration == generation) {
+                    val resetState = if (requiresRemoteQuestHost && app.resolveActiveBaseUrl() == null) {
+                        ServerConnectionState.HostNotConfigured
+                    } else {
+                        ServerConnectionState.Idle
+                    }
+                    app.updateConnectionState(resetState)
+                }
+                if (activePipelineJob === job) {
+                    activePipelineJob = null
+                }
+            }
+        }
+        synchronized(syncLock) {
+            activePipelineJob = job
+        }
+        job.start()
     }
 }
 

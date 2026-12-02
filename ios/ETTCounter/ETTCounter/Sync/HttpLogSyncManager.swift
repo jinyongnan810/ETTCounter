@@ -23,8 +23,13 @@ actor HttpLogSyncManager {
     private var carriedLocalPlayerId: String?
     private var carriedLocalPlayerName: String?
 
+    private var isSyncLocked: Bool = false
+    private var lockWaiters: [CheckedContinuation<Void, Never>] = []
+
     init(timeZone: TimeZone = .current) {
-        let config = URLSessionConfiguration.default
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 30
         config.waitsForConnectivity = false
@@ -32,20 +37,42 @@ actor HttpLogSyncManager {
         self.timeZone = timeZone
     }
 
-    func resetRuntimeState() {
-        parsers.removeAll()
-        cachedWatermarks.removeAll()
-        finalizedNonLatestFiles.removeAll()
-        watermarksLoaded = false
-        carriedHand = nil
-        carriedSide = .spectator
-        carriedLocalPlayerId = nil
-        carriedLocalPlayerName = nil
+    private func withSyncLock<T>(_ operation: () async throws -> T) async rethrows -> T {
+        if isSyncLocked {
+            await withCheckedContinuation { continuation in
+                lockWaiters.append(continuation)
+            }
+        }
+        isSyncLocked = true
+        defer {
+            if !lockWaiters.isEmpty {
+                let next = lockWaiters.removeFirst()
+                next.resume()
+            } else {
+                isSyncLocked = false
+            }
+        }
+        return try await operation()
     }
 
-    func onEndpointChanged() {
-        parsers.removeAll()
-        finalizedNonLatestFiles.removeAll()
+    func resetRuntimeState() async {
+        await withSyncLock {
+            parsers.removeAll()
+            cachedWatermarks.removeAll()
+            finalizedNonLatestFiles.removeAll()
+            watermarksLoaded = false
+            carriedHand = nil
+            carriedSide = .spectator
+            carriedLocalPlayerId = nil
+            carriedLocalPlayerName = nil
+        }
+    }
+
+    func onEndpointChanged() async {
+        await withSyncLock {
+            parsers.removeAll()
+            finalizedNonLatestFiles.removeAll()
+        }
     }
 
     func syncOnce(
@@ -56,6 +83,36 @@ actor HttpLogSyncManager {
         commitBatch: @MainActor ([MatchBatchUpdate], [FreePracticeDayDelta], IngestedFileSnapshot) -> Void,
         onProgressState: @MainActor (ServerConnectionState) -> Void
     ) async -> SyncCycleResult {
+        await withSyncLock {
+            await syncOnceLocked(
+                baseUrl: baseUrl,
+                nowMs: nowMs,
+                loadWatermarks: loadWatermarks,
+                upsertWatermark: upsertWatermark,
+                commitBatch: commitBatch,
+                onProgressState: onProgressState
+            )
+        }
+    }
+
+    private func syncOnceLocked(
+        baseUrl: String?,
+        nowMs: Int64,
+        loadWatermarks: @MainActor () -> [IngestedFileSnapshot],
+        upsertWatermark: @MainActor (IngestedFileSnapshot) -> Void,
+        commitBatch: @MainActor ([MatchBatchUpdate], [FreePracticeDayDelta], IngestedFileSnapshot) -> Void,
+        onProgressState: @MainActor (ServerConnectionState) -> Void
+    ) async -> SyncCycleResult {
+        if Task.isCancelled {
+            return SyncCycleResult(
+                connectionState: .idle,
+                newlyIngestedShotCount: 0,
+                latestOpponent: nil,
+                latestOpponentElo: nil,
+                latestRallyStreak: 0,
+                latestBestRallyStreak: 0
+            )
+        }
         let trimmedBase = baseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var rootBase = trimmedBase
         while rootBase.hasSuffix("/") { rootBase.removeLast() }
@@ -75,8 +132,10 @@ actor HttpLogSyncManager {
         do {
             var request = URLRequest(url: listingUrl)
             request.httpMethod = "GET"
+            request.cachePolicy = .reloadIgnoringLocalCacheData
             request.timeoutInterval = 5
             let (data, response) = try await session.data(for: request)
+            try Task.checkCancellation()
             guard let httpResp = response as? HTTPURLResponse else {
                 return SyncCycleResult(
                     connectionState: .unreachable(reason: "Invalid response", endpoint: rootBase),
@@ -110,6 +169,15 @@ actor HttpLogSyncManager {
                 )
             }
         } catch is CancellationError {
+            return SyncCycleResult(
+                connectionState: .idle,
+                newlyIngestedShotCount: 0,
+                latestOpponent: nil,
+                latestOpponentElo: nil,
+                latestRallyStreak: 0,
+                latestBestRallyStreak: 0
+            )
+        } catch let urlErr as URLError where urlErr.code == .cancelled {
             return SyncCycleResult(
                 connectionState: .idle,
                 newlyIngestedShotCount: 0,
@@ -156,12 +224,25 @@ actor HttpLogSyncManager {
         var latestRallyStreak = 0
         var latestBestRallyStreak = 0
         var finalState: ServerConnectionState = .noLogsFound
+        var lastFailureReason: String?
+        var latestFileFailureReason: String?
 
         let totalFiles = remoteFiles.count
         for (index, remoteFile) in remoteFiles.enumerated() {
+            if Task.isCancelled {
+                return SyncCycleResult(
+                    connectionState: .idle,
+                    newlyIngestedShotCount: syncedShotCount,
+                    latestOpponent: latestOpponent,
+                    latestOpponentElo: latestOpponentElo,
+                    latestRallyStreak: latestRallyStreak,
+                    latestBestRallyStreak: latestBestRallyStreak
+                )
+            }
             let isLatestFile = index == totalFiles - 1
 
             if !isLatestFile, finalizedNonLatestFiles.contains(remoteFile.fileName) {
+                parsers.removeValue(forKey: remoteFile.fileName)
                 continue
             }
 
@@ -180,6 +261,7 @@ actor HttpLogSyncManager {
                 carriedLocalPlayerId = existingWatermark?.lastLocalPlayerId ?? carriedLocalPlayerId
                 carriedLocalPlayerName = existingWatermark?.lastLocalPlayerName ?? carriedLocalPlayerName
                 finalizedNonLatestFiles.insert(remoteFile.fileName)
+                parsers.removeValue(forKey: remoteFile.fileName)
                 continue
             }
 
@@ -216,6 +298,7 @@ actor HttpLogSyncManager {
                 carriedLocalPlayerName = wm.lastLocalPlayerName ?? carriedLocalPlayerName
                 if !isLatestFile {
                     finalizedNonLatestFiles.insert(remoteFile.fileName)
+                    parsers.removeValue(forKey: remoteFile.fileName)
                 } else {
                     finalState = .synced(activeFileName: remoteFile.fileName, tableSide: carriedSide, detectedHand: carriedHand)
                 }
@@ -229,34 +312,63 @@ actor HttpLogSyncManager {
             )
             await onProgressState(progress)
 
-            if let fileResult = await syncSingleFile(
-                rootBase: rootBase,
-                remoteFile: remoteFile,
-                existingWatermark: existingWatermark,
-                isLatestFile: isLatestFile,
-                nowMs: nowMs,
-                commitBatch: commitBatch
-            ) {
-                syncedShotCount += fileResult.insertedShotCount
-                if !isLatestFile {
-                    finalizedNonLatestFiles.insert(remoteFile.fileName)
-                }
-                if isLatestFile {
-                    latestOpponent = fileResult.opponent
-                    latestOpponentElo = fileResult.opponentElo
-                    latestRallyStreak = fileResult.rallyStreak
-                    latestBestRallyStreak = fileResult.bestRallyStreak
-                }
-                finalState = .synced(
-                    activeFileName: remoteFile.fileName,
-                    tableSide: fileResult.tableSide,
-                    detectedHand: fileResult.detectedHand
+            do {
+                let outcome = try await syncSingleFile(
+                    rootBase: rootBase,
+                    remoteFile: remoteFile,
+                    existingWatermark: existingWatermark,
+                    isLatestFile: isLatestFile,
+                    nowMs: nowMs,
+                    commitBatch: commitBatch
                 )
+                switch outcome {
+                case let .success(fileResult):
+                    syncedShotCount += fileResult.insertedShotCount
+                    if !isLatestFile {
+                        finalizedNonLatestFiles.insert(remoteFile.fileName)
+                    }
+                    if isLatestFile {
+                        latestOpponent = fileResult.opponent
+                        latestOpponentElo = fileResult.opponentElo
+                        latestRallyStreak = fileResult.rallyStreak
+                        latestBestRallyStreak = fileResult.bestRallyStreak
+                    }
+                    finalState = .synced(
+                        activeFileName: remoteFile.fileName,
+                        tableSide: fileResult.tableSide,
+                        detectedHand: fileResult.detectedHand
+                    )
+                case let .failure(reason):
+                    lastFailureReason = reason
+                    if isLatestFile {
+                        latestFileFailureReason = reason
+                    }
+                }
+            } catch is CancellationError {
+                return SyncCycleResult(
+                    connectionState: .idle,
+                    newlyIngestedShotCount: syncedShotCount,
+                    latestOpponent: latestOpponent,
+                    latestOpponentElo: latestOpponentElo,
+                    latestRallyStreak: latestRallyStreak,
+                    latestBestRallyStreak: latestBestRallyStreak
+                )
+            } catch {
+                lastFailureReason = error.localizedDescription
+                if isLatestFile {
+                    latestFileFailureReason = error.localizedDescription
+                }
             }
         }
 
-        if case .noLogsFound = finalState, let latest = remoteFiles.last {
-            finalState = .synced(activeFileName: latest.fileName, tableSide: carriedSide, detectedHand: carriedHand)
+        if let latestErr = latestFileFailureReason {
+            finalState = .unreachable(reason: latestErr, endpoint: rootBase)
+        } else if case .noLogsFound = finalState {
+            if let err = lastFailureReason {
+                finalState = .unreachable(reason: err, endpoint: rootBase)
+            } else if let latest = remoteFiles.last {
+                finalState = .synced(activeFileName: latest.fileName, tableSide: carriedSide, detectedHand: carriedHand)
+            }
         }
 
         return SyncCycleResult(
@@ -267,6 +379,11 @@ actor HttpLogSyncManager {
             latestRallyStreak: latestRallyStreak,
             latestBestRallyStreak: latestBestRallyStreak
         )
+    }
+
+    private enum FileSyncOutcome {
+        case success(FileSyncResult)
+        case failure(String)
     }
 
     private struct FileSyncResult {
@@ -286,7 +403,7 @@ actor HttpLogSyncManager {
         isLatestFile: Bool,
         nowMs: Int64,
         commitBatch: @MainActor ([MatchBatchUpdate], [FreePracticeDayDelta], IngestedFileSnapshot) -> Void
-    ) async -> FileSyncResult? {
+    ) async throws -> FileSyncOutcome {
         var offset: Int64 = existingWatermark?.lastByteOffset ?? 0
         if let sizeBytes = remoteFile.sizeBytes, sizeBytes < offset {
             offset = 0
@@ -297,11 +414,12 @@ actor HttpLogSyncManager {
         allowedChars.remove(charactersIn: "&+=?")
         let encodedPath = remoteFile.remotePath.addingPercentEncoding(withAllowedCharacters: allowedChars) ?? remoteFile.remotePath
         guard let fileUrl = URL(string: "\(rootBase)/downloadFile?path=\(encodedPath)") else {
-            return nil
+            return .failure("Invalid URL")
         }
 
         var request = URLRequest(url: fileUrl)
         request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         if offset > 0 {
             request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
         }
@@ -341,22 +459,26 @@ actor HttpLogSyncManager {
                 : nil
         )
 
+        var parserTouched = false
         let bytesConsumed: Int64
         do {
             let (data, response) = try await session.data(for: request)
-            guard let httpResp = response as? HTTPURLResponse else { return nil }
+            try Task.checkCancellation()
+            guard let httpResp = response as? HTTPURLResponse else {
+                return .failure("Invalid response")
+            }
             switch httpResp.statusCode {
             case 206:
-                bytesConsumed = consumeData(data, parser: parser)
+                bytesConsumed = consumeData(data, parser: parser) { parserTouched = true }
             case 200:
                 if offset > 0 {
                     if Int64(data.count) > offset {
-                        bytesConsumed = consumeData(data.dropFirst(Int(offset)), parser: parser)
+                        bytesConsumed = consumeData(data.dropFirst(Int(offset)), parser: parser) { parserTouched = true }
                     } else {
                         bytesConsumed = 0
                     }
                 } else {
-                    bytesConsumed = consumeData(data, parser: parser)
+                    bytesConsumed = consumeData(data, parser: parser) { parserTouched = true }
                 }
             case 416:
                 let contentRange = httpResp.value(forHTTPHeaderField: "Content-Range")
@@ -383,7 +505,7 @@ actor HttpLogSyncManager {
                             activeOpponentHand: $0.activeOpponentHand
                         )
                     }
-                    return await syncSingleFile(
+                    return try await syncSingleFile(
                         rootBase: rootBase,
                         remoteFile: remoteFile,
                         existingWatermark: resetWm,
@@ -394,10 +516,30 @@ actor HttpLogSyncManager {
                 }
                 bytesConsumed = 0
             default:
-                return nil
+                return .failure("HTTP \(httpResp.statusCode)")
             }
+        } catch is CancellationError {
+            if parserTouched {
+                parsers.removeValue(forKey: remoteFile.fileName)
+            }
+            throw CancellationError()
+        } catch let urlErr as URLError where urlErr.code == .cancelled {
+            if parserTouched {
+                parsers.removeValue(forKey: remoteFile.fileName)
+            }
+            throw CancellationError()
         } catch {
-            return nil
+            if parserTouched {
+                parsers.removeValue(forKey: remoteFile.fileName)
+            }
+            return .failure(error.localizedDescription)
+        }
+
+        if Task.isCancelled {
+            if parserTouched {
+                parsers.removeValue(forKey: remoteFile.fileName)
+            }
+            throw CancellationError()
         }
 
         let newOffset = offset + bytesConsumed
@@ -415,6 +557,7 @@ actor HttpLogSyncManager {
             nowMs
         }
 
+        let isFinalized = !isLatestFile || output.closedFileSeen
         let newWatermark = IngestedFileSnapshot(
             fileName: remoteFile.fileName,
             fileStartTimeMs: fileStartMs,
@@ -424,7 +567,7 @@ actor HttpLogSyncManager {
             lastFrame: output.lastFrame,
             lastPaddleHand: (output.detectedHand ?? carriedHand)?.rawValue,
             lastTableSide: output.tableSide.rawValue,
-            isFinalized: !isLatestFile || output.closedFileSeen,
+            isFinalized: isFinalized,
             updatedAtMs: nowMs,
             lastLocalPlayerId: output.localPlayerId ?? existingWatermark?.lastLocalPlayerId ?? carriedLocalPlayerId,
             lastLocalPlayerName: output.localPlayerName ?? existingWatermark?.lastLocalPlayerName ?? carriedLocalPlayerName,
@@ -444,14 +587,20 @@ actor HttpLogSyncManager {
             cachedWatermarks[remoteFile.fileName] = newWatermark
         }
 
-        return FileSyncResult(
-            insertedShotCount: output.newlyIngestedShotCount,
-            tableSide: output.tableSide,
-            detectedHand: output.detectedHand ?? carriedHand,
-            opponent: output.currentOpponent,
-            opponentElo: output.currentOpponentElo,
-            rallyStreak: output.currentRallyStreak,
-            bestRallyStreak: output.bestRallyStreak
+        if isFinalized {
+            parsers.removeValue(forKey: remoteFile.fileName)
+        }
+
+        return .success(
+            FileSyncResult(
+                insertedShotCount: output.newlyIngestedShotCount,
+                tableSide: output.tableSide,
+                detectedHand: output.detectedHand ?? carriedHand,
+                opponent: output.currentOpponent,
+                opponentElo: output.currentOpponentElo,
+                rallyStreak: output.currentRallyStreak,
+                bestRallyStreak: output.bestRallyStreak
+            )
         )
     }
 
@@ -491,7 +640,11 @@ actor HttpLogSyncManager {
         return parser
     }
 
-    private func consumeData<D: DataProtocol>(_ data: D, parser: EttLogParser) -> Int64 where D.Index == Int {
+    private func consumeData<D: DataProtocol>(
+        _ data: D,
+        parser: EttLogParser,
+        onLineProcessed: () -> Void
+    ) -> Int64 where D.Index == Int {
         var bytesCommitted: Int64 = 0
         var lineStart = data.startIndex
         let newlineByte: UInt8 = 0x0A
@@ -502,6 +655,7 @@ actor HttpLogSyncManager {
                 let endIdx = data.index(after: idx)
                 let slice = Data(data[lineStart ..< endIdx])
                 if let lineStr = String(data: slice, encoding: .utf8) ?? String(data: slice, encoding: .isoLatin1) {
+                    onLineProcessed()
                     parser.processLine(lineStr)
                 }
                 bytesCommitted += Int64(slice.count)

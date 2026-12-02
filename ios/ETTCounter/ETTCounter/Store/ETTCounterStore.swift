@@ -66,6 +66,11 @@ final class ETTCounterStore {
     private var cachedFreePracticeRecords: [FreePracticeDayRecord] = []
     private var cachedMatchRecords: [MatchRecord] = []
 
+    // Serialized sync & maintenance task coordination
+    private var activeSyncTask: Task<Void, Never>?
+    private var activePipelineTask: Task<Void, Never>?
+    private var syncGeneration: UInt64 = 0
+
     var resolvedEndpointDisplay: String? {
         if case let .valid(_, displayHostPort, _) = QuestEndpointFormatter.parse(questHostInput) {
             return displayHostPort
@@ -107,21 +112,56 @@ final class ETTCounterStore {
         syncNow()
     }
 
+    func onBackground() {
+        guard let running = activeSyncTask else { return }
+        syncGeneration &+= 1
+        activeSyncTask = nil
+        isSyncing = false
+        running.cancel()
+    }
+
     func syncNow() {
+        _ = startSyncPipeline(cancelExisting: false)
+    }
+
+    func refreshNow() async {
+        guard let task = startSyncPipeline(cancelExisting: false) else { return }
+        await task.value
+    }
+
+    @discardableResult
+    private func startSyncPipeline(
+        cancelExisting: Bool,
+        beforeSync: (@MainActor () async -> Void)? = nil
+    ) -> Task<Void, Never>? {
         todayDateKey = TimeBucketFormatter.fromDate(Date()).localDate
         recomputeProjections()
-        guard !isSyncing else { return }
-
-        guard let activeBase = resolvedActiveBaseUrl else {
-            connectionState = .hostNotConfigured
-            return
+        if !cancelExisting, let existing = activeSyncTask {
+            return existing
         }
 
+        let previousTask = activePipelineTask
+        let toCancel = cancelExisting ? activeSyncTask : nil
+        toCancel?.cancel()
+
+        guard let activeBase = resolvedActiveBaseUrl else {
+            activeSyncTask = nil
+            isSyncing = false
+            connectionState = .hostNotConfigured
+            return nil
+        }
+
+        syncGeneration &+= 1
+        let generation = syncGeneration
         isSyncing = true
-        Task {
-            defer {
-                self.isSyncing = false
+
+        let task = Task { @MainActor [weak self] in
+            await previousTask?.value
+            if let beforeSync {
+                await beforeSync()
             }
+            guard let self, !Task.isCancelled, syncGeneration == generation else { return }
+
             let result = await syncManager.syncOnce(
                 baseUrl: activeBase,
                 loadWatermarks: { [weak self] in
@@ -131,18 +171,28 @@ final class ETTCounterStore {
                     self?.upsertWatermark(snapshot)
                 },
                 commitBatch: { [weak self] matchUpdates, fpDeltas, watermark in
-                    self?.commitParsedBatch(
+                    guard let self, !Task.isCancelled, syncGeneration == generation else { return }
+                    commitParsedBatch(
                         matchUpdates: matchUpdates,
                         freePracticeDeltas: fpDeltas,
                         watermark: watermark
                     )
                 },
                 onProgressState: { [weak self] progress in
-                    self?.connectionState = progress
+                    guard let self, !Task.isCancelled, syncGeneration == generation else { return }
+                    connectionState = progress
                 }
             )
-            self.connectionState = result.connectionState
+
+            guard !Task.isCancelled, syncGeneration == generation else { return }
+            connectionState = result.connectionState
+            isSyncing = false
+            activeSyncTask = nil
         }
+
+        activeSyncTask = task
+        activePipelineTask = task
+        return task
     }
 
     func saveQuestHost(_ rawInput: String) -> Bool {
@@ -150,12 +200,23 @@ final class ETTCounterStore {
         case .invalid:
             return false
         case .empty:
+            let previousTask = activePipelineTask
+            activeSyncTask?.cancel()
+            activeSyncTask = nil
+            syncGeneration &+= 1
+            let generation = syncGeneration
+            isSyncing = false
             questHostInput = ""
             ipSetupDismissed = false
-            Task {
-                await syncManager.onEndpointChanged()
-            }
             connectionState = .hostNotConfigured
+            activePipelineTask = Task { @MainActor [weak self] in
+                await previousTask?.value
+                guard let self else { return }
+                await syncManager.onEndpointChanged()
+                if syncGeneration == generation {
+                    connectionState = .hostNotConfigured
+                }
+            }
             return true
         case let .valid(cleanedInput, _, _):
             let changed = cleanedInput != questHostInput
@@ -163,9 +224,8 @@ final class ETTCounterStore {
             diagnosticsDismissed = false
             ipSetupDismissed = false
             if changed {
-                Task {
-                    await syncManager.onEndpointChanged()
-                    self.syncNow()
+                _ = startSyncPipeline(cancelExisting: true) { [weak self] in
+                    await self?.syncManager.onEndpointChanged()
                 }
             } else {
                 syncNow()
@@ -184,6 +244,13 @@ final class ETTCounterStore {
 
     func clearAllHistory() {
         selectedPeriodKey = nil
+        let previousTask = activePipelineTask
+        activeSyncTask?.cancel()
+        activeSyncTask = nil
+        syncGeneration &+= 1
+        let generation = syncGeneration
+        isSyncing = false
+
         do {
             try modelContext.delete(model: FreePracticeDayRecord.self)
             try modelContext.delete(model: MatchRecord.self)
@@ -193,10 +260,16 @@ final class ETTCounterStore {
             // Keep UI responsive even if delete throws
         }
         reloadFromDatabase()
-        Task {
-            await syncManager.resetRuntimeState()
-        }
         connectionState = resolvedActiveBaseUrl == nil ? .hostNotConfigured : .idle
+
+        activePipelineTask = Task { @MainActor [weak self] in
+            await previousTask?.value
+            guard let self else { return }
+            await syncManager.resetRuntimeState()
+            if syncGeneration == generation {
+                connectionState = resolvedActiveBaseUrl == nil ? .hostNotConfigured : .idle
+            }
+        }
     }
 
     // MARK: - History Navigation

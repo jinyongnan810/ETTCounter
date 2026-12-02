@@ -111,7 +111,7 @@ struct MatchDetailView: View {
                 .frame(maxWidth: .infinity)
             }
             .refreshable {
-                store.syncNow()
+                await store.refreshNow()
             }
         }
         .background(EttColors.background.ignoresSafeArea())

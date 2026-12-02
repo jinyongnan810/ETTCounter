@@ -30,4 +30,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         viewModel.onForeground()
     }
+
+    // Cancels any in-flight sync when leaving the foreground so stalled sockets don't block resume.
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            viewModel.onBackground()
+        }
+    }
 }

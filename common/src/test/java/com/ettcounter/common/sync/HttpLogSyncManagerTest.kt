@@ -8,13 +8,19 @@ import com.ettcounter.common.data.db.MatchEntity
 import com.ettcounter.common.data.db.MatchPeriodWinRateProjection
 import com.ettcounter.common.data.db.PeriodCountStats
 import com.ettcounter.common.model.ServerConnectionState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -449,6 +455,122 @@ class HttpLogSyncManagerTest {
         assertTrue(fakeDao.matches.values.all { it.localDate == "2026-11-28" })
         assertEquals(true, fakeDao.matches["m3"]!!.isWinner)
         assertEquals(3, fakeDao.freePracticeDays["2026-11-28"]!!.stats.totalRallyShots)
+    }
+
+    @Test
+    fun `rolls back partial parser state and reports Unreachable when download fails mid-stream`() = runTest {
+        val file1 = "ALL-11.24.2026.7.20.40.PM.log"
+        val file2 = "ALL-11.26.2026.10.03.06.PM.log"
+
+        val content1 = """
+            [11/24/2026 19:20:40]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.436.37
+            [11/24/2026 19:24:08][207231,23639][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/24/2026 19:24:15][214430,24483][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+        """.trimIndent() + "\n"
+
+        val content2 = """
+            [11/26/2026 22:03:06]Beginning of log "ALL" Full filename: $file2 -- application version -- 0.444.2
+            [11/26/2026 22:03:12][5917,149][RoomPosition]calling MoveUserIntoPosition(TableSideB)
+            [11/26/2026 22:10:25][439242,51195][MPMatch]Sending ball hit to opponent: p:(0.40,1.00,1.50)  v:(0.0,1.8,-7.0)  r:(-9000,0,0)
+            [11/26/2026 22:10:30][444000,51500][MPMatch]Sending ball hit to opponent: p:(-0.45,1.05,1.50)  v:(0.0,1.9,-7.5)  r:(-10000,0,0)
+        """.trimIndent() + "\n"
+
+        var failFile2Download = true
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {"output":[
+                          {"name":"$file1","path":"logs/$file1","type":"file","size":"${content1.toByteArray().size}"},
+                          {"name":"$file2","path":"logs/$file2","type":"file","size":"${content2.toByteArray().size}"}
+                        ]}
+                        """.trimIndent()
+                    )
+                    path.startsWith("/downloadFile?path=") && path.contains(file1) ->
+                        MockResponse().setResponseCode(200).setBody(content1)
+                    path.startsWith("/downloadFile?path=") && path.contains(file2) -> {
+                        if (failFile2Download) {
+                            MockResponse()
+                                .setResponseCode(200)
+                                .setBody(content2)
+                                .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+                        } else {
+                            MockResponse().setResponseCode(200).setBody(content2)
+                        }
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+
+        // Attempt 1: file1 commits (1 shot), file2 disconnects mid-stream -> must report Unreachable, NOT Synced.
+        val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
+        assertTrue(res1.connectionState is ServerConnectionState.Unreachable)
+        assertEquals(1, fakeDao.totalFreePracticeShots())
+        assertNull(fakeDao.watermarks[file2])
+
+        // Attempt 2: file2 succeeds -> must have exact 2 shots in file2 (3 total), no duplicated partial shots!
+        failFile2Download = false
+        val res2 = manager.syncOnce(nowMs = 2_000_000_005_000L)
+        assertTrue(res2.connectionState is ServerConnectionState.Synced)
+        assertEquals(3, fakeDao.totalFreePracticeShots())
+        assertEquals(2, fakeDao.freePracticeDays["2026-11-26"]!!.stats.totalRallyShots)
+    }
+
+    @Test
+    fun `aborts in-flight sync on cancellation and serializes resetRuntimeState safely`() = runTest {
+        val file1 = "ALL-11.24.2026.7.20.40.PM.log"
+        val content1 = """
+            [11/24/2026 19:20:40]Beginning of log "ALL" Full filename: $file1 -- application version -- 0.436.37
+            [11/24/2026 19:24:08][207231,23639][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [11/24/2026 19:24:15][214430,24483][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+        """.trimIndent() + "\n"
+
+        var throttleDownload = true
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> MockResponse().setResponseCode(200).setBody(
+                        """{"output":[{"name":"$file1","path":"logs/$file1","type":"file","size":"${content1.toByteArray().size}"}]}"""
+                    )
+                    path.startsWith("/downloadFile?path=") -> {
+                        val resp = MockResponse().setResponseCode(200).setBody(content1)
+                        if (throttleDownload) resp.setHeadersDelay(5, java.util.concurrent.TimeUnit.SECONDS)
+                        resp
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val manager = HttpLogSyncManager(dao = fakeDao, baseUrl = server.url("/").toString(), zoneId = ZoneOffset.UTC)
+        val syncJob = launch(Dispatchers.IO) {
+            try {
+                manager.syncOnce(nowMs = 2_000_000_000_000L)
+            } catch (_: CancellationException) {
+                // expected
+            }
+        }
+        delay(100)
+        syncJob.cancel()
+        val resetDeferred = async(Dispatchers.IO) {
+            manager.resetRuntimeState()
+        }
+        syncJob.join()
+        resetDeferred.await()
+
+        throttleDownload = false
+        val res = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            manager.syncOnce(nowMs = 2_000_000_005_000L)
+        }
+        assertTrue(res.connectionState is ServerConnectionState.Synced)
+        assertEquals(1, fakeDao.totalFreePracticeShots())
     }
 
     // In-memory EttCounterDao fake used to verify sync delta persistence without a SQLite database.

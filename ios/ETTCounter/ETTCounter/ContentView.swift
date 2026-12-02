@@ -31,8 +31,13 @@ struct ContentView: View {
             store.onForeground()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
+            switch newPhase {
+            case .active:
                 store.onForeground()
+            case .background:
+                store.onBackground()
+            default:
+                break
             }
         }
         .sheet(isPresented: $showSettings) {

@@ -35,4 +35,11 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         viewModel.onForeground()
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            viewModel.onBackground()
+        }
+    }
 }
