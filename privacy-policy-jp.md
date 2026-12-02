@@ -2,29 +2,29 @@
 
 [English Version](privacy-policy.md)
 
-最終更新日: 2026年11月29日
+最終更新日: 2026年12月2日
 
 ## 1. アプリについて
 
-**ETTCounter** は、Meta Quest および Android 向けの **Eleven Table Tennis** 非公式・非営利・オープンソースのコンパニオンアプリです。For Fun Labs, Inc. または Meta Platforms, Inc. とは一切関係がなく、公式に提携・承認されたアプリではありません。
+**ETTCounter** は、Meta Quest、Android、および iOS 向けの **Eleven Table Tennis** 非公式・非営利・オープンソースのコンパニオンアプリです。For Fun Labs, Inc. または Meta Platforms, Inc. とは一切関係がなく、公式に提携・承認されたアプリではありません。
 
 ## 2. アクセスする情報
 
 ETTCounter は、ユーザーご自身が Eleven Table Tennis 内で **ログ記録（Logging）** および **ファイル共有（File Sharing）** を有効にした場合に限り、Eleven Table Tennis が端末内に生成するログファイル（`ALL-*.log`）を読み取ります。
 
 - **Meta Quest 版:** ヘッドセット内部の `http://127.0.0.1:8090` にローカル接続します。
-- **Android 版:** 同一 Wi-Fi ネットワーク経由で、ユーザーが設定した `http://<Meta Quest の IP アドレス>:8090` にローカル接続します。
+- **Android 版および iOS 版:** 同一 Wi-Fi ネットワーク経由で、ユーザーが設定した `http://<Meta Quest の IP アドレス>:8090` にローカル接続します。
 
 ログファイルに含まれる打球データ（打球数、打球エリア、速度、回転数、サーブ種別、試合スコア、およびログに記録された対戦相手の表示名・プレイヤー ID・ELO レート）は、アプリ内で統計や履歴を表示する目的のみに使用されます。
 
 ## 3. 端末内のみへの保存
 
-解析された統計データ、試合・練習履歴、およびアプリ設定（設定した Quest の IP アドレスや表示設定など）は、**すべてユーザーの端末内のみ**（Room データベースおよび Jetpack DataStore）に保存されます。
+解析された統計データ、試合・練習履歴、およびアプリ設定（設定した Quest の IP アドレスや表示設定など）は、**すべてユーザーの端末内のみ**に保存されます（Meta Quest および Android では Room データベースと Jetpack DataStore、iOS では iCloud 同期を使用しないローカルの SwiftData と `UserDefaults` を使用）。
 
 ## 4. 外部送信・収集・第三者提供の不存在
 
 - ETTCounter は、個人情報、プレイログ、利用状況アナリティクス、クラッシュレポート、広告識別子などを外部サーバーや第三者へ送信・収集・販売・共有することは**一切ありません**。
-- Android の `INTERNET` 権限は、ローカルループバックまたは同一 Wi-Fi ネットワーク上の Eleven Table Tennis ファイル共有 HTTP サーバー（ポート `8090`）との通信のみに使用されます。
+- ネットワーク権限（Android の `INTERNET` 権限、および iOS のローカルネットワーク／ローカル HTTP 通信アクセス）は、ローカルループバックまたは同一 Wi-Fi ネットワーク上の Eleven Table Tennis ファイル共有 HTTP サーバー（ポート `8090`）との通信のみに使用されます。
 - GitHub 上のプライバシーポリシーなどの外部リンクは、ユーザーが明示的にタップした場合のみ端末のブラウザで開かれます。
 
 ## 5. データの保持と削除
