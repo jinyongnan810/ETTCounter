@@ -1,0 +1,9 @@
+{
+  "id" : "bc42968a-db7c-42eb-866b-b678b0978f88",
+  "targets" : [
+    {
+      "id" : "74e5a0ed-3c54-413c-be09-020a0d30f5d0",
+      "name" : "ETTCounter"
+    }
+  ]
+}
