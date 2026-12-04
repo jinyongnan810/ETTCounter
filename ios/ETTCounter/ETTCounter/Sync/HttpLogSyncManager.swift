@@ -1,31 +1,52 @@
 import Foundation
 
+/// Summary returned by a single HTTP sync cycle across all remote Quest log files.
 nonisolated struct SyncCycleResult: Sendable {
+    /// Final connection/sync state after the cycle completes.
     let connectionState: ServerConnectionState
+    /// Total newly ingested local shots across all synced files.
     let newlyIngestedShotCount: Int
+    /// Latest opponent name from the active log file, if in a match.
     let latestOpponent: String?
+    /// Latest opponent ELO from the active log file, if in a match.
     let latestOpponentElo: String?
+    /// Current rally streak from the latest log file.
     let latestRallyStreak: Int
+    /// Best rally streak seen in the latest log file.
     let latestBestRallyStreak: Int
 }
 
+/// Actor managing incremental HTTP Range log downloads, parser reuse, and watermark caching.
 actor HttpLogSyncManager {
+    /// Ephemeral uncached URLSession configured for LAN log polling.
     private let session: URLSession
+    /// Timezone used for parsing log file names and line timestamps.
     private let timeZone: TimeZone
 
+    /// Active EttLogParser instances keyed by log filename.
     private var parsers: [String: EttLogParser] = [:]
+    /// Cached per-file ingestion watermarks loaded from SwiftData.
     private var cachedWatermarks: [String: IngestedFileSnapshot] = [:]
+    /// Non-latest log files already finalized so they are skipped on future polls.
     private var finalizedNonLatestFiles: Set<String> = []
+    /// Tracks whether initial watermarks have been loaded from SwiftData.
     private var watermarksLoaded: Bool = false
 
+    /// Dominant hand carried forward from earlier log files in the session.
     private var carriedHand: DominantHand?
+    /// Table side carried forward across log file rotations.
     private var carriedSide: TableSide = .spectator
+    /// Local player user ID carried forward across log files.
     private var carriedLocalPlayerId: String?
+    /// Local player username carried forward across log files.
     private var carriedLocalPlayerName: String?
 
+    /// Mutual-exclusion flag serializing sync, reset, and endpoint-change operations.
     private var isSyncLocked: Bool = false
+    /// FIFO queue of continuations waiting to acquire `isSyncLocked`.
     private var lockWaiters: [CheckedContinuation<Void, Never>] = []
 
+    /// Initializes the ephemeral URLSession and stores the target timezone.
     init(timeZone: TimeZone = .current) {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
@@ -37,6 +58,7 @@ actor HttpLogSyncManager {
         self.timeZone = timeZone
     }
 
+    /// Executes an HTTP request with Local Network permission wait-probe diagnostics.
     private func fetchData(for request: URLRequest) async throws -> (Data, URLResponse) {
         let delegate = ConnectivityWaitDelegate()
         defer { delegate.cleanup() }
@@ -79,6 +101,7 @@ actor HttpLogSyncManager {
         }
     }
 
+    /// Serializes async actor operations using a cooperative FIFO lock so actor reentrancy cannot overlap syncs.
     private func withSyncLock<T>(_ operation: () async throws -> T) async rethrows -> T {
         if isSyncLocked {
             await withCheckedContinuation { continuation in
@@ -97,6 +120,7 @@ actor HttpLogSyncManager {
         return try await operation()
     }
 
+    /// Clears all in-memory parsers, watermarks, and carried player metadata after wiping history.
     func resetRuntimeState() async {
         await withSyncLock {
             parsers.removeAll()
@@ -110,6 +134,7 @@ actor HttpLogSyncManager {
         }
     }
 
+    /// Drops active parsers and finalized-file skips when switching Quest endpoints.
     func onEndpointChanged() async {
         await withSyncLock {
             parsers.removeAll()
@@ -117,6 +142,7 @@ actor HttpLogSyncManager {
         }
     }
 
+    /// Runs a serialized incremental sync pass against the Quest HTTP log server.
     func syncOnce(
         baseUrl: String?,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000.0),
@@ -137,6 +163,7 @@ actor HttpLogSyncManager {
         }
     }
 
+    /// Core locked sync implementation: fetches file listing, skips finalized files, and tails updates.
     private func syncOnceLocked(
         baseUrl: String?,
         nowMs: Int64,
@@ -145,6 +172,7 @@ actor HttpLogSyncManager {
         commitBatch: @MainActor ([MatchBatchUpdate], [FreePracticeDayDelta], IngestedFileSnapshot) -> Void,
         onProgressState: @MainActor (ServerConnectionState) -> Void
     ) async -> SyncCycleResult {
+        // Step 1: Validate task cancellation and normalize the base listing URL.
         if Task.isCancelled {
             return SyncCycleResult(
                 connectionState: .idle,
@@ -170,6 +198,7 @@ actor HttpLogSyncManager {
             )
         }
 
+        // Step 2: Fetch and parse `/getListing?path=logs`, mapping HTTP/network failures to connection states.
         let remoteFiles: [RemoteLogFile]
         do {
             var request = URLRequest(url: listingUrl)
@@ -271,6 +300,7 @@ actor HttpLogSyncManager {
             )
         }
 
+        // Step 3: Lazy-load persisted file watermarks once from SwiftData.
         if !watermarksLoaded {
             let loaded = await loadWatermarks()
             for wm in loaded {
@@ -290,6 +320,7 @@ actor HttpLogSyncManager {
         var lastFailureReason: String?
         var latestFileFailureReason: String?
 
+        // Step 4: Iterate log files chronologically, skipping unchanged/finalized history and tailing deltas.
         let totalFiles = remoteFiles.count
         for (index, remoteFile) in remoteFiles.enumerated() {
             if Task.isCancelled {
@@ -433,6 +464,7 @@ actor HttpLogSyncManager {
             }
         }
 
+        // Step 5: Resolve final connection state (surfacing latest-file errors) and return summary.
         if let latestErr = latestFileFailureReason {
             finalState = .unreachable(reason: latestErr, endpoint: rootBase)
         } else if case .noLogsFound = finalState {
@@ -453,22 +485,35 @@ actor HttpLogSyncManager {
         )
     }
 
+    /// Outcome of downloading and parsing a single remote log file.
     private enum FileSyncOutcome {
+        /// Sync succeeded with parsed summary metrics.
         case success(FileSyncResult)
+        /// Non-fatal file-level HTTP or parse error.
         case failure(String)
+        /// Request blocked by iOS Local Network permission.
         case localNetworkDenied
     }
 
+    /// Per-file sync metrics surfaced back to the sync loop.
     private struct FileSyncResult {
+        /// Number of new local shots ingested from this chunk.
         let insertedShotCount: Int
+        /// Local player's table side after processing the chunk.
         let tableSide: TableSide
+        /// Detected dominant hand after processing the chunk.
         let detectedHand: DominantHand?
+        /// Active opponent username at chunk end, if any.
         let opponent: String?
+        /// Active opponent ELO at chunk end, if any.
         let opponentElo: String?
+        /// Active rally streak at chunk end.
         let rallyStreak: Int
+        /// Best rally streak seen in this file.
         let bestRallyStreak: Int
     }
 
+    /// Downloads new bytes from a single log file using HTTP Range requests, parses complete lines, and commits deltas.
     private func syncSingleFile(
         rootBase: String,
         remoteFile: RemoteLogFile,
@@ -477,6 +522,7 @@ actor HttpLogSyncManager {
         nowMs: Int64,
         commitBatch: @MainActor ([MatchBatchUpdate], [FreePracticeDayDelta], IngestedFileSnapshot) -> Void
     ) async throws -> FileSyncOutcome {
+        // Step 1: Compute byte offset (resetting if remote file shrank) and build Range download request.
         var offset: Int64 = existingWatermark?.lastByteOffset ?? 0
         if let sizeBytes = remoteFile.sizeBytes, sizeBytes < offset {
             offset = 0
@@ -497,6 +543,7 @@ actor HttpLogSyncManager {
             request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
         }
 
+        // Step 2: Obtain or recreate an EttLogParser seeded with resume state from the watermark.
         let effectiveWatermark = existingWatermark.map {
             IngestedFileSnapshot(
                 fileName: $0.fileName,
@@ -532,6 +579,7 @@ actor HttpLogSyncManager {
                 : nil
         )
 
+        // Step 3: Download file bytes, handle 206/200/416 responses, and feed complete lines to the parser.
         var parserTouched = false
         let bytesConsumed: Int64
         do {
@@ -613,6 +661,7 @@ actor HttpLogSyncManager {
             throw CancellationError()
         }
 
+        // Step 4: Drain parsed deltas, build the updated watermark, and commit changes to SwiftData.
         let newOffset = offset + bytesConsumed
         let output = parser.drainOutput()
         carriedHand = output.detectedHand ?? carriedHand
@@ -675,6 +724,7 @@ actor HttpLogSyncManager {
         )
     }
 
+    /// Returns a cached EttLogParser for `remoteFile` or instantiates a new one with resume state.
     private func getOrCreateParser(
         remoteFile: RemoteLogFile,
         watermark: IngestedFileSnapshot?,
@@ -711,6 +761,7 @@ actor HttpLogSyncManager {
         return parser
     }
 
+    /// Streams newline-terminated lines from downloaded bytes to the parser and returns committed byte count.
     private func consumeData<D: DataProtocol>(
         _ data: D,
         parser: EttLogParser,

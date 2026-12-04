@@ -5,13 +5,19 @@ import os
     import UIKit
 #endif
 
+/// Typed fetch failure distinguishing Local Network permission denial from cancellation and transport errors.
 nonisolated enum SyncFetchError: Error, Equatable, Sendable {
+    /// Local network access permission was denied by iOS privacy policy.
     case localNetworkDenied
+    /// Request was cancelled intentionally (e.g., backgrounding or endpoint change).
     case cancelled
+    /// Target host was unreachable for the given reason.
     case unreachable(String)
 }
 
+/// Network framework helpers for detecting iOS Local Network permission denials.
 nonisolated enum LocalNetworkDiagnostics {
+    /// Converts a URL into an NWEndpoint host-port pair.
     static func endpoint(for url: URL) -> NWEndpoint? {
         guard let host = url.host(percentEncoded: false), !host.isEmpty else { return nil }
         let rawPort = url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)
@@ -21,6 +27,7 @@ nonisolated enum LocalNetworkDiagnostics {
         return .hostPort(host: NWEndpoint.Host(host), port: port)
     }
 
+    /// Walks the NSError underlying chain to detect `_NSURLErrorNWPathKey` local-network denial messages.
     static func isLocalNetworkDeniedError(_ error: Error) -> Bool {
         var current: NSError? = error as NSError
         var depth = 0
@@ -37,6 +44,7 @@ nonisolated enum LocalNetworkDiagnostics {
         return false
     }
 
+    /// Checks whether an NWError corresponds to Apple's DNS policy denial code (`kDNSServiceErr_PolicyDenied`).
     static func isPolicyDeniedError(_ error: NWError) -> Bool {
         if case let .dns(code) = error, code == -65570 {
             return true
@@ -44,14 +52,17 @@ nonisolated enum LocalNetworkDiagnostics {
         return false
     }
 
+    /// Performs a short TCP probe via NWConnection to check if Local Network permission is denied.
     static func probeIsLocalNetworkDenied(for url: URL) async -> Bool {
         guard let endpoint = endpoint(for: url) else { return false }
 
+        // Step 1: Set up an atomic one-shot continuation guard and TCP NWConnection probe.
         return await withCheckedContinuation { continuation in
             let connection = NWConnection(to: endpoint, using: .tcp)
             let queue = DispatchQueue(label: "com.ettcounter.localnetwork.fallback-probe")
             let settled = OSAllocatedUnfairLock(initialState: false)
 
+            /// Completes the continuation once and tears down the probe connection.
             @Sendable func finish(_ denied: Bool) {
                 let shouldResume = settled.withLock { alreadySettled -> Bool in
                     if alreadySettled { return false }
@@ -64,6 +75,7 @@ nonisolated enum LocalNetworkDiagnostics {
                 continuation.resume(returning: denied)
             }
 
+            // Step 2: Observe path unsatisfied reason or policy error when entering `.waiting`.
             connection.stateUpdateHandler = { state in
                 switch state {
                 case let .waiting(nwError):
@@ -79,6 +91,7 @@ nonisolated enum LocalNetworkDiagnostics {
                 }
             }
 
+            // Step 3: Start the probe with a 400ms timeout fallback.
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + 0.4) {
                 finish(false)
@@ -87,34 +100,52 @@ nonisolated enum LocalNetworkDiagnostics {
     }
 }
 
+/// Reason a waiting URLSessionTask was proactively cancelled by ConnectivityWaitDelegate.
 nonisolated enum ConnectivityCancellationReason: Equatable, Sendable {
+    /// Local network permission remained denied while app was active.
     case localNetworkDenied
+    /// Wi-Fi/network path was unavailable for the error message.
     case networkUnavailable(String)
 }
 
+/// URLSessionTaskDelegate that monitors `waitsForConnectivity` stalls to surface Local Network denial promptly.
 final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    /// Thread-safe mutable state protected by `OSAllocatedUnfairLock`.
     private struct State {
+        /// Waiting URLSessionTask being monitored.
         weak var task: URLSessionTask?
+        /// Detached polling task checking waiting thresholds.
         var monitorTask: Task<Void, Never>?
+        /// Auxiliary NWConnection used to inspect `NWPath.UnsatisfiedReason`.
         var connection: NWConnection?
+        /// Most recent unsatisfied path reason observed by the probe.
         var latestUnsatisfiedReason: NWPath.UnsatisfiedReason?
+        /// True if `.localNetworkDenied` was observed at any point.
         var sawLocalNetworkDenied: Bool = false
+        /// True if the probe moved past waiting (permission granted or route appeared).
         var connectionLeftWaiting: Bool = false
+        /// Reason set when `monitorWaitingTask` cancels the stalled request.
         var cancellationReason: ConnectivityCancellationReason?
+        /// True once cleaned up or cancelled so callbacks become no-ops.
         var isFinished: Bool = false
     }
 
+    /// Synchronizes access to `State` across Network, URLSession, and Task threads.
     private let lock = OSAllocatedUnfairLock(initialState: State())
 
+    /// Reason the request was cancelled, if cancelled by this delegate.
     var cancellationReason: ConnectivityCancellationReason? {
         lock.withLock { $0.cancellationReason }
     }
 
+    /// Whether `.localNetworkDenied` was observed while waiting for connectivity.
     var sawLocalNetworkDenied: Bool {
         lock.withLock { $0.sawLocalNetworkDenied }
     }
 
+    /// Starts an NWConnection probe and monitor loop when URLSession pauses for connectivity.
     func urlSession(_: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+        // Step 1: Resolve target NWEndpoint and atomically register the task if not already finished.
         guard let url = task.originalRequest?.url ?? task.currentRequest?.url,
               let endpoint = LocalNetworkDiagnostics.endpoint(for: url)
         else {
@@ -132,6 +163,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         }
         guard shouldStart else { return }
 
+        // Step 2: Watch probe connection state transitions for local-network policy denial.
         probeConnection.stateUpdateHandler = { [weak self, weak probeConnection] nwState in
             guard let self, let probeConnection else { return }
             let shouldCancelProbe = lock.withLock { state -> Bool in
@@ -175,6 +207,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         let probeQueue = DispatchQueue(label: "com.ettcounter.localnetwork.wait-probe")
         probeConnection.start(queue: probeQueue)
 
+        // Step 3: Launch the periodic monitor task to cancel prolonged denials after prompt dismissal.
         let taskHandle = Task.detached { [weak self] in
             guard let self else { return }
             await monitorWaitingTask()
@@ -191,10 +224,12 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         }
     }
 
+    /// Cleans up probe and monitor resources when the URLSessionTask completes.
     func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError _: (any Error)?) {
         cleanup()
     }
 
+    /// Cancels monitor task and probe connection and marks state as finished.
     func cleanup() {
         let resources = lock.withLock { state -> (Task<Void, Never>?, NWConnection?) in
             state.isFinished = true
@@ -210,6 +245,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         resources.1?.cancel()
     }
 
+    /// Polls waiting state every 150ms, cancelling the URLSessionTask after persistent denial or offline state.
     private func monitorWaitingTask() async {
         var sawInactive = false
         var deniedActiveSeconds: TimeInterval = 0
@@ -217,6 +253,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         var unknownSeconds: TimeInterval = 0
         let pollInterval: TimeInterval = 0.15
 
+        // Step 1: Poll until the task finishes, leaves waiting, or hits a cancellation threshold.
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(150))
             if Task.isCancelled { return }
@@ -228,6 +265,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
                 return
             }
 
+            // Step 2: Evaluate unsatisfied reason, pausing denial timer while the system permission alert is visible.
             switch snapshot.2 {
             case .localNetworkDenied:
                 unavailableSeconds = 0
@@ -263,6 +301,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         }
     }
 
+    /// Records the cancellation reason and cancels both the probe connection and URLSessionTask.
     private func cancelWaitingTask(with reason: ConnectivityCancellationReason) {
         let target = lock.withLock { state -> (URLSessionTask?, NWConnection?) in
             guard !state.isFinished else { return (nil, nil) }
@@ -280,6 +319,7 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
         target.0?.cancel()
     }
 
+    /// Checks on the main actor whether the app is currently active (not interrupted by a system prompt).
     private func isAppActive() async -> Bool {
         #if canImport(UIKit)
             await MainActor.run {

@@ -3,12 +3,15 @@ import Foundation
 /// Distributes rounded integer percentages across mutually exclusive counts so non-empty shares always sum to 100.
 nonisolated func computeNormalizedPercentages(_ counts: [Int]) -> [Int] {
     guard !counts.isEmpty else { return [] }
+    // Step 1: Sum clamped positive counts and handle the all-zero edge case.
     let total = counts.reduce(0) { $0 + max($1, 0) }
     guard total > 0 else { return Array(repeating: 0, count: counts.count) }
 
+    // Step 2: Take integer floors of exact percentages and measure remaining points to reach 100.
     let exactPcts = counts.map { Double(max($0, 0)) * 100.0 / Double(total) }
     var floors = exactPcts.map { Int(floor($0)) }
     var remainder = 100 - floors.reduce(0, +)
+    // Step 3: Distribute remaining percentage points by largest fractional remainder (then larger count).
     if remainder > 0 {
         let rankedIndices = counts.indices
             .filter { counts[$0] > 0 }
@@ -38,66 +41,108 @@ nonisolated func formatRatePctText(numerator: Int, denominator: Int, pct: Float)
     return "\(Int(pct.rounded()))%"
 }
 
+/// Aggregated shot counts, peak spin/speed metrics, and rally length buckets for a session or period.
 nonisolated struct SessionStats: Codable, Sendable, Equatable {
+    /// Total non-serve rally strokes logged.
     var totalRallyShots: Int = 0
+    /// Total serves hit.
     var serveCount: Int = 0
+    /// Rally strokes hit from the forehand wing.
     var forehandCount: Int = 0
+    /// Rally strokes hit from the middle crossover zone.
     var middleCount: Int = 0
+    /// Rally strokes hit from the backhand wing.
     var backhandCount: Int = 0
+    /// Rally strokes classified as topspin.
     var topspinCount: Int = 0
+    /// Rally strokes classified as chop or push.
     var chopCount: Int = 0
+    /// Rally strokes classified as flat drive or block.
     var flatCount: Int = 0
+    /// Cumulative rally ball speed (m/s) used to compute average speed.
     var sumRallySpeedMps: Double = 0.0
+    /// Peak recorded rally ball speed in meters per second.
     var maxSpeedMps: Float = 0
+    /// Peak positive topspin rotation in revolutions per second.
     var maxTopRevPerSec: Float = 0
+    /// Peak backspin rotation magnitude in revolutions per second.
     var maxBackRevPerSec: Float = 0
+    /// Peak sidespin rotation magnitude in revolutions per second.
     var maxSideRevPerSec: Float = 0
 
     // 9 ServeType counters
+    /// Pendulum topspin serves count.
     var pendulumTopspinCount: Int = 0
+    /// Pure pendulum sidespin serves count.
     var pendulumSidespinCount: Int = 0
+    /// Pendulum backspin serves count.
     var pendulumBackspinCount: Int = 0
+    /// Reverse pendulum topspin serves count.
     var revPendulumTopspinCount: Int = 0
+    /// Reverse pendulum sidespin serves count.
     var revPendulumSidespinCount: Int = 0
+    /// Reverse pendulum backspin serves count.
     var revPendulumBackspinCount: Int = 0
+    /// Straight topspin serves count.
     var straightTopspinServeCount: Int = 0
+    /// Straight backspin serves count.
     var straightBackspinServeCount: Int = 0
+    /// Flat serves count.
     var flatServeCount: Int = 0
 
     // 3 ServeSpinTier counters
+    /// Serves with heavy spin (>= 40 rev/s).
     var serveHeavyCount: Int = 0
+    /// Serves with light/moderate spin (20..<40 rev/s).
     var serveLightCount: Int = 0
+    /// Serves with minimal/flat spin (< 20 rev/s).
     var serveFlatTierCount: Int = 0
 
     // 6 StrokeTier counters (rally only)
+    /// High-RPM topspin loop rally shots.
     var heavyLoopCount: Int = 0
+    /// Moderate-RPM topspin rally shots.
     var lightTopspinCount: Int = 0
+    /// Fast flat drives or smashes.
     var fastDriveCount: Int = 0
+    /// Slower flat blocks or control hits.
     var flatBlockCount: Int = 0
+    /// Light underspin pushes or chops.
     var pushLightChopCount: Int = 0
+    /// Heavy underspin chops.
     var heavyChopCount: Int = 0
 
     // Rally length distribution
+    /// Total completed rallies counted in length buckets.
     var totalRallies: Int = 0
+    /// Rallies ending in 1–3 total shots.
     var within3Count: Int = 0
+    /// Rallies ending in 1–5 total shots (cumulative bucket).
     var within5Count: Int = 0
+    /// Rallies ending in 6–9 total shots.
     var sixToNineCount: Int = 0
+    /// Rallies lasting 10 or more total shots.
     var tenPlusCount: Int = 0
 
+    /// Combined count of serves and rally strokes.
     var totalShots: Int { serveCount + totalRallyShots }
 
+    /// Mean rally stroke speed in meters per second.
     var avgSpeedMps: Float {
         totalRallyShots > 0 ? Float(sumRallySpeedMps / Double(totalRallyShots)) : 0
     }
 
+    /// True if at least one serve or rally shot was recorded.
     var hasShots: Bool {
         totalRallyShots > 0 || serveCount > 0
     }
 
+    /// True if any shot or rally count is non-zero.
     var isNonZero: Bool {
         totalRallyShots > 0 || serveCount > 0 || totalRallies > 0
     }
 
+    /// Combines this stats snapshot with an incremental delta by summing counts and taking max peaks.
     func mergeWith(_ delta: SessionStats) -> SessionStats {
         SessionStats(
             totalRallyShots: totalRallyShots + delta.totalRallyShots,
@@ -139,8 +184,10 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
         )
     }
 
+    /// Returns a new SessionStats updated with one classified serve or rally shot.
     func withShot(_ shot: ClassifiedShot) -> SessionStats {
         var copy = self
+        // Step 1: Update peak topspin, backspin, and sidespin magnitudes across all shots.
         let topPeak = shot.topRevPerSec > 0 ? shot.topRevPerSec : 0
         let backPeak = shot.topRevPerSec < 0 ? -shot.topRevPerSec : 0
         let sidePeak = abs(shot.sideRevPerSec)
@@ -148,6 +195,7 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
         copy.maxBackRevPerSec = max(maxBackRevPerSec, backPeak)
         copy.maxSideRevPerSec = max(maxSideRevPerSec, sidePeak)
 
+        // Step 2: Increment serve counters when the shot is a serve.
         if shot.isServe {
             let st = shot.serveType
             let tier = shot.serveSpinTier
@@ -167,6 +215,7 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
             return copy
         }
 
+        // Step 3: Increment rally wing, spin, speed, and stroke-tier counters.
         copy.totalRallyShots += 1
         switch shot.wing {
         case .forehand: copy.forehandCount += 1
@@ -191,6 +240,7 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
         return copy
     }
 
+    /// Increments total rallies and the appropriate rally-length bucket for a finished point.
     func withRallyLength(_ totalShots: Int) -> SessionStats {
         guard totalShots > 0 else { return self }
         var copy = self
@@ -203,20 +253,34 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
     }
 }
 
+/// Point-outcome counters split by serve/receive role and rally length.
 nonisolated struct PointWinStats: Codable, Sendable, Equatable {
+    /// Total points served by the local player.
     var serveTotalPoints: Int = 0
+    /// Points won while serving.
     var serveWonPoints: Int = 0
+    /// Serves won without the opponent landing a return.
     var serveUnreturnedCount: Int = 0
+    /// Local serves lost immediately due to a serve fault.
     var serveFaultCount: Int = 0
+    /// Total points received by the local player.
     var receiveTotalPoints: Int = 0
+    /// Points won while receiving.
     var receiveWonPoints: Int = 0
+    /// Receives lost immediately without landing a valid return.
     var receiveErrorCount: Int = 0
+    /// Receive points won directly from an opponent serve fault.
     var receiveOpponentFaultCount: Int = 0
+    /// Points won in 1–3 total shots.
     var within3Won: Int = 0
+    /// Points won in 1–5 total shots.
     var within5Won: Int = 0
+    /// Points won in 6–9 total shots.
     var sixToNineWon: Int = 0
+    /// Points won in 10+ total shots.
     var tenPlusWon: Int = 0
 
+    /// Sums this PointWinStats with an incremental delta.
     func mergeWith(_ delta: PointWinStats) -> PointWinStats {
         PointWinStats(
             serveTotalPoints: serveTotalPoints + delta.serveTotalPoints,
@@ -234,6 +298,7 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
         )
     }
 
+    /// Records a single decided point into serve/receive outcome and rally-length win counters.
     func withDecidedPoint(
         isLocalServe: Bool,
         localWon: Bool,
@@ -259,60 +324,114 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
     }
 }
 
+/// Decided-shot and won-shot counts across serve, wing, spin, and stroke-tier categories.
 nonisolated struct ShotCategoryWinStats: Codable, Sendable, Equatable {
+    /// Decided serve shots count.
     var serveDecidedShots: Int = 0
+    /// Won serve shots count.
     var serveWonShots: Int = 0
+    /// Decided rally shots count.
     var rallyDecidedShots: Int = 0
+    /// Won rally shots count.
     var rallyWonShots: Int = 0
+    /// Decided forehand shots count.
     var fhDecidedShots: Int = 0
+    /// Won forehand shots count.
     var fhWonShots: Int = 0
+    /// Decided middle-zone shots count.
     var midDecidedShots: Int = 0
+    /// Won middle-zone shots count.
     var midWonShots: Int = 0
+    /// Decided backhand shots count.
     var bhDecidedShots: Int = 0
+    /// Won backhand shots count.
     var bhWonShots: Int = 0
+    /// Decided topspin rally shots count.
     var topspinDecidedShots: Int = 0
+    /// Won topspin rally shots count.
     var topspinWonShots: Int = 0
+    /// Decided chop/push rally shots count.
     var chopDecidedShots: Int = 0
+    /// Won chop/push rally shots count.
     var chopWonShots: Int = 0
+    /// Decided flat rally shots count.
     var flatDecidedShots: Int = 0
+    /// Won flat rally shots count.
     var flatWonShots: Int = 0
+    /// Decided pendulum topspin serves.
     var pendulumTopspinDecidedShots: Int = 0
+    /// Won pendulum topspin serves.
     var pendulumTopspinWonShots: Int = 0
+    /// Decided pendulum sidespin serves.
     var pendulumSidespinDecidedShots: Int = 0
+    /// Won pendulum sidespin serves.
     var pendulumSidespinWonShots: Int = 0
+    /// Decided pendulum backspin serves.
     var pendulumBackspinDecidedShots: Int = 0
+    /// Won pendulum backspin serves.
     var pendulumBackspinWonShots: Int = 0
+    /// Decided reverse pendulum topspin serves.
     var revPendulumTopspinDecidedShots: Int = 0
+    /// Won reverse pendulum topspin serves.
     var revPendulumTopspinWonShots: Int = 0
+    /// Decided reverse pendulum sidespin serves.
     var revPendulumSidespinDecidedShots: Int = 0
+    /// Won reverse pendulum sidespin serves.
     var revPendulumSidespinWonShots: Int = 0
+    /// Decided reverse pendulum backspin serves.
     var revPendulumBackspinDecidedShots: Int = 0
+    /// Won reverse pendulum backspin serves.
     var revPendulumBackspinWonShots: Int = 0
+    /// Decided straight topspin serves.
     var straightTopspinServeDecidedShots: Int = 0
+    /// Won straight topspin serves.
     var straightTopspinServeWonShots: Int = 0
+    /// Decided straight backspin serves.
     var straightBackspinServeDecidedShots: Int = 0
+    /// Won straight backspin serves.
     var straightBackspinServeWonShots: Int = 0
+    /// Decided flat serves.
     var flatServeDecidedShots: Int = 0
+    /// Won flat serves.
     var flatServeWonShots: Int = 0
+    /// Decided heavy-spin serves.
     var serveHeavyDecidedShots: Int = 0
+    /// Won heavy-spin serves.
     var serveHeavyWonShots: Int = 0
+    /// Decided light-spin serves.
     var serveLightDecidedShots: Int = 0
+    /// Won light-spin serves.
     var serveLightWonShots: Int = 0
+    /// Decided flat-tier serves.
     var serveFlatTierDecidedShots: Int = 0
+    /// Won flat-tier serves.
     var serveFlatTierWonShots: Int = 0
+    /// Decided heavy-loop rally shots.
     var heavyLoopDecidedShots: Int = 0
+    /// Won heavy-loop rally shots.
     var heavyLoopWonShots: Int = 0
+    /// Decided light-topspin rally shots.
     var lightTopspinDecidedShots: Int = 0
+    /// Won light-topspin rally shots.
     var lightTopspinWonShots: Int = 0
+    /// Decided fast-drive rally shots.
     var fastDriveDecidedShots: Int = 0
+    /// Won fast-drive rally shots.
     var fastDriveWonShots: Int = 0
+    /// Decided flat-block rally shots.
     var flatBlockDecidedShots: Int = 0
+    /// Won flat-block rally shots.
     var flatBlockWonShots: Int = 0
+    /// Decided push/light-chop rally shots.
     var pushLightChopDecidedShots: Int = 0
+    /// Won push/light-chop rally shots.
     var pushLightChopWonShots: Int = 0
+    /// Decided heavy-chop rally shots.
     var heavyChopDecidedShots: Int = 0
+    /// Won heavy-chop rally shots.
     var heavyChopWonShots: Int = 0
 
+    /// Sums this ShotCategoryWinStats with an incremental delta.
     func mergeWith(_ delta: ShotCategoryWinStats) -> ShotCategoryWinStats {
         ShotCategoryWinStats(
             serveDecidedShots: serveDecidedShots + delta.serveDecidedShots,
@@ -370,9 +489,11 @@ nonisolated struct ShotCategoryWinStats: Codable, Sendable, Equatable {
         )
     }
 
+    /// Attributes a point's win or loss to every matching category for the given shot.
     func withDecidedShot(_ shot: ClassifiedShot, won: Bool) -> ShotCategoryWinStats {
         let w = won ? 1 : 0
         var copy = self
+        // Step 1: Attribute serve shots by serve type and serve spin tier.
         if shot.isServe {
             copy.serveDecidedShots += 1
             copy.serveWonShots += w
@@ -423,6 +544,7 @@ nonisolated struct ShotCategoryWinStats: Codable, Sendable, Equatable {
             return copy
         }
 
+        // Step 2: Attribute rally shots across wing, spin type, and stroke tier.
         copy.rallyDecidedShots += 1
         copy.rallyWonShots += w
         switch shot.wing {
@@ -471,29 +593,51 @@ nonisolated struct ShotCategoryWinStats: Codable, Sendable, Equatable {
     }
 }
 
+/// Rolled-up shot, spin, speed, and match W/L totals for a single day, week, month, or year bucket.
 nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
+    /// Stable identifier matching the period bucket key.
     var id: String { periodKey }
+    /// Bucket key (`yyyy-MM-dd`, `yyyy-Www`, `yyyy-MM`, or `yyyy`).
     let periodKey: String
+    /// Total rally shots in this period.
     let totalRallyShots: Int
+    /// Forehand rally shots in this period.
     let forehandCount: Int
+    /// Backhand rally shots in this period.
     let backhandCount: Int
+    /// Middle-zone rally shots in this period.
     let middleCount: Int
+    /// Total serves in this period.
     let serveCount: Int
+    /// Topspin rally shots in this period.
     let topspinCount: Int
+    /// Chop/push rally shots in this period.
     let chopCount: Int
+    /// Flat rally shots in this period.
     let flatCount: Int
+    /// Number of matches played in this period.
     let matchCount: Int
+    /// Number of distinct days with activity in this period.
     let activeDaysCount: Int
+    /// Average rally shot speed (m/s) across the period.
     let avgSpeedMps: Float
+    /// Peak rally shot speed (m/s) across the period.
     let maxSpeedMps: Float
+    /// Peak topspin rate (rev/s) across the period.
     let maxTopRevPerSec: Float
+    /// Peak backspin rate (rev/s) across the period.
     let maxBackRevPerSec: Float
+    /// Peak sidespin rate (rev/s) across the period.
     let maxSideRevPerSec: Float
+    /// Decided matches won in this period.
     let matchWins: Int
+    /// Decided matches lost in this period.
     let matchLosses: Int
 
+    /// Combined serves and rally shots in this period.
     var totalShots: Int { serveCount + totalRallyShots }
 
+    /// Initializes a period aggregate with all rolled-up counts and peaks.
     init(
         periodKey: String,
         totalRallyShots: Int,
@@ -534,18 +678,22 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
         self.matchLosses = matchLosses
     }
 
+    /// Percentage of rally shots hit from the forehand wing.
     var forehandPct: Float {
         totalRallyShots > 0 ? Float(forehandCount) * 100 / Float(totalRallyShots) : 0
     }
 
+    /// Percentage of rally shots hit from the backhand wing.
     var backhandPct: Float {
         totalRallyShots > 0 ? Float(backhandCount) * 100 / Float(totalRallyShots) : 0
     }
 
+    /// Percentage of rally shots hit from the middle zone.
     var middlePct: Float {
         totalRallyShots > 0 ? Float(middleCount) * 100 / Float(totalRallyShots) : 0
     }
 
+    /// Returns an empty zero-valued PeriodCountStats for the given period key.
     static func zero(periodKey: String) -> PeriodCountStats {
         PeriodCountStats(
             periodKey: periodKey,
@@ -570,32 +718,52 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Numerator/denominator pair representing one category's share of a total.
 nonisolated struct CategoryShareStat: Sendable, Equatable {
+    /// Shots or rallies belonging to this category.
     let count: Int
+    /// Total denominator for computing percentage share.
     let total: Int
 
+    /// Share as a percentage from 0 to 100.
     var sharePct: Float {
         total > 0 ? Float(count) * 100 / Float(total) : 0
     }
 }
 
+/// Precomputed breakdown dictionaries for wing, spin, serve type, stroke tier, and rally length shares.
 nonisolated struct SessionDistributionSummary: Sendable, Equatable {
+    /// Total rally shots in the session.
     let totalRallyShots: Int
+    /// Total serves in the session.
     let serveCount: Int
+    /// Total rallies in the session.
     let totalRallies: Int
+    /// Rally share breakdown by court wing.
     let byWing: [Wing: CategoryShareStat]
+    /// Rally share breakdown by spin type.
     let bySpin: [SpinType: CategoryShareStat]
+    /// Serve share breakdown across all 9 serve types.
     let byServeType: [ServeType: CategoryShareStat]
+    /// Serve share breakdown by spin intensity tier.
     let byServeSpinTier: [ServeSpinTier: CategoryShareStat]
+    /// Rally share breakdown across all 6 stroke tiers.
     let byStrokeTier: [StrokeTier: CategoryShareStat]
+    /// Share of rallies ending within 1–3 shots.
     let within3Rallies: CategoryShareStat
+    /// Share of rallies ending in 4–5 shots.
     let fourToFiveRallies: CategoryShareStat
+    /// Share of rallies ending within 1–5 shots.
     let within5Rallies: CategoryShareStat
+    /// Share of rallies ending in 6–9 shots.
     let sixToNineRallies: CategoryShareStat
+    /// Share of rallies lasting 10+ shots.
     let tenPlusRallies: CategoryShareStat
 
+    /// Empty distribution summary with zero totals.
     static let empty = fromStats(SessionStats())
 
+    /// Builds a SessionDistributionSummary from raw SessionStats counters.
     static func fromStats(_ stats: SessionStats) -> SessionDistributionSummary {
         let rallyTotal = stats.totalRallyShots
         let serveTotal = stats.serveCount
@@ -647,61 +815,107 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
     }
 }
 
+/// Read-only view model summarizing a day's free-practice session.
 nonisolated struct FreePracticeSummaryRow: Sendable, Equatable {
+    /// Calendar date key (`yyyy-MM-dd`).
     let localDate: String
+    /// Aggregated free-practice stats for that date.
     let stats: SessionStats
 
+    /// Combined serve and rally shot count.
     var totalShots: Int { stats.totalShots }
+    /// Rally stroke count excluding serves.
     var totalRallyShots: Int { stats.totalRallyShots }
+    /// Forehand rally shot count.
     var forehandCount: Int { stats.forehandCount }
+    /// Backhand rally shot count.
     var backhandCount: Int { stats.backhandCount }
+    /// Middle-zone rally shot count.
     var middleCount: Int { stats.middleCount }
+    /// Serve shot count.
     var serveCount: Int { stats.serveCount }
+    /// Topspin rally shot count.
     var topspinCount: Int { stats.topspinCount }
+    /// Chop/push rally shot count.
     var chopCount: Int { stats.chopCount }
+    /// Flat rally shot count.
     var flatCount: Int { stats.flatCount }
+    /// Average rally shot speed (m/s).
     var avgSpeedMps: Float { stats.avgSpeedMps }
+    /// Peak rally shot speed (m/s).
     var maxSpeedMps: Float { stats.maxSpeedMps }
+    /// Peak topspin rotation rate (rev/s).
     var maxTopRevPerSec: Float { stats.maxTopRevPerSec }
+    /// Peak backspin rotation rate (rev/s).
     var maxBackRevPerSec: Float { stats.maxBackRevPerSec }
+    /// Peak sidespin rotation rate (rev/s).
     var maxSideRevPerSec: Float { stats.maxSideRevPerSec }
+    /// True if any serve or rally shot exists.
     var hasShots: Bool { stats.hasShots }
+    /// Computed distribution percentages across shot categories.
     var distribution: SessionDistributionSummary { .fromStats(stats) }
 }
 
+/// Win-rate metric pairing total shots, decided shots, and won shots for a category.
 nonisolated struct ShotTypeWinRate: Sendable, Equatable {
+    /// Total shots hit in this category (including undecided/in-progress).
     let totalShots: Int
+    /// Shots whose point reached a recorded outcome.
     let decidedShots: Int
+    /// Decided shots belonging to points won by the player.
     let wonShots: Int
 
+    /// Empty zero-valued win-rate instance.
     static let zero = ShotTypeWinRate(totalShots: 0, decidedShots: 0, wonShots: 0)
 
+    /// Win rate percentage (`wonShots / decidedShots * 100`), or 0 when undecided.
     var winRatePct: Float {
         decidedShots > 0 ? Float(wonShots) * 100 / Float(decidedShots) : 0
     }
 }
 
+/// Comprehensive match win-rate breakdown across serve/receive, wings, spins, stroke tiers, and rally lengths.
 nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
+    /// Total shots hit in the match.
     let totalMatchShots: Int
+    /// Total shots belonging to decided points.
     let totalDecidedShots: Int
+    /// Total shots belonging to won points.
     let totalWonShots: Int
+    /// Win rate when serving.
     let serve: ShotTypeWinRate
+    /// Win rate when receiving.
     let receive: ShotTypeWinRate
+    /// Win rate across all rally strokes.
     let rally: ShotTypeWinRate
+    /// Rate of serves won without opponent return.
     let serveUnreturned: ShotTypeWinRate
+    /// Rate of serves lost to serve faults.
     let serveFault: ShotTypeWinRate
+    /// Rate of receives lost immediately without a valid return.
     let receiveError: ShotTypeWinRate
+    /// Rate of receives won directly from opponent serve faults.
     let receiveOpponentFault: ShotTypeWinRate
+    /// Point win rate in 1–3 shot rallies.
     let within3Shots: ShotTypeWinRate
+    /// Point win rate in 1–5 shot rallies.
     let within5Shots: ShotTypeWinRate
+    /// Point win rate in 6–9 shot rallies.
     let sixToNineShots: ShotTypeWinRate
+    /// Point win rate in 10+ shot rallies.
     let tenPlusShots: ShotTypeWinRate
+    /// Win rates broken down by 9 serve types.
     let byServeType: [ServeType: ShotTypeWinRate]
+    /// Win rates broken down by serve spin tier.
     let byServeSpinTier: [ServeSpinTier: ShotTypeWinRate]
+    /// Win rates broken down by court wing.
     let byWing: [Wing: ShotTypeWinRate]
+    /// Win rates broken down by rally spin type.
     let bySpin: [SpinType: ShotTypeWinRate]
+    /// Win rates broken down by 6 rally stroke tiers.
     let byStrokeTier: [StrokeTier: ShotTypeWinRate]
 
+    /// Aggregate shot-level win rate across all decided shots.
     var overall: ShotTypeWinRate {
         ShotTypeWinRate(totalShots: totalMatchShots, decidedShots: totalDecidedShots, wonShots: totalWonShots)
     }
@@ -716,6 +930,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         return overall
     }
 
+    /// Empty summary with `.zero` entries for every enum key.
     static let empty = MatchShotWinRateSummary(
         totalMatchShots: 0,
         totalDecidedShots: 0,
@@ -738,23 +953,27 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         byStrokeTier: Dictionary(uniqueKeysWithValues: StrokeTier.allCases.map { ($0, .zero) })
     )
 
+    /// Computes a local-player win-rate summary from aggregated match stats.
     static func fromAggregates(
         stats: SessionStats,
         pointWins: PointWinStats,
         shotWins: ShotCategoryWinStats
     ) -> MatchShotWinRateSummary {
+        // Step 1: Return early if no shots or points were logged.
         let totalShots = stats.serveCount + stats.totalRallyShots
         let totalDecided = shotWins.serveDecidedShots + shotWins.rallyDecidedShots
         let totalWon = shotWins.serveWonShots + shotWins.rallyWonShots
         if totalShots == 0, totalDecided == 0, pointWins.serveTotalPoints == 0, pointWins.receiveTotalPoints == 0 {
             return .empty
         }
+        // Step 2: Reconcile point-level and shot-level serve totals, preferring pointWins when available.
         let serveDecided = max(shotWins.serveDecidedShots, pointWins.serveTotalPoints)
         let serveTotal = max(stats.serveCount, serveDecided)
         let serveWon = (pointWins.serveTotalPoints >= shotWins.serveDecidedShots && pointWins.serveTotalPoints > 0)
             ? pointWins.serveWonPoints
             : shotWins.serveWonShots
 
+        // Step 3: Populate all top-level and per-category ShotTypeWinRate entries.
         return buildSummary(
             totalMatchShots: totalShots,
             totalDecidedShots: totalDecided,
@@ -810,18 +1029,21 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         )
     }
 
+    /// Computes an opponent-perspective win-rate summary by inverting point-level outcomes.
     static func fromOpponentAggregates(
         matchStats: SessionStats,
         matchPointWins: PointWinStats,
         opponentStats: SessionStats,
         opponentShotWins: ShotCategoryWinStats
     ) -> MatchShotWinRateSummary {
+        // Step 1: Return early if neither opponent shots nor point outcomes exist.
         let totalShots = opponentStats.serveCount + opponentStats.totalRallyShots
         let totalDecided = opponentShotWins.serveDecidedShots + opponentShotWins.rallyDecidedShots
         let totalWon = opponentShotWins.serveWonShots + opponentShotWins.rallyWonShots
         if totalShots == 0, totalDecided == 0, matchPointWins.serveTotalPoints == 0, matchPointWins.receiveTotalPoints == 0 {
             return .empty
         }
+        // Step 2: Mirror local serve/receive point outcomes into opponent serve/receive rates.
         let oppServeTotal = matchPointWins.receiveTotalPoints
         let oppServeWon = max(oppServeTotal - matchPointWins.receiveWonPoints, 0)
         let oppServeUnreturned = matchPointWins.receiveErrorCount
@@ -836,6 +1058,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         let oppReceiveError = matchPointWins.serveUnreturnedCount
         let oppReceiveOpponentFault = matchPointWins.serveFaultCount
 
+        // Step 3: Build the summary using opponent shot stats and complemented rally-length win counts.
         return buildSummary(
             totalMatchShots: totalShots,
             totalDecidedShots: totalDecided,
@@ -875,6 +1098,7 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
         )
     }
 
+    /// Assembles a MatchShotWinRateSummary from pre-resolved point rates and raw shot category counters.
     private static func buildSummary(
         totalMatchShots: Int,
         totalDecidedShots: Int,
@@ -1045,86 +1269,161 @@ nonisolated struct MatchShotWinRateSummary: Sendable, Equatable {
     }
 }
 
+/// Read-only view model representing a single match with both player and opponent stats.
 nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
+    /// Stable identifier matching `matchId`.
     var id: String { matchId }
+    /// Unique match identifier.
     let matchId: String
+    /// Local calendar date key (`yyyy-MM-dd`).
     let localDate: String
+    /// Opponent display username.
     let opponentName: String
+    /// Opponent ELO rating string, if available.
     let opponentElo: String?
+    /// Opponent dominant hand string, if detected.
     let opponentHand: String?
+    /// Whether the match was ranked.
     let isRanked: Bool
+    /// Match win/loss result (`nil` if undecided).
     let isWinner: Bool?
+    /// Sets won by the local player.
     let localSetsWon: Int
+    /// Sets won by the opponent.
     let opponentSetsWon: Int
+    /// Formatted per-set scores string.
     let roundScores: String?
+    /// Match start time in epoch milliseconds.
     let startedAtMs: Int64
+    /// Match end time in epoch milliseconds.
     let endedAtMs: Int64
+    /// Local player shot statistics.
     let stats: SessionStats
+    /// Opponent shot statistics.
     let opponentStats: SessionStats
+    /// Local player win-rate summary.
     let localWinRates: MatchShotWinRateSummary
+    /// Opponent-perspective win-rate summary.
     let opponentWinRates: MatchShotWinRateSummary
 
+    /// Total shots hit by the local player.
     var totalShots: Int { stats.totalShots }
+    /// Total rally shots hit by the local player.
     var totalRallyShots: Int { stats.totalRallyShots }
+    /// Local forehand shot count.
     var forehandCount: Int { stats.forehandCount }
+    /// Local backhand shot count.
     var backhandCount: Int { stats.backhandCount }
+    /// Local middle-zone shot count.
     var middleCount: Int { stats.middleCount }
+    /// Local serve shot count.
     var serveCount: Int { stats.serveCount }
+    /// Local topspin rally shot count.
     var topspinCount: Int { stats.topspinCount }
+    /// Local chop/push rally shot count.
     var chopCount: Int { stats.chopCount }
+    /// Local flat rally shot count.
     var flatCount: Int { stats.flatCount }
+    /// Local average rally shot speed (m/s).
     var avgSpeedMps: Float { stats.avgSpeedMps }
+    /// Local peak rally shot speed (m/s).
     var maxSpeedMps: Float { stats.maxSpeedMps }
+    /// Local peak topspin rate (rev/s).
     var maxTopRevPerSec: Float { stats.maxTopRevPerSec }
+    /// Local peak backspin rate (rev/s).
     var maxBackRevPerSec: Float { stats.maxBackRevPerSec }
+    /// Local peak sidespin rate (rev/s).
     var maxSideRevPerSec: Float { stats.maxSideRevPerSec }
 }
 
+/// Incremental match metadata and stats delta emitted by EttLogParser for database upsert.
 nonisolated struct MatchBatchUpdate: Sendable, Equatable {
+    /// Unique match identifier.
     let matchId: String
+    /// Local calendar date key (`yyyy-MM-dd`).
     let localDate: String
+    /// ISO week key (`yyyy-Www`).
     let localWeek: String
+    /// Calendar month key (`yyyy-MM`).
     let localMonth: String
+    /// Opponent username.
     let opponentName: String
+    /// Opponent ELO rating string, if present.
     let opponentElo: String?
+    /// Opponent detected hand string, if known.
     let opponentHand: String?
+    /// Ranked flag when newly learned from MatchCreated, or nil on partial updates.
     let isRanked: Bool?
+    /// Match winner state if resolved in this batch.
     let isWinner: Bool?
+    /// Latest local sets won count.
     let localSetsWon: Int
+    /// Latest opponent sets won count.
     let opponentSetsWon: Int
+    /// Formatted round scores string when updated.
     let roundScores: String?
+    /// Indicates `roundScores` came from an authoritative server snapshot rather than heuristic point inference.
     let hasSnapshotRoundScores: Bool
+    /// Match start timestamp in epoch ms.
     let startedAtMs: Int64
+    /// Match end timestamp in epoch ms.
     let endedAtMs: Int64
+    /// Incremental local player shot stats from this log chunk.
     let statsDelta: SessionStats
+    /// Incremental point win stats from this log chunk.
     let pointWinsDelta: PointWinStats
+    /// Incremental local shot category win stats from this log chunk.
     let shotWinsDelta: ShotCategoryWinStats
+    /// Incremental opponent shot stats from this log chunk.
     let opponentStatsDelta: SessionStats
+    /// Incremental opponent shot category win stats from this log chunk.
     let opponentShotWinsDelta: ShotCategoryWinStats
 }
 
+/// Incremental free-practice stats delta for a single calendar day.
 nonisolated struct FreePracticeDayDelta: Sendable, Equatable {
+    /// Local calendar date key (`yyyy-MM-dd`).
     let localDate: String
+    /// ISO week key (`yyyy-Www`).
     let localWeek: String
+    /// Calendar month key (`yyyy-MM`).
     let localMonth: String
+    /// Incremental free-practice stats for this date.
     let stats: SessionStats
 }
 
+/// Immutable cursor snapshot capturing parser resume state for a log file.
 nonisolated struct IngestedFileSnapshot: Sendable, Equatable {
+    /// Log filename on the server.
     let fileName: String
+    /// Start timestamp parsed from the filename (epoch ms).
     let fileStartTimeMs: Int64
+    /// Last ingested byte offset in the log file.
     let lastByteOffset: Int64
+    /// Last parsed wall-clock timestamp (epoch ms).
     let lastWallTimeMs: Int64
+    /// Last parsed elapsed time counter (ms).
     let lastElapsedMs: Int64
+    /// Last parsed game frame counter.
     let lastFrame: Int64
+    /// Raw DominantHand string saved across chunks.
     let lastPaddleHand: String?
+    /// Raw TableSide string saved across chunks.
     let lastTableSide: String?
+    /// Whether the file has been finalized as complete.
     let isFinalized: Bool
+    /// Timestamp (epoch ms) of the last sync update.
     let updatedAtMs: Int64
+    /// Last observed local player user ID.
     let lastLocalPlayerId: String?
+    /// Last observed local player display name.
     let lastLocalPlayerName: String?
+    /// Active unclosed match ID at chunk end, if any.
     let activeMatchId: String?
+    /// Active opponent username at chunk end, if any.
     let activeOpponent: String?
+    /// Active opponent ELO at chunk end, if any.
     let activeOpponentElo: String?
+    /// Active opponent hand at chunk end, if any.
     let activeOpponentHand: String?
 }

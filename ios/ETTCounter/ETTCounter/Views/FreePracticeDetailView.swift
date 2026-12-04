@@ -1,25 +1,33 @@
 import SwiftUI
 
+/// Detailed analytics screen for a calendar day's free-practice sessions.
 struct FreePracticeDetailView: View {
+    /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
+    /// Calendar date key (`yyyy-MM-dd`) for the free-practice summary.
     let localDate: String
+    /// Callback opening the Settings sheet.
     let onOpenSettings: () -> Void
 
+    /// Reactive lookup of the day's free-practice summary row.
     private var freePractice: FreePracticeSummaryRow {
         store.freePracticeSummary(for: localDate)
     }
 
+    /// Scrollable free-practice view with hero counts, shot profile, and category breakdown.
     var body: some View {
         GeometryReader { proxy in
             let contentWidth = min(max(proxy.size.width - 32, 0), 1160)
 
             ScrollView {
                 VStack(spacing: 12) {
+                    // Step 1: Show connection banner if applicable.
                     ConnectionStatusBanner(
                         containerWidth: contentWidth,
                         onOpenSettings: onOpenSettings
                     )
 
+                    // Step 2: Render empty state or hero KPIs, shot profile, and tabbed breakdown card.
                     let fp = freePractice
                     if !fp.hasShots {
                         SectionCard(title: L10n.string("free_practice_title")) {

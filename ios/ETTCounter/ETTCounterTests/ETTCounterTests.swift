@@ -9,7 +9,9 @@
 import Foundation
 import Testing
 
+/// Unit test suite verifying point-outcome rules, log parsing, calendar bounds, and summary math.
 struct ETTCounterTests {
+    /// Verifies serve unreturned, serve fault, and receive error rules include touched-but-failed returns.
     @Test func unreturnedServeAndFailedReceiveIncludeTouchedMisses() async throws {
         var pw = PointWinStats()
         // 1. Untouched serve win (1 shot) -> serveUnreturnedCount +1
@@ -39,6 +41,7 @@ struct ETTCounterTests {
         #expect(pw.receiveOpponentFaultCount == 1)
     }
 
+    /// Verifies log parser classifies touched-and-failed receives as unreturned serves and receive errors.
     @Test func parserCountsTouchedAndFailedReceivesAsUnreturnedServeAndFailedReceive() async throws {
         let logLines = [
             #"[11/28/2026 11:40:58][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}"#,
@@ -83,6 +86,7 @@ struct ETTCounterTests {
         #expect(m.pointWinsDelta.receiveErrorCount == 1)
     }
 
+    /// Verifies calendar month generation spans inclusive year boundaries cleanly.
     @Test func buildCalendarMonthsProducesInclusiveRangeAcrossYearBoundary() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -95,6 +99,7 @@ struct ETTCounterTests {
         #expect(ym.map(\.month) == [11, 12, 1, 2])
     }
 
+    /// Verifies percentage normalization, rate formatting, and point-overall summary aggregation.
     @Test func normalizedPercentagesAndPointOverallMatchSpec() {
         #expect(computeNormalizedPercentages([1, 1, 1]) == [34, 33, 33])
         #expect(computeNormalizedPercentages([0, 0, 0]) == [0, 0, 0])
@@ -132,6 +137,7 @@ struct ETTCounterTests {
         #expect(summary.pointOverall.wonShots == 10)
     }
 
+    /// Verifies speculative held Local Responses roll back on point continuation and vertical ball spawners are ignored.
     @Test func parserRollsBackSpeculativeLocalResponseAndExcludesVerticalSpawner() throws {
         let logLines = [
             #"[12/01/2026 16:07:05][3000,100][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}"#,

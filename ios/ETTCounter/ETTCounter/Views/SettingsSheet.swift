@@ -3,23 +3,36 @@ import SwiftUI
     import UIKit
 #endif
 
+/// Modal sheet for configuring the Quest IP, clearing stored history, and opening help/about pages.
 struct SettingsSheet: View {
+    /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
+    /// Environment action to close the settings sheet.
     @Environment(\.dismiss) private var dismiss
+    /// Environment action to open iOS Settings or external URLs.
     @Environment(\.openURL) private var openURL
 
+    /// Editable Quest host/IP string in the text field.
     @State private var hostInput: String = ""
+    /// Initial host value loaded on appear to track edits.
     @State private var baselineInput: String = ""
+    /// True once the user has modified `hostInput` away from `baselineInput`.
     @State private var hasEdited: Bool = false
+    /// True after a save attempt fails validation.
     @State private var submitFailed: Bool = false
+    /// Toggles inline two-step confirmation for clearing all persisted data.
     @State private var confirmClear: Bool = false
+    /// Controls presentation of ConnectionHelpSheet.
     @State private var showConnectionHelp: Bool = false
+    /// Controls presentation of AboutAppSheet.
     @State private var showAboutApp: Bool = false
 
+    /// App marketing version string from Info.plist.
     private var versionName: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
     }
 
+    /// True when `hostInput` parses as a valid host/IPv4/IPv6 endpoint.
     private var isValidHost: Bool {
         if case .valid = QuestEndpointFormatter.parse(hostInput) {
             return true
@@ -27,14 +40,17 @@ struct SettingsSheet: View {
         return false
     }
 
+    /// True when validation error styling should be shown on the host field.
     private var hostError: Bool {
         submitFailed || (hasEdited && !isValidHost)
     }
 
+    /// Settings form layout with LAN permission alert, Quest IP card, clear data card, and info links.
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    // Step 1: Show Local Network permission card if LAN access is currently denied.
                     if case .localNetworkDenied = store.connectionState {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 8) {
@@ -77,7 +93,7 @@ struct SettingsSheet: View {
                         )
                     }
 
-                    // Meta Quest Connection
+                    // Step 2: Render Meta Quest IP/host input and Save & Sync action.
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L10n.string("settings_quest_ip_title"))
                             .font(.subheadline.weight(.bold))
@@ -120,7 +136,7 @@ struct SettingsSheet: View {
                             .strokeBorder(EttColors.border, lineWidth: 1)
                     )
 
-                    // Recorded Data
+                    // Step 3: Render Recorded Data card with inline confirmation for clearing history.
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -185,7 +201,7 @@ struct SettingsSheet: View {
                             .strokeBorder(EttColors.border, lineWidth: 1)
                     )
 
-                    // About & Privacy
+                    // Step 4: Render About, Privacy Policy, and app version footer.
                     VStack(spacing: 10) {
                         Button {
                             showAboutApp = true
@@ -258,6 +274,7 @@ struct SettingsSheet: View {
         }
     }
 
+    /// Validates and saves the entered Quest host/IP, dismissing the sheet on success.
     private func submitHost() {
         guard isValidHost else {
             hasEdited = true
@@ -272,10 +289,14 @@ struct SettingsSheet: View {
     }
 }
 
+/// Help modal explaining how to enable the Eleven Table Tennis file share server on Meta Quest.
 struct ConnectionHelpSheet: View {
+    /// Environment action to dismiss the help sheet.
     @Environment(\.dismiss) private var dismiss
+    /// Formatted `host:port` endpoint displayed inside the instructions, if configured.
     let remoteEndpoint: String?
 
+    /// Scrollable setup guide with numbered instruction pills.
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -309,10 +330,14 @@ struct ConnectionHelpSheet: View {
     }
 }
 
+/// Modal presenting app description, data/physics disclaimer, and version number.
 struct AboutAppSheet: View {
+    /// Environment action to dismiss the about sheet.
     @Environment(\.dismiss) private var dismiss
+    /// App version string displayed at the bottom of the sheet.
     let versionName: String
 
+    /// Scrollable cards describing the app and its local-only architecture.
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -347,6 +372,7 @@ struct AboutAppSheet: View {
         .presentationDetents([.medium, .large])
     }
 
+    /// Renders a styled informational section card with title and body text.
     private func infoBlock(title: String, body: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -364,9 +390,12 @@ struct AboutAppSheet: View {
     }
 }
 
+/// Modal explaining how match win rates, serve/receive outcomes, and rally-length buckets are calculated.
 struct WinRateHelpSheet: View {
+    /// Environment action to dismiss the help sheet.
     @Environment(\.dismiss) private var dismiss
 
+    /// Scrollable reference cards for each win-rate metric category.
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -394,6 +423,7 @@ struct WinRateHelpSheet: View {
         }
     }
 
+    /// Renders a single titled help explanation card.
     private func helpSection(title: String, body: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
@@ -411,9 +441,12 @@ struct WinRateHelpSheet: View {
     }
 }
 
+/// Sheet presenting per-set scores and overall match result for a MatchSummaryRow.
 struct MatchScoreSheet: View {
+    /// Match whose set scores and outcome are displayed.
     let match: MatchSummaryRow
 
+    /// Individual set score strings split from `match.roundScores`.
     private var sets: [String] {
         (match.roundScores ?? "")
             .split(separator: ",")
@@ -421,6 +454,7 @@ struct MatchScoreSheet: View {
             .filter { !$0.isEmpty }
     }
 
+    /// Formatted opponent header including ELO when available.
     private var opponentTitle: String {
         if let elo = match.opponentElo, !elo.isEmpty {
             return L10n.format("match_vs_with_elo", match.opponentName, elo)
@@ -428,6 +462,7 @@ struct MatchScoreSheet: View {
         return L10n.format("match_vs_no_elo", match.opponentName)
     }
 
+    /// Colors a set score green for won sets, red for lost sets, or primary text otherwise.
     private func setScoreColor(_ scoreText: String) -> Color {
         let parts = scoreText.split { $0 == "-" || $0 == "–" }
         if parts.count >= 2,
@@ -440,10 +475,12 @@ struct MatchScoreSheet: View {
         return EttColors.textPrimary
     }
 
+    /// Scrollable sheet displaying match header, W/L badge, and set-by-set score rows.
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    // Step 1: Render opponent title, ranked/casual badge, and overall set score pill.
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(opponentTitle)
@@ -476,6 +513,7 @@ struct MatchScoreSheet: View {
                             .overlay(Capsule().strokeBorder(resultInfo.1.opacity(0.5), lineWidth: 1))
                     }
 
+                    // Step 2: Render empty message or a card row for each recorded set.
                     if sets.isEmpty {
                         Text(L10n.string("match_score_empty"))
                             .font(.caption)

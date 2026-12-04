@@ -2,42 +2,57 @@ import Foundation
 import Observation
 import SwiftData
 
+/// Main-actor observable state store driving sync, SwiftData persistence, and UI projections.
 @MainActor
 @Observable
 final class ETTCounterStore {
+    /// Maximum number of daily/session rows shown before expanding.
     static let collapsedListLimit = 8
+    /// Prefilled LAN subnet prefix offered when configuring a Quest IP.
     static let defaultQuestIpPrefix = "192.168."
 
+    /// UserDefaults key constants for persisted app preferences.
     private enum PrefKeys {
+        /// Stored Quest host/IP string.
         static let questHost = "quest_host_input"
+        /// Whether the connection diagnostics banner was dismissed.
         static let diagnosticsDismissed = "diagnostics_dismissed"
+        /// Whether the local-network-denied banner was dismissed.
         static let localNetworkDeniedDismissed = "local_network_denied_dismissed"
+        /// Whether the initial IP setup banner was dismissed.
         static let ipSetupDismissed = "ip_setup_dismissed"
     }
 
+    /// SwiftData context used to read and persist records.
     private let modelContext: ModelContext
+    /// Backing UserDefaults store for host and banner preferences.
     private let defaults: UserDefaults
+    /// Incremental HTTP log sync coordinator.
     private let syncManager: HttpLogSyncManager
 
     // Persisted preferences
+    /// Raw Quest host/port input string saved to UserDefaults.
     var questHostInput: String {
         didSet {
             defaults.set(questHostInput, forKey: PrefKeys.questHost)
         }
     }
 
+    /// Whether the user dismissed the unreachable-host diagnostics panel.
     var diagnosticsDismissed: Bool {
         didSet {
             defaults.set(diagnosticsDismissed, forKey: PrefKeys.diagnosticsDismissed)
         }
     }
 
+    /// Whether the user dismissed the Local Network permission warning banner.
     var localNetworkDeniedDismissed: Bool {
         didSet {
             defaults.set(localNetworkDeniedDismissed, forKey: PrefKeys.localNetworkDeniedDismissed)
         }
     }
 
+    /// Whether the user dismissed the first-run Quest IP setup card.
     var ipSetupDismissed: Bool {
         didSet {
             defaults.set(ipSetupDismissed, forKey: PrefKeys.ipSetupDismissed)
@@ -45,39 +60,64 @@ final class ETTCounterStore {
     }
 
     // Navigation & Sync State
+    /// Currently selected top-level tab (Today vs History).
     var selectedTab: MainTab = .today
+    /// Current connection/sync status with the Quest HTTP log server.
     var connectionState: ServerConnectionState = .idle
+    /// True while an active sync pipeline task is running.
     var isSyncing: Bool = false
 
     // Today State
+    /// Current local calendar date key (`yyyy-MM-dd`).
     var todayDateKey: String = TimeBucketFormatter.fromDate(Date()).localDate
+    /// Combined shot and match stats for today.
     var todayStats: PeriodCountStats?
+    /// Today's free-practice summary row.
     var todayFreePractice: FreePracticeSummaryRow?
+    /// Today's matches sorted newest-first.
     var todayMatches: [MatchSummaryRow] = []
 
     // History State
+    /// Selected time-aggregation granularity in HistoryView.
     var granularity: PeriodGranularity = .day
+    /// Explicitly chosen period key, or nil to auto-select latest/today.
     var selectedPeriodKey: String?
+    /// Aggregated stats for all periods matching `granularity`, newest first.
     var periodStatsList: [PeriodCountStats] = []
+    /// Effective active period key after applying defaults/fallbacks.
     var resolvedPeriodKey: String?
+    /// Whether stepping to an older period is enabled.
     var canGoPreviousPeriod: Bool = false
+    /// Whether stepping to a newer period is enabled.
     var canGoNextPeriod: Bool = false
+    /// Aggregated stats for `resolvedPeriodKey`, if any data exists.
     var selectedPeriodStats: PeriodCountStats?
+    /// Chronological (oldest-first) period stats used to render charts.
     var chartBreakdown: [PeriodCountStats] = []
+    /// Free-practice summary for the selected day when granularity is `.day`.
     var freePracticeForSelectedDay: FreePracticeSummaryRow?
+    /// Matches played on the selected day when granularity is `.day`.
     var matchesForSelectedDay: [MatchSummaryRow] = []
+    /// Per-day breakdown inside the selected week, month, or year.
     var daysInSelectedPeriod: [PeriodCountStats] = []
+    /// Aggregated match shot win rates for `resolvedPeriodKey`.
     var matchShotWinRates: MatchShotWinRateSummary = .empty
 
     // Cached raw records in memory for fast reactive aggregation
+    /// Cached SwiftData free-practice day records.
     private var cachedFreePracticeRecords: [FreePracticeDayRecord] = []
+    /// Cached SwiftData match records sorted newest-first.
     private var cachedMatchRecords: [MatchRecord] = []
 
     // Serialized sync & maintenance task coordination
+    /// Currently running foreground sync task, if any.
     private var activeSyncTask: Task<Void, Never>?
+    /// Latest serialized pipeline task (sync, endpoint reset, or clear history).
     private var activePipelineTask: Task<Void, Never>?
+    /// Monotonic generation counter to ignore stale callbacks from cancelled tasks.
     private var syncGeneration: UInt64 = 0
 
+    /// Normalized `host:port` display string for the configured Quest endpoint.
     var resolvedEndpointDisplay: String? {
         if case let .valid(_, displayHostPort, _) = QuestEndpointFormatter.parse(questHostInput) {
             return displayHostPort
@@ -85,6 +125,7 @@ final class ETTCounterStore {
         return nil
     }
 
+    /// Full HTTP base URL for the configured Quest log server.
     var resolvedActiveBaseUrl: String? {
         if case let .valid(_, _, baseUrl) = QuestEndpointFormatter.parse(questHostInput) {
             return baseUrl
@@ -92,6 +133,7 @@ final class ETTCounterStore {
         return nil
     }
 
+    /// Restores saved preferences and loads persisted history from SwiftData.
     init(
         modelContext: ModelContext,
         defaults: UserDefaults = .standard,
@@ -109,6 +151,7 @@ final class ETTCounterStore {
 
     // MARK: - Lifecycle & Sync
 
+    /// Refreshes today's date bucket and starts a sync when the app enters the foreground.
     func onForeground() {
         todayDateKey = TimeBucketFormatter.fromDate(Date()).localDate
         recomputeProjections()
@@ -120,6 +163,7 @@ final class ETTCounterStore {
         syncNow()
     }
 
+    /// Cancels any active sync task when the app moves to the background.
     func onBackground() {
         guard let running = activeSyncTask else { return }
         syncGeneration &+= 1
@@ -128,26 +172,31 @@ final class ETTCounterStore {
         running.cancel()
     }
 
+    /// Triggers an asynchronous sync pass if one is not already running.
     func syncNow() {
         _ = startSyncPipeline(cancelExisting: false)
     }
 
+    /// Triggers a sync pass and awaits completion for pull-to-refresh gestures.
     func refreshNow() async {
         guard let task = startSyncPipeline(cancelExisting: false) else { return }
         await task.value
     }
 
+    /// Coordinates serialized sync execution, cancellation, and progress/batch callbacks.
     @discardableResult
     private func startSyncPipeline(
         cancelExisting: Bool,
         beforeSync: (@MainActor () async -> Void)? = nil
     ) -> Task<Void, Never>? {
+        // Step 1: Refresh today's key and projections immediately before network I/O.
         todayDateKey = TimeBucketFormatter.fromDate(Date()).localDate
         recomputeProjections()
         if !cancelExisting, let existing = activeSyncTask {
             return existing
         }
 
+        // Step 2: Optionally cancel an in-flight sync and validate the configured Quest URL.
         let previousTask = activePipelineTask
         let toCancel = cancelExisting ? activeSyncTask : nil
         toCancel?.cancel()
@@ -159,6 +208,7 @@ final class ETTCounterStore {
             return nil
         }
 
+        // Step 3: Advance generation token and launch a serialized task awaiting any prior pipeline step.
         syncGeneration &+= 1
         let generation = syncGeneration
         isSyncing = true
@@ -170,6 +220,7 @@ final class ETTCounterStore {
             }
             guard let self, !Task.isCancelled, syncGeneration == generation else { return }
 
+            // Step 4: Run incremental HTTP sync with watermark and batch commit closures.
             let result = await syncManager.syncOnce(
                 baseUrl: activeBase,
                 loadWatermarks: { [weak self] in
@@ -192,6 +243,7 @@ final class ETTCounterStore {
                 }
             )
 
+            // Step 5: Publish final connection state and clear running flags if still current.
             guard !Task.isCancelled, syncGeneration == generation else { return }
             connectionState = result.connectionState
             switch result.connectionState {
@@ -209,11 +261,14 @@ final class ETTCounterStore {
         return task
     }
 
+    /// Validates, persists, and applies a new Quest host/IP input, returning false if malformed.
     func saveQuestHost(_ rawInput: String) -> Bool {
+        // Step 1: Parse the raw input into invalid, empty, or valid normalized endpoint.
         switch QuestEndpointFormatter.parse(rawInput) {
         case .invalid:
             return false
         case .empty:
+            // Step 2a: Cancel active syncs, clear stored host, and reset sync manager endpoint state.
             let previousTask = activePipelineTask
             activeSyncTask?.cancel()
             activeSyncTask = nil
@@ -234,6 +289,7 @@ final class ETTCounterStore {
             }
             return true
         case let .valid(cleanedInput, _, _):
+            // Step 2b: Save cleaned host, un-dismiss banners, and restart sync if the host changed.
             let changed = cleanedInput != questHostInput
             questHostInput = cleanedInput
             diagnosticsDismissed = false
@@ -250,19 +306,24 @@ final class ETTCounterStore {
         }
     }
 
+    /// Hides the unreachable diagnostics panel until the host changes.
     func dismissDiagnosticsPanel() {
         diagnosticsDismissed = true
     }
 
+    /// Hides the Local Network denied warning banner.
     func dismissLocalNetworkDeniedPanel() {
         localNetworkDeniedDismissed = true
     }
 
+    /// Hides the inline IP setup card on TodayView.
     func dismissIpSetupPanel() {
         ipSetupDismissed = true
     }
 
+    /// Deletes all persisted matches, free-practice days, and file watermarks, then resets sync state.
     func clearAllHistory() {
+        // Step 1: Cancel any running sync and bump generation to drop stale updates.
         selectedPeriodKey = nil
         let previousTask = activePipelineTask
         activeSyncTask?.cancel()
@@ -271,6 +332,7 @@ final class ETTCounterStore {
         let generation = syncGeneration
         isSyncing = false
 
+        // Step 2: Wipe all three SwiftData model tables and refresh UI projections.
         do {
             try modelContext.delete(model: FreePracticeDayRecord.self)
             try modelContext.delete(model: MatchRecord.self)
@@ -282,6 +344,7 @@ final class ETTCounterStore {
         reloadFromDatabase()
         connectionState = resolvedActiveBaseUrl == nil ? .hostNotConfigured : .idle
 
+        // Step 3: Reset in-memory parser caches inside syncManager once prior tasks finish.
         activePipelineTask = Task { @MainActor [weak self] in
             await previousTask?.value
             guard let self else { return }
@@ -294,16 +357,19 @@ final class ETTCounterStore {
 
     // MARK: - History Navigation
 
+    /// Switches the active root tab.
     func selectTab(_ tab: MainTab) {
         selectedTab = tab
     }
 
+    /// Changes History granularity and resets period selection to the newest period.
     func selectGranularity(_ newGranularity: PeriodGranularity) {
         granularity = newGranularity
         selectedPeriodKey = nil
         recomputeProjections()
     }
 
+    /// Steps History selection backward by one period if within bounds.
     func selectPreviousPeriod() {
         guard canGoPreviousPeriod else { return }
         if let target = HistoryPeriodSelector.stepPreviousPeriodKey(
@@ -316,6 +382,7 @@ final class ETTCounterStore {
         }
     }
 
+    /// Steps History selection forward by one period if within bounds.
     func selectNextPeriod() {
         guard canGoNextPeriod else { return }
         if let target = HistoryPeriodSelector.stepNextPeriodKey(
@@ -329,6 +396,7 @@ final class ETTCounterStore {
         }
     }
 
+    /// Selects a specific period key, auto-switching to `.day` when given a `yyyy-MM-dd` date.
     func selectPeriodByKey(_ periodKey: String) {
         if periodKey.count == 10, granularity != .day {
             granularity = .day
@@ -341,6 +409,7 @@ final class ETTCounterStore {
 
     // MARK: - Detail Lookups
 
+    /// Returns the free-practice summary row for a given date, or an empty placeholder if none exists.
     func freePracticeSummary(for localDate: String) -> FreePracticeSummaryRow {
         if let record = cachedFreePracticeRecords.first(where: { $0.localDate == localDate }) {
             return record.toSummaryRow()
@@ -348,12 +417,14 @@ final class ETTCounterStore {
         return FreePracticeSummaryRow(localDate: localDate, stats: SessionStats())
     }
 
+    /// Looks up a match summary row by its unique match ID.
     func matchSummary(for matchId: String) -> MatchSummaryRow? {
         cachedMatchRecords.first(where: { $0.matchId == matchId })?.toSummaryRow()
     }
 
     // MARK: - Persistence Mutations
 
+    /// Loads all persisted log-file watermarks ordered oldest-first by file start timestamp.
     private func loadAllIngestedSnapshots() -> [IngestedFileSnapshot] {
         let descriptor = FetchDescriptor<IngestedFileRecord>(
             sortBy: [SortDescriptor(\.fileStartTimeMs, order: .forward)]
@@ -362,6 +433,7 @@ final class ETTCounterStore {
         return records.map { $0.toSnapshot() }
     }
 
+    /// Inserts or updates a single log-file watermark without modifying stats tables.
     private func upsertWatermark(_ snapshot: IngestedFileSnapshot) {
         let targetName = snapshot.fileName
         let descriptor = FetchDescriptor<IngestedFileRecord>(
@@ -375,11 +447,13 @@ final class ETTCounterStore {
         try? modelContext.save()
     }
 
+    /// Atomically persists match deltas, free-practice deltas, and the file watermark, then reloads projections.
     private func commitParsedBatch(
         matchUpdates: [MatchBatchUpdate],
         freePracticeDeltas: [FreePracticeDayDelta],
         watermark: IngestedFileSnapshot
     ) {
+        // Step 1: Upsert each match batch update, merging incremental stats and reconciling scores.
         for delta in matchUpdates {
             let targetMatchId = delta.matchId
             let descriptor = FetchDescriptor<MatchRecord>(
@@ -444,6 +518,7 @@ final class ETTCounterStore {
             }
         }
 
+        // Step 2: Upsert each free-practice daily delta by merging into existing day records.
         for delta in freePracticeDeltas {
             let targetDate = delta.localDate
             let descriptor = FetchDescriptor<FreePracticeDayRecord>(
@@ -463,6 +538,7 @@ final class ETTCounterStore {
             }
         }
 
+        // Step 3: Save the updated file watermark and commit the transaction.
         let targetFile = watermark.fileName
         let wmDesc = FetchDescriptor<IngestedFileRecord>(
             predicate: #Predicate { $0.fileName == targetFile }
@@ -477,6 +553,7 @@ final class ETTCounterStore {
         reloadFromDatabase()
     }
 
+    /// Reloads cached free-practice and match records from SwiftData and updates projections.
     private func reloadFromDatabase() {
         cachedFreePracticeRecords = (try? modelContext.fetch(FetchDescriptor<FreePracticeDayRecord>())) ?? []
         let matchDesc = FetchDescriptor<MatchRecord>(
@@ -488,15 +565,16 @@ final class ETTCounterStore {
 
     // MARK: - Projection & Rollup Computations
 
+    /// Recomputes Today and History UI projections from cached SwiftData records.
     private func recomputeProjections() {
-        // Today
+        // Step 1: Compute Today dashboard stats, free-practice row, and matches.
         todayStats = computeStatsForDate(todayDateKey)
         todayFreePractice = freePracticeSummary(for: todayDateKey)
         todayMatches = cachedMatchRecords
             .filter { $0.localDate == todayDateKey }
             .map { $0.toSummaryRow() }
 
-        // Period list (newest first)
+        // Step 2: Build period rollups for all four granularities and pick the active list.
         let dailyStats = aggregatePeriodStats(keySelector: { $0.localDate }, matchKeySelector: { $0.localDate })
         let weeklyStats = aggregatePeriodStats(keySelector: { $0.localWeek }, matchKeySelector: { $0.localWeek })
         let monthlyStats = aggregatePeriodStats(keySelector: { $0.localMonth }, matchKeySelector: { $0.localMonth })
@@ -514,6 +592,7 @@ final class ETTCounterStore {
 
         chartBreakdown = periodStatsList.reversed()
 
+        // Step 3: Resolve the active period key, stats card, and previous/next navigation bounds.
         let activeKey = HistoryPeriodSelector.resolveActivePeriodKey(
             granularity: granularity,
             list: periodStatsList,
@@ -533,6 +612,7 @@ final class ETTCounterStore {
         canGoPreviousPeriod = bounds.canPrevious
         canGoNextPeriod = bounds.canNext
 
+        // Step 4: Populate either day-level sessions or multi-day breakdown rows and win rates.
         if granularity == .day, let activeKey {
             freePracticeForSelectedDay = freePracticeSummary(for: activeKey)
             matchesForSelectedDay = cachedMatchRecords
@@ -556,20 +636,28 @@ final class ETTCounterStore {
         }
     }
 
+    /// Temporary accumulator used while grouping records into period buckets.
     private struct MutablePeriodAcc {
+        /// Combined shot statistics for the bucket.
         var stats: SessionStats = .init()
+        /// Total matches played in the bucket.
         var matchCount: Int = 0
+        /// Decided matches won in the bucket.
         var matchWins: Int = 0
+        /// Decided matches lost in the bucket.
         var matchLosses: Int = 0
+        /// Set of distinct active calendar dates in the bucket.
         var activeDates: Set<String> = []
     }
 
+    /// Groups free-practice and match records by the supplied key selectors into newest-first PeriodCountStats.
     private func aggregatePeriodStats(
         keySelector: (FreePracticeDayRecord) -> String,
         matchKeySelector: (MatchRecord) -> String
     ) -> [PeriodCountStats] {
         var buckets: [String: MutablePeriodAcc] = [:]
 
+        // Step 1: Merge free-practice records into their period buckets.
         for fp in cachedFreePracticeRecords {
             let key = keySelector(fp)
             var acc = buckets[key] ?? MutablePeriodAcc()
@@ -578,6 +666,7 @@ final class ETTCounterStore {
             buckets[key] = acc
         }
 
+        // Step 2: Merge match records and W/L tallies into their period buckets.
         for m in cachedMatchRecords {
             let key = matchKeySelector(m)
             var acc = buckets[key] ?? MutablePeriodAcc()
@@ -589,6 +678,7 @@ final class ETTCounterStore {
             buckets[key] = acc
         }
 
+        // Step 3: Materialize immutable PeriodCountStats sorted newest-first.
         return buckets
             .map { key, acc in
                 PeriodCountStats(
@@ -615,6 +705,7 @@ final class ETTCounterStore {
             .sorted { $0.periodKey > $1.periodKey }
     }
 
+    /// Aggregates combined free-practice and match statistics for a single `yyyy-MM-dd` date.
     private func computeStatsForDate(_ localDate: String) -> PeriodCountStats {
         var combined = SessionStats()
         var matchCount = 0
@@ -622,10 +713,12 @@ final class ETTCounterStore {
         var matchLosses = 0
         var hasRows = false
 
+        // Step 1: Merge any free-practice record for the target date.
         for fp in cachedFreePracticeRecords where fp.localDate == localDate {
             combined = combined.mergeWith(fp.stats)
             hasRows = true
         }
+        // Step 2: Merge all matches played on the target date.
         for m in cachedMatchRecords where m.localDate == localDate {
             combined = combined.mergeWith(m.stats)
             matchCount += 1
@@ -634,6 +727,7 @@ final class ETTCounterStore {
             hasRows = true
         }
 
+        // Step 3: Return the consolidated PeriodCountStats row.
         return PeriodCountStats(
             periodKey: localDate,
             totalRallyShots: combined.totalRallyShots,
@@ -656,9 +750,11 @@ final class ETTCounterStore {
         )
     }
 
+    /// Produces per-day PeriodCountStats rows (newest-first) inside a week, month, or year period.
     private func computeDailyBreakdown(in granularity: PeriodGranularity, periodKey: String) -> [PeriodCountStats] {
         var buckets: [String: MutablePeriodAcc] = [:]
 
+        // Step 1: Collect matching free-practice days within the selected period.
         for fp in cachedFreePracticeRecords {
             let matchesPeriod = switch granularity {
             case .day: fp.localDate == periodKey
@@ -673,6 +769,7 @@ final class ETTCounterStore {
             buckets[fp.localDate] = acc
         }
 
+        // Step 2: Collect matching match records grouped by their localDate.
         for m in cachedMatchRecords {
             let matchesPeriod = switch granularity {
             case .day: m.localDate == periodKey
@@ -690,7 +787,7 @@ final class ETTCounterStore {
             buckets[m.localDate] = acc
         }
 
-        // Newest first (matches MainViewModel.daysInPeriodFlow)
+        // Step 3: Materialize newest-first daily PeriodCountStats (matches MainViewModel.daysInPeriodFlow).
         return buckets
             .map { key, acc in
                 PeriodCountStats(
@@ -717,6 +814,7 @@ final class ETTCounterStore {
             .sorted { $0.periodKey > $1.periodKey }
     }
 
+    /// Aggregates match shot win rates across all matches falling within `periodKey`.
     private func computeMatchPeriodWinRates(granularity: PeriodGranularity, periodKey: String) -> MatchShotWinRateSummary {
         var totalStats = SessionStats()
         var totalPointWins = PointWinStats()

@@ -1,15 +1,23 @@
 import Foundation
 
+/// Validates and normalizes user-entered Quest host/IP and port strings.
 nonisolated enum QuestEndpointFormatter {
+    /// Default HTTP file-share server port exposed by Eleven Table Tennis on Quest.
     static let defaultEttPort = 8090
 
+    /// Outcome of parsing a raw Quest host/IP input string.
     enum EndpointParseResult: Equatable, Sendable {
+        /// Input was blank after trimming whitespace.
         case empty
+        /// Validated host/port with normalized display string and HTTP base URL.
         case valid(cleanedInput: String, displayHostPort: String, baseUrl: String)
+        /// Input failed host, IPv4, IPv6, or port validation.
         case invalid
     }
 
+    /// Parses and validates raw user input into an EndpointParseResult.
     static func parse(_ rawInput: String) -> EndpointParseResult {
+        // Step 1: Trim input and reject whitespace, query/fragment delimiters, or non-http schemes.
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return .empty }
 
@@ -27,6 +35,7 @@ nonisolated enum QuestEndpointFormatter {
             afterScheme = trimmed
         }
 
+        // Step 2: Strip trailing slashes and reject unexpected path segments.
         var withoutTrailingSlash = afterScheme
         while withoutTrailingSlash.hasSuffix("/") {
             withoutTrailingSlash.removeLast()
@@ -38,6 +47,7 @@ nonisolated enum QuestEndpointFormatter {
         let host: String
         let port: Int
 
+        // Step 3: Parse bracketed IPv6 or standard IPv4/hostname and optional `:port`.
         if withoutTrailingSlash.hasPrefix("[") {
             guard let closeIdx = withoutTrailingSlash.firstIndex(of: "]") else { return .invalid }
             let startIdx = withoutTrailingSlash.index(after: withoutTrailingSlash.startIndex)
@@ -72,12 +82,14 @@ nonisolated enum QuestEndpointFormatter {
             if !isValidHostOrIpv4(host) { return .invalid }
         }
 
+        // Step 4: Construct normalized cleaned input, display label, and HTTP base URL.
         let cleanedInput = port == defaultEttPort ? host : "\(host):\(port)"
         let displayHostPort = "\(host):\(port)"
         let baseUrl = "http://\(host):\(port)"
         return .valid(cleanedInput: cleanedInput, displayHostPort: displayHostPort, baseUrl: baseUrl)
     }
 
+    /// Parses a TCP port string in the valid range 1...65535.
     private static func parsePort(_ rawPort: String) -> Int? {
         guard !rawPort.isEmpty, rawPort.allSatisfy(\.isNumber),
               let parsed = Int(rawPort), (1 ... 65535).contains(parsed)
@@ -85,6 +97,7 @@ nonisolated enum QuestEndpointFormatter {
         return parsed
     }
 
+    /// Validates an IPv4 dotted-quad or RFC-style hostname without numeric TLD.
     private static func isValidHostOrIpv4(_ host: String) -> Bool {
         if host.isEmpty || host.count > 253 { return false }
         if matchesRegex(host, pattern: #"^\d+(?:\.\d+)*$"#) {
@@ -102,6 +115,7 @@ nonisolated enum QuestEndpointFormatter {
         return true
     }
 
+    /// Convenience helper testing whether `text` matches a regular expression.
     private static func matchesRegex(_ text: String, pattern: String) -> Bool {
         text.range(of: pattern, options: .regularExpression) != nil
     }

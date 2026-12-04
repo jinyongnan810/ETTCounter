@@ -1,15 +1,20 @@
 import SwiftUI
 
+/// Pure helper functions for formatting chart labels, heat levels, and 7-bar pages.
 nonisolated enum ChartHelpers {
+    /// Number of period bars displayed per horizontal page.
     private static let barPageSize = 7
+    /// Minimum number of 7-bar pages generated so swiping backward feels rich.
     private static let minSevenBarPages = 12
 
+    /// Formats large shot counts compactly (e.g. 1250 -> "1.3K", 10400 -> "10K").
     static func formatCompactShotCount(_ count: Int) -> String {
         if count < 1000 { return "\(count)" }
         if count >= 9950 { return "\((count + 500) / 1000)K" }
         return String(format: "%.1fK", locale: Locale(identifier: "en_US_POSIX"), Double(count) / 1000.0)
     }
 
+    /// Shortens a period key (`yyyy-MM-dd`, `yyyy-Www`, `yyyy-MM`, `yyyy`) for bar axis labels.
     static func shortPeriodLabel(_ key: String) -> String {
         if key.count == 10, key[key.index(key.startIndex, offsetBy: 4)] == "-" {
             let mStart = key.index(key.startIndex, offsetBy: 5)
@@ -30,6 +35,7 @@ nonisolated enum ChartHelpers {
         return key
     }
 
+    /// Maps a day's shot count into heat-map intensity level 0...3 relative to the month's peak.
     static func computeCalendarHeatLevel(shots: Int, maxMonthShots: Int) -> Int {
         if shots <= 0 || maxMonthShots <= 0 { return 0 }
         let ratio = Double(shots) / Double(maxMonthShots)
@@ -38,6 +44,7 @@ nonisolated enum ChartHelpers {
         return 3
     }
 
+    /// Builds an inclusive chronological array of month-start Dates from `minMonthStart` to `maxMonthStart`.
     static func buildCalendarMonths(minMonthStart: Date, maxMonthStart: Date, calendar: Calendar) -> [Date] {
         guard maxMonthStart >= minMonthStart else { return [maxMonthStart] }
         var months: [Date] = []
@@ -50,12 +57,14 @@ nonisolated enum ChartHelpers {
         return months
     }
 
+    /// Groups sparse period items into contiguous 7-bar pages ordered oldest-to-newest.
     static func buildSevenBarPages(
         granularity: PeriodGranularity,
         items: [PeriodCountStats],
         selectedKey: String?,
         referenceDate: Date = Date()
     ) -> [[PeriodCountStats]] {
+        // Step 1: Determine the latest and earliest period keys to cover.
         let byKey = Dictionary(uniqueKeysWithValues: items.map { ($0.periodKey, $0) })
         let currentKey = TimeBucketFormatter.currentPeriodKey(granularity: granularity, today: referenceDate)
         let latestKey = ([currentKey, items.map(\.periodKey).max(), selectedKey].compactMap(\.self)).max() ?? currentKey
@@ -65,6 +74,7 @@ nonisolated enum ChartHelpers {
         var pageEndKey = latestKey
         var pageCount = 0
 
+        // Step 2: Walk backward in 7-period chunks, filling missing buckets with zero stats.
         while pageCount < minSevenBarPages || pageEndKey >= earliestCandidate {
             let pageKeys = (0 ..< barPageSize).compactMap { offset in
                 TimeBucketFormatter.stepPeriodKey(
@@ -82,11 +92,14 @@ nonisolated enum ChartHelpers {
             pageEndKey = prevEnd
             if pageCount >= 200 { break }
         }
+        // Step 3: Reverse pages so page 0 is oldest and the last page is newest.
         return pagesNewestFirst.reversed()
     }
 }
 
+/// Legend explaining calendar heat intensity tiles and the selected-day outline.
 struct CalendarLegend: View {
+    /// Horizontal legend row with less-to-more green squares and a white selection swatch.
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 3) {
@@ -118,6 +131,7 @@ struct CalendarLegend: View {
         }
     }
 
+    /// Renders a single 9x9pt rounded swatch square for the calendar legend.
     private func legendSquare(fill: Color, stroke: Color?) -> some View {
         RoundedRectangle(cornerRadius: 2.5, style: .continuous)
             .fill(fill)
@@ -129,13 +143,19 @@ struct CalendarLegend: View {
     }
 }
 
+/// Swipeable monthly calendar heat map for selecting active days in HistoryView.
 struct MonthCalendarChart: View {
+    /// Daily PeriodCountStats items used to color calendar day tiles.
     let items: [PeriodCountStats]
+    /// Currently selected `yyyy-MM-dd` date key.
     let selectedKey: String?
+    /// Callback invoked when the user taps an active day or today.
     let onSelectPeriod: (String) -> Void
 
+    /// Index of the visible month page in the paged TabView.
     @State private var currentPageIndex: Int = 0
 
+    /// Sunday-first Gregorian calendar in the user's current timezone.
     private static var gregorianCalendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 1 // Sunday
@@ -143,20 +163,24 @@ struct MonthCalendarChart: View {
         return cal
     }
 
+    /// Normalizes a Date to the first day of its calendar month.
     private static func monthStart(for date: Date) -> Date {
         let cal = gregorianCalendar
         let comps = cal.dateComponents([.year, .month], from: date)
         return cal.date(from: comps) ?? date
     }
 
+    /// Lookup table mapping `yyyy-MM-dd` keys to daily PeriodCountStats.
     private var statsByDateKey: [String: PeriodCountStats] {
         Dictionary(uniqueKeysWithValues: items.map { ($0.periodKey, $0) })
     }
 
+    /// Today's `yyyy-MM-dd` bucket key.
     private var todayKey: String {
         TimeBucketFormatter.fromDate(Date()).localDate
     }
 
+    /// Earliest navigable month (January 2020).
     private var minAllowedMonthStart: Date {
         var comps = DateComponents()
         comps.year = 2020
@@ -165,6 +189,7 @@ struct MonthCalendarChart: View {
         return Self.gregorianCalendar.date(from: comps) ?? Date()
     }
 
+    /// Latest navigable month (current month or latest recorded data month).
     private var maxAllowedMonthStart: Date {
         let currentMonth = Self.monthStart(for: Date())
         if let maxKey = items.map(\.periodKey).max(),
@@ -176,6 +201,7 @@ struct MonthCalendarChart: View {
         return currentMonth
     }
 
+    /// Full ordered array of month-start Dates shown in the pager.
     private var months: [Date] {
         ChartHelpers.buildCalendarMonths(
             minMonthStart: minAllowedMonthStart,
@@ -184,6 +210,7 @@ struct MonthCalendarChart: View {
         )
     }
 
+    /// Page index corresponding to `selectedKey` (or the latest month if none).
     private var targetPageIndex: Int {
         let allMonths = months
         guard !allMonths.isEmpty else { return 0 }
@@ -195,6 +222,7 @@ struct MonthCalendarChart: View {
         return allMonths.firstIndex(of: targetMonth) ?? max(allMonths.count - 1, 0)
     }
 
+    /// Month-start Date currently visible in the pager.
     private var displayedMonthStart: Date {
         let allMonths = months
         guard !allMonths.isEmpty else { return maxAllowedMonthStart }
@@ -202,6 +230,7 @@ struct MonthCalendarChart: View {
         return allMonths[safeIndex]
     }
 
+    /// Localized month and year title for the header bar.
     private var monthHeaderTitle: String {
         let fmt = DateFormatter()
         fmt.locale = Locale.current
@@ -210,10 +239,12 @@ struct MonthCalendarChart: View {
         return fmt.string(from: displayedMonthStart)
     }
 
+    /// Localized short weekday header labels (Sun...Sat).
     private var weekdays: [String] {
         L10n.string("calendar_weekdays_csv").split(separator: ",").map(String.init)
     }
 
+    /// Computes grid padding, day count, and row count for a given month.
     private func monthGridInfo(for monthStart: Date) -> (leadingEmpty: Int, daysInMonth: Int, weekCount: Int, year: Int, month: Int) {
         let cal = Self.gregorianCalendar
         let comps = cal.dateComponents([.year, .month], from: monthStart)
@@ -226,6 +257,7 @@ struct MonthCalendarChart: View {
         return (leadingEmpty, daysInMonth, weekCount, year, month)
     }
 
+    /// Finds the maximum shot count within a month to scale relative heat levels.
     private func maxMonthShots(for info: (leadingEmpty: Int, daysInMonth: Int, weekCount: Int, year: Int, month: Int)) -> Int {
         var maxShots = 0
         for day in 1 ... info.daysInMonth {
@@ -235,12 +267,14 @@ struct MonthCalendarChart: View {
         return maxShots
     }
 
+    /// Month navigation header, weekday strip, and swipeable paged calendar grid.
     var body: some View {
         let allMonths = months
         let canGoPrev = currentPageIndex > 0
         let canGoNext = currentPageIndex < max(allMonths.count - 1, 0)
 
         VStack(spacing: 8) {
+            // Step 1: Render month title with previous/next month buttons.
             HStack {
                 Button {
                     withAnimation {
@@ -279,6 +313,7 @@ struct MonthCalendarChart: View {
                 .accessibilityLabel(L10n.string("cd_next_month"))
             }
 
+            // Step 2: Render weekday column headers.
             HStack(spacing: 4) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, dayName in
                     Text(dayName)
@@ -288,6 +323,7 @@ struct MonthCalendarChart: View {
                 }
             }
 
+            // Step 3: Render swipeable paged month grids with heat-colored day tiles.
             TabView(selection: $currentPageIndex) {
                 ForEach(Array(allMonths.enumerated()), id: \.offset) { pageIdx, monthStart in
                     let info = monthGridInfo(for: monthStart)
@@ -338,6 +374,7 @@ struct MonthCalendarChart: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(EttColors.surfaceVariant.opacity(0.55))
         )
+        // Step 4: Keep visible page synchronized with `selectedKey`.
         .onAppear {
             currentPageIndex = targetPageIndex
         }
@@ -349,14 +386,22 @@ struct MonthCalendarChart: View {
     }
 }
 
+/// Single day cell inside MonthCalendarChart styled by heat level and selection state.
 private struct CalendarDayTile: View {
+    /// Day of month (1...31).
     let dayNumber: Int
+    /// Relative shot volume heat level (0...3).
     let heatLevel: Int
+    /// Whether this date is currently selected in HistoryView.
     let isSelected: Bool
+    /// Whether this tile represents today's date.
     let isToday: Bool
+    /// Enables tapping when the day has recorded shots or is today.
     let isEnabled: Bool
+    /// Callback invoked when the tile is tapped.
     let onTap: () -> Void
 
+    /// Background fill tint determined by `heatLevel`.
     private var bgColor: Color {
         switch heatLevel {
         case 1: EttColors.forehand.opacity(0.20)
@@ -366,6 +411,7 @@ private struct CalendarDayTile: View {
         }
     }
 
+    /// Stroke color highlighting selection, heat intensity, or today's border.
     private var borderColor: Color? {
         if isSelected { return .white }
         switch heatLevel {
@@ -376,6 +422,7 @@ private struct CalendarDayTile: View {
         }
     }
 
+    /// Foreground text contrast color for the day number.
     private var textColor: Color {
         if isSelected || heatLevel > 0 || isToday {
             return EttColors.textPrimary
@@ -383,6 +430,7 @@ private struct CalendarDayTile: View {
         return EttColors.textSecondary.opacity(0.5)
     }
 
+    /// Rounded clickable day number tile.
     var body: some View {
         Button(action: onTap) {
             Text("\(dayNumber)")
@@ -404,14 +452,21 @@ private struct CalendarDayTile: View {
     }
 }
 
+/// Swipeable 7-column stacked bar chart comparing FH/Mid/BH and Serve counts across periods.
 struct PeriodStackedBarChart: View {
+    /// Active period granularity (week, month, or year).
     let granularity: PeriodGranularity
+    /// Chronological period stats items.
     let items: [PeriodCountStats]
+    /// Currently selected period bucket key.
     let selectedKey: String?
+    /// Callback invoked when the user taps a bar column.
     let onSelectPeriod: (String) -> Void
 
+    /// Index of the visible 7-bar page in the TabView pager.
     @State private var activePageIndex: Int = 0
 
+    /// Contiguous 7-bar pages ordered oldest-to-newest.
     private var pages: [[PeriodCountStats]] {
         ChartHelpers.buildSevenBarPages(
             granularity: granularity,
@@ -420,10 +475,12 @@ struct PeriodStackedBarChart: View {
         )
     }
 
+    /// Global maximum shot count across all items to normalize bar heights consistently.
     private var maxTotal: Int {
         max(items.map(\.totalShots).max() ?? 0, 1)
     }
 
+    /// Page index containing `selectedKey`, defaulting to the newest page.
     private var targetPageIndex: Int {
         let currentPages = pages
         guard !currentPages.isEmpty else { return 0 }
@@ -435,9 +492,11 @@ struct PeriodStackedBarChart: View {
         return max(currentPages.count - 1, 0)
     }
 
+    /// Paged stacked bar chart paired with color legend chips.
     var body: some View {
         let currentPages = pages
         VStack(alignment: .leading, spacing: 6) {
+            // Step 1: Render swipeable 7-column stacked bar pages.
             TabView(selection: $activePageIndex) {
                 ForEach(Array(currentPages.enumerated()), id: \.offset) { pageIdx, displayItems in
                     HStack(alignment: .bottom, spacing: 6) {
@@ -522,6 +581,7 @@ struct PeriodStackedBarChart: View {
                     .fill(EttColors.surfaceVariant.opacity(0.65))
             )
 
+            // Step 2: Render stacked bar color legend below the chart.
             FlowLayout(horizontalSpacing: 12, verticalSpacing: 4) {
                 legendChip(label: Wing.forehand.shortLabel, color: EttColors.forehand)
                 legendChip(label: Wing.middle.shortLabel, color: EttColors.middle)
@@ -529,6 +589,7 @@ struct PeriodStackedBarChart: View {
                 legendChip(label: L10n.string("period_badge_serves"), color: EttColors.flat)
             }
         }
+        // Step 3: Auto-scroll to the page containing `selectedKey` on changes.
         .onAppear {
             activePageIndex = targetPageIndex
         }
@@ -542,6 +603,7 @@ struct PeriodStackedBarChart: View {
         }
     }
 
+    /// Renders a colored dot and label chip for the bar chart legend.
     private func legendChip(label: String, color: Color) -> some View {
         HStack(spacing: 5) {
             Circle()

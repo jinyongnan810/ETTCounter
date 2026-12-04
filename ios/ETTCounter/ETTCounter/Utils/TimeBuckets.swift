@@ -1,12 +1,18 @@
 import Foundation
 
+/// Day, ISO week, and month bucket keys derived from a timestamp.
 nonisolated struct TimeBuckets: Sendable, Equatable, Hashable {
+    /// Calendar day key formatted as `yyyy-MM-dd`.
     let localDate: String
+    /// ISO 8601 week key formatted as `yyyy-Www`.
     let localWeek: String
+    /// Calendar month key formatted as `yyyy-MM`.
     let localMonth: String
 }
 
+/// Converts timestamps and dates into period bucket keys and steps between periods.
 nonisolated enum TimeBucketFormatter {
+    /// Builds an ISO 8601 calendar configured with POSIX locale and the target timezone.
     private static func isoCalendar(timeZone: TimeZone = .current) -> Calendar {
         var cal = Calendar(identifier: .iso8601)
         cal.timeZone = timeZone
@@ -14,6 +20,7 @@ nonisolated enum TimeBucketFormatter {
         return cal
     }
 
+    /// Builds a fixed-locale DateFormatter using ISO 8601 calendar rules.
     private static func posixFormatter(_ format: String, timeZone: TimeZone = .current) -> DateFormatter {
         let fmt = DateFormatter()
         fmt.calendar = isoCalendar(timeZone: timeZone)
@@ -23,11 +30,13 @@ nonisolated enum TimeBucketFormatter {
         return fmt
     }
 
+    /// Computes day, week, and month bucket keys from epoch milliseconds.
     static func fromEpochMillis(_ timestampMs: Int64, timeZone: TimeZone = .current) -> TimeBuckets {
         let date = Date(timeIntervalSince1970: Double(timestampMs) / 1000.0)
         return fromDate(date, timeZone: timeZone)
     }
 
+    /// Computes day, week, and month bucket keys from a Date.
     static func fromDate(_ date: Date, timeZone: TimeZone = .current) -> TimeBuckets {
         let cal = isoCalendar(timeZone: timeZone)
         let comps = cal.dateComponents([.year, .month, .day, .yearForWeekOfYear, .weekOfYear], from: date)
@@ -43,13 +52,16 @@ nonisolated enum TimeBucketFormatter {
         )
     }
 
+    /// Parses a `yyyy-MM-dd` key into a Date after validating calendar round-trip.
     static func parseLocalDate(_ key: String, timeZone: TimeZone = .current) -> Date? {
+        // Step 1: Split and parse numeric year, month, and day tokens.
         let parts = key.split(separator: "-")
         guard parts.count == 3,
               let year = Int(parts[0]),
               let month = Int(parts[1]),
               let day = Int(parts[2])
         else { return nil }
+        // Step 2: Construct the date and verify no calendar overflow occurred.
         var comps = DateComponents()
         comps.year = year
         comps.month = month
@@ -61,7 +73,9 @@ nonisolated enum TimeBucketFormatter {
         return date
     }
 
+    /// Parses an ISO week key (`yyyy-Www`) into its Monday Date.
     static func parseIsoWeekMonday(_ weekKey: String, timeZone: TimeZone = .current) -> Date? {
+        // Step 1: Validate the `yyyy-Www` format and ISO week number bounds.
         let parts = weekKey.components(separatedBy: "-W")
         guard parts.count == 2,
               let weekYear = Int(parts[0]),
@@ -69,6 +83,7 @@ nonisolated enum TimeBucketFormatter {
               weekYear >= 1,
               (1 ... 53).contains(weekNum)
         else { return nil }
+        // Step 2: Resolve Monday of that ISO week and confirm round-trip components match.
         var comps = DateComponents()
         comps.yearForWeekOfYear = weekYear
         comps.weekOfYear = weekNum
@@ -80,6 +95,7 @@ nonisolated enum TimeBucketFormatter {
         return monday
     }
 
+    /// Formats an ISO week key as a human-readable Monday–Sunday date range.
     static func formatIsoWeekDateRange(_ weekKey: String, timeZone: TimeZone = .current) -> String? {
         guard let start = parseIsoWeekMonday(weekKey, timeZone: timeZone) else { return nil }
         let cal = isoCalendar(timeZone: timeZone)
@@ -95,6 +111,7 @@ nonisolated enum TimeBucketFormatter {
         }
     }
 
+    /// Shifts a period key forward or backward by `delta` units of `granularity`.
     static func stepPeriodKey(
         granularity: PeriodGranularity,
         currentKey: String,
@@ -114,12 +131,14 @@ nonisolated enum TimeBucketFormatter {
             else { return nil }
             return fromDate(stepped, timeZone: timeZone).localWeek
         case .month:
+            // Step 1: Parse yyyy-MM components and validate month bounds.
             let parts = currentKey.split(separator: "-")
             guard parts.count == 2,
                   let year = Int(parts[0]),
                   let month = Int(parts[1]),
                   (1 ... 12).contains(month)
             else { return nil }
+            // Step 2: Add delta months from the first of the month and reformat.
             var comps = DateComponents()
             comps.year = year
             comps.month = month
@@ -136,6 +155,7 @@ nonisolated enum TimeBucketFormatter {
         }
     }
 
+    /// Returns the period key representing `today` for the requested granularity.
     static func currentPeriodKey(
         granularity: PeriodGranularity,
         today: Date = Date(),
@@ -153,7 +173,9 @@ nonisolated enum TimeBucketFormatter {
     }
 }
 
+/// Resolves active period keys and previous/next navigation bounds for HistoryView.
 nonisolated enum HistoryPeriodSelector {
+    /// Picks the active period key from an explicit request, available list, or today's key.
     static func resolveActivePeriodKey(
         granularity: PeriodGranularity,
         list: [PeriodCountStats],
@@ -169,6 +191,7 @@ nonisolated enum HistoryPeriodSelector {
         return requestedKey ?? list.first?.periodKey ?? currentPeriodKey(for: granularity, todayKey: todayKey)
     }
 
+    /// Determines whether previous and next period buttons should be enabled.
     static func computeStepBounds(
         granularity: PeriodGranularity,
         list: [PeriodCountStats],
@@ -176,11 +199,13 @@ nonisolated enum HistoryPeriodSelector {
         todayKey: String
     ) -> (canPrevious: Bool, canNext: Bool) {
         guard let activeKey else { return (false, false) }
+        // Step 1: Day granularity navigates only across recorded active days or today.
         if granularity == .day {
             let canPrev = stepPreviousPeriodKey(granularity: granularity, list: list, activeKey: activeKey) != nil
             let canNext = stepNextPeriodKey(granularity: granularity, list: list, activeKey: activeKey, todayKey: todayKey) != nil
             return (canPrev, canNext)
         }
+        // Step 2: Week/month/year granularities clamp between 2020 (or earliest data) and today.
         let minBase = switch granularity {
         case .week: "2020-W01"
         case .month: "2020-01"
@@ -195,6 +220,7 @@ nonisolated enum HistoryPeriodSelector {
         return (activeKey > minKey, activeKey < maxKey)
     }
 
+    /// Returns the previous period key, skipping empty days when in day mode.
     static func stepPreviousPeriodKey(
         granularity: PeriodGranularity,
         list: [PeriodCountStats],
@@ -207,6 +233,7 @@ nonisolated enum HistoryPeriodSelector {
         return TimeBucketFormatter.stepPeriodKey(granularity: granularity, currentKey: activeKey, delta: -1)
     }
 
+    /// Returns the next period key, jumping across empty days up to today in day mode.
     static func stepNextPeriodKey(
         granularity: PeriodGranularity,
         list: [PeriodCountStats],
@@ -227,6 +254,7 @@ nonisolated enum HistoryPeriodSelector {
         return TimeBucketFormatter.stepPeriodKey(granularity: granularity, currentKey: activeKey, delta: 1)
     }
 
+    /// Derives the current period key from a `yyyy-MM-dd` todayKey string.
     private static func currentPeriodKey(for granularity: PeriodGranularity, todayKey: String) -> String {
         let date = TimeBucketFormatter.parseLocalDate(todayKey) ?? Date()
         return TimeBucketFormatter.currentPeriodKey(granularity: granularity, today: date)

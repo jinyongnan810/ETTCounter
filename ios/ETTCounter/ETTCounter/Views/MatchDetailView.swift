@@ -1,18 +1,27 @@
 import SwiftUI
 
+/// Detailed analytics screen for a single match with You/Opponent POV switching and score sheet.
 struct MatchDetailView: View {
+    /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
+    /// Unique identifier of the match being inspected.
     let matchId: String
+    /// Callback opening the Settings sheet.
     let onOpenSettings: () -> Void
+    /// Callback opening the Win Rate Help guide sheet.
     let onShowWinRateHelp: () -> Void
 
+    /// Active perspective toggle (local player vs opponent).
     @State private var selectedPov: MatchPov = .you
+    /// Controls presentation of the per-set score breakdown sheet.
     @State private var showScoreSheet: Bool = false
 
+    /// Reactive lookup of the match summary row from the store.
     private var match: MatchSummaryRow? {
         store.matchSummary(for: matchId)
     }
 
+    /// Formats the navigation title showing opponent name and optional ELO.
     private func opponentTitle(_ match: MatchSummaryRow) -> String {
         if let elo = match.opponentElo, !elo.isEmpty {
             return L10n.format("match_vs_with_elo", match.opponentName, elo)
@@ -20,6 +29,7 @@ struct MatchDetailView: View {
         return L10n.format("match_vs_no_elo", match.opponentName)
     }
 
+    /// Formats the match start timestamp and ranked/casual mode subtitle.
     private func dateSubtitle(_ match: MatchSummaryRow) -> String {
         let fmt = DateFormatter()
         fmt.locale = Locale.current
@@ -29,6 +39,7 @@ struct MatchDetailView: View {
         return "\(dateStr) · \(modeBadge)"
     }
 
+    /// Formats the opponent POV picker segment label with optional detected paddle hand.
     private func opponentPovLabel(_ match: MatchSummaryRow) -> String {
         let handBadge: String? = switch match.opponentHand {
         case DominantHand.right.rawValue: L10n.string("hand_right_short")
@@ -41,18 +52,21 @@ struct MatchDetailView: View {
         return L10n.format("match_pov_opponent", match.opponentName)
     }
 
+    /// Scrollable match analytics body with POV switcher, hero KPIs, shot profile, and win rates.
     var body: some View {
         GeometryReader { proxy in
             let contentWidth = min(max(proxy.size.width - 32, 0), 1160)
 
             ScrollView {
                 VStack(spacing: 12) {
+                    // Step 1: Render connection status banner when relevant.
                     ConnectionStatusBanner(
                         containerWidth: contentWidth,
                         onOpenSettings: onOpenSettings
                     )
 
                     if let match {
+                        // Step 2: Render You vs Opponent perspective segmented control.
                         Picker("", selection: $selectedPov) {
                             Text(L10n.string("match_pov_you")).tag(MatchPov.you)
                             Text(opponentPovLabel(match)).tag(MatchPov.opponent)
@@ -62,6 +76,7 @@ struct MatchDetailView: View {
                         let activeStats = selectedPov == .you ? match.stats : match.opponentStats
                         let activeWinRates = selectedPov == .you ? match.localWinRates : match.opponentWinRates
 
+                        // Step 3: Display hero shot count and zone distribution for the selected POV.
                         HeroZoneSummaryRow(
                             totalRally: activeStats.totalRallyShots,
                             serves: activeStats.serveCount,
@@ -71,6 +86,7 @@ struct MatchDetailView: View {
                             containerWidth: contentWidth
                         )
 
+                        // Step 4: Display spin, speed, and peak RPM profile card.
                         SectionCard(
                             title: L10n.format("activity_breakdown_title", Int64(activeStats.totalRallyShots), Int64(activeStats.serveCount))
                         ) {
@@ -91,6 +107,7 @@ struct MatchDetailView: View {
                             )
                         }
 
+                        // Step 5: Display full shot and point win-rate breakdown card.
                         MatchShotWinRatesCard(
                             winRates: activeWinRates,
                             containerWidth: contentWidth,
@@ -158,10 +175,14 @@ struct MatchDetailView: View {
     }
 }
 
+/// Tappable toolbar capsule showing match W/L set score and opening MatchScoreSheet.
 private struct MatchResultCapsuleButton: View {
+    /// Match whose W/L outcome and set count are displayed.
     let match: MatchSummaryRow
+    /// Action invoked when the user taps the result pill.
     let onTap: () -> Void
 
+    /// Formatted result label and semantic accent color.
     private var resultInfo: (tag: String, color: Color) {
         let hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
         switch match.isWinner {
@@ -180,6 +201,7 @@ private struct MatchResultCapsuleButton: View {
         }
     }
 
+    /// Styled capsule button rendering the match result badge.
     var body: some View {
         Button(action: onTap) {
             Text(resultInfo.tag)

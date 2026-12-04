@@ -1,18 +1,25 @@
 import SwiftUI
 
+/// Primary dashboard displaying today's shot counts, profile breakdown, and recent sessions.
 struct TodayView: View {
+    /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
+    /// Callback opening the Settings sheet.
     let onOpenSettings: () -> Void
+    /// Callback opening the Win Rate Help guide sheet.
     let onShowWinRateHelp: () -> Void
 
+    /// Responsive scroll dashboard with connection banner, hero KPIs, shot profile, and activity list.
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
                 let contentWidth = min(max(proxy.size.width - 32, 0), 1160)
                 let isExpanded = proxy.size.width >= 820
 
+                // Step 1: Render scrollable dashboard cards with pull-to-refresh support.
                 ScrollView {
                     VStack(spacing: 12) {
+                        // Step 2: Show connection setup, unreachable diagnostics, or Local Network denial banners.
                         ConnectionStatusBanner(
                             containerWidth: contentWidth,
                             onOpenSettings: onOpenSettings
@@ -28,6 +35,7 @@ struct TodayView: View {
                         let wins = store.todayMatches.count { $0.isWinner == true }
                         let losses = store.todayMatches.count { $0.isWinner == false }
 
+                        // Step 3: Render hero shot count, W/L record, and contact zone bar.
                         HeroZoneSummaryRow(
                             totalRally: totalRally,
                             serves: serves,
@@ -40,6 +48,7 @@ struct TodayView: View {
                             containerWidth: contentWidth
                         )
 
+                        // Step 4: Build shot profile breakdown and today's session list cards.
                         let shotProfileCard = SectionCard(title: L10n.string("section_today_breakdown")) {
                             if let ts, totalRally > 0 || serves > 0 {
                                 ShotProfileContent(
@@ -69,6 +78,7 @@ struct TodayView: View {
                             emptyText: L10n.string("empty_today_activity")
                         )
 
+                        // Step 5: Place profile and activity cards side-by-side on wide screens or stacked on phones.
                         if isExpanded {
                             HStack(alignment: .top, spacing: 12) {
                                 shotProfileCard.frame(maxWidth: .infinity)
@@ -93,6 +103,7 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(EttColors.surface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            // Step 6: Configure toolbar status dot, settings button, and detail navigation destinations.
             .toolbar {
                 if #available(iOS 26.0, *) {
                     ToolbarItem(placement: .topBarLeading) {

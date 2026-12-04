@@ -1,13 +1,20 @@
 import SwiftUI
 
+/// Historical analytics screen supporting day, week, month, and year navigation and drill-down.
 struct HistoryView: View {
+    /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
+    /// Callback opening the Settings sheet.
     let onOpenSettings: () -> Void
+    /// Callback opening the Win Rate Help guide sheet.
     let onShowWinRateHelp: () -> Void
 
+    /// Expands the period list beyond `collapsedListLimit`.
     @State private var showAllPeriods: Bool = false
+    /// Expands the active-days-in-period list beyond `collapsedListLimit`.
     @State private var showAllActiveDays: Bool = false
 
+    /// Adaptive historical charts, period summaries, match win-rate cards, and session lists.
     var body: some View {
         @Bindable var bindableStore = store
 
@@ -23,11 +30,13 @@ struct HistoryView: View {
 
                 ScrollView {
                     VStack(spacing: 12) {
+                        // Step 1: Show connection status banner if needed.
                         ConnectionStatusBanner(
                             containerWidth: contentWidth,
                             onOpenSettings: onOpenSettings
                         )
 
+                        // Step 2: Build granularity segmented picker and previous/next period stepper.
                         let granularityControl = Picker("", selection: Binding(
                             get: { store.granularity },
                             set: { store.selectGranularity($0) }
@@ -95,6 +104,7 @@ struct HistoryView: View {
                             }
                         }
 
+                        // Step 3: Build interactive calendar heatmap (day mode) or stacked bar chart (week/month/year).
                         let chartTitle: String = switch store.granularity {
                         case .day: L10n.string("chart_title_day")
                         case .week: L10n.string("chart_title_week")
@@ -132,6 +142,7 @@ struct HistoryView: View {
                             }
                         }
 
+                        // Step 4: Build period summary card and pair it with the chart on wide viewports.
                         let summaryTitle = L10n.format("section_period_summary", store.granularity.label)
                         let periodSummaryCard = SectionCard(
                             title: summaryTitle,
@@ -168,12 +179,14 @@ struct HistoryView: View {
                             periodSummaryCard
                         }
 
+                        // Step 5: Render period-wide match shot win-rate breakdown card.
                         MatchShotWinRatesCard(
                             winRates: store.matchShotWinRates,
                             containerWidth: contentWidth,
                             onShowHelp: onShowWinRateHelp
                         )
 
+                        // Step 6: Show day sessions in day mode, or period list + active-days drilldown otherwise.
                         if store.granularity == .day {
                             DayActivityListCard(
                                 freePractice: store.freePracticeForSelectedDay,
@@ -277,6 +290,7 @@ struct HistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(EttColors.surface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            // Step 7: Wire toolbar status/settings, navigation destinations, and list collapse resets.
             .toolbar {
                 if #available(iOS 26.0, *) {
                     ToolbarItem(placement: .topBarLeading) {

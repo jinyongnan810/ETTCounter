@@ -3,10 +3,14 @@ import SwiftUI
     import UIKit
 #endif
 
+/// Wrapping horizontal layout that flows child views onto new lines when exceeding available width.
 struct FlowLayout: Layout {
+    /// Horizontal gap between adjacent items on the same line.
     var horizontalSpacing: CGFloat = 8
+    /// Vertical gap between wrapped lines.
     var verticalSpacing: CGFloat = 6
 
+    /// Measures wrapped line dimensions and returns the enclosing size.
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
         var currentX: CGFloat = 0
@@ -28,6 +32,7 @@ struct FlowLayout: Layout {
         return CGSize(width: proposal.width ?? totalWidth, height: currentY + lineHeight)
     }
 
+    /// Positions each subview left-to-right, wrapping to a new row when `bounds.maxX` is exceeded.
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         var currentX = bounds.minX
         var currentY = bounds.minY
@@ -51,12 +56,18 @@ struct FlowLayout: Layout {
     }
 }
 
+/// Reusable elevated card container with a title, optional accessory/trailing views, and body content.
 struct SectionCard<TitleAccessory: View, Trailing: View, Content: View>: View {
+    /// Card header title text.
     let title: String
+    /// Optional inline accessory view placed immediately after the title (e.g., help button).
     @ViewBuilder let titleAccessory: () -> TitleAccessory
+    /// Optional trailing badge or legend aligned to the right of the header.
     @ViewBuilder let trailing: () -> Trailing
+    /// Main body content of the card.
     @ViewBuilder let content: () -> Content
 
+    /// Initializes a SectionCard with optional title accessory and trailing view builders.
     init(
         title: String,
         @ViewBuilder titleAccessory: @escaping () -> TitleAccessory = { EmptyView() },
@@ -69,6 +80,7 @@ struct SectionCard<TitleAccessory: View, Trailing: View, Content: View>: View {
         self.content = content
     }
 
+    /// Styled rounded card containing the header row and body content.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -97,13 +109,19 @@ struct SectionCard<TitleAccessory: View, Trailing: View, Content: View>: View {
     }
 }
 
+/// Wraps any stat view in a tap-to-inspect popover displaying a title and explanation.
 struct StatTooltipWrapper<Content: View>: View {
+    /// Tooltip header title.
     let title: String
+    /// Explanatory body text shown in the popover.
     let description: String
+    /// Wrapped interactive content view.
     @ViewBuilder let content: () -> Content
 
+    /// Controls visibility of the tooltip popover.
     @State private var isPresented = false
 
+    /// Plain button presenting an explanatory popover when tapped.
     var body: some View {
         Button {
             isPresented.toggle()
@@ -131,11 +149,16 @@ struct StatTooltipWrapper<Content: View>: View {
     }
 }
 
+/// Tappable toolbar indicator dot reflecting live Quest HTTP connection state.
 struct ConnectionStatusDot: View {
+    /// Current connection state from ETTCounterStore.
     let state: ServerConnectionState
+    /// Normalized `host:port` endpoint string, if configured.
     let endpointDisplay: String?
+    /// Action invoked when the user taps the status dot (opens Settings).
     let onTap: () -> Void
 
+    /// Endpoint string stripped of the default 8090 port for concise accessibility labels.
     private var shortHost: String? {
         guard let endpointDisplay else { return nil }
         let suffix = ":\(QuestEndpointFormatter.defaultEttPort)"
@@ -145,6 +168,7 @@ struct ConnectionStatusDot: View {
         return endpointDisplay
     }
 
+    /// Accessibility label and semantic status color derived from `state`.
     private var statusInfo: (label: String, color: Color) {
         switch state {
         case .synced:
@@ -176,6 +200,7 @@ struct ConnectionStatusDot: View {
         }
     }
 
+    /// Glowing circular indicator button with semantic accessibility label.
     var body: some View {
         Button(action: onTap) {
             ZStack {
@@ -193,11 +218,16 @@ struct ConnectionStatusDot: View {
     }
 }
 
+/// Top-of-screen banner switching between IP setup, LAN permission warning, diagnostics, and sync progress.
 struct ConnectionStatusBanner: View {
+    /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
+    /// Container width forwarded to responsive diagnostic cards.
     let containerWidth: CGFloat
+    /// Callback opening Settings when the user taps Edit IP.
     let onOpenSettings: () -> Void
 
+    /// Renders the appropriate status card or progress pill for `store.connectionState`.
     var body: some View {
         switch store.connectionState {
         case .hostNotConfigured:
@@ -256,10 +286,14 @@ struct ConnectionStatusBanner: View {
     }
 }
 
+/// Informational pill highlighting a single Quest setup step and menu path.
 struct StepPill: View {
+    /// Step title label.
     let label: String
+    /// Menu navigation path or instruction detail.
     let path: String
 
+    /// Rounded bordered pill containing the step label and highlighted path.
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
@@ -284,10 +318,14 @@ struct StepPill: View {
     }
 }
 
+/// Responsive row or stack of StepPills guiding Quest logging and file-share setup.
 struct ConnectionStepPills: View {
+    /// Whether to include the IP discovery instruction step.
     let includeIpStep: Bool
+    /// Uses vertical stacking on compact screens and horizontal columns on wide screens.
     let isCompact: Bool
 
+    /// Adaptive stack of Quest connection instruction pills.
     var body: some View {
         if isCompact {
             VStack(spacing: 8) {
@@ -331,12 +369,18 @@ struct ConnectionStepPills: View {
     }
 }
 
+/// Validated text field for entering the Meta Quest IP address or hostname.
 struct QuestIpInputField: View {
+    /// Bound host/IP text value.
     @Binding var hostInput: String
+    /// Highlights the border and helper text in red when invalid.
     let isError: Bool
+    /// Callback fired whenever `hostInput` changes.
     let onUserEdit: () -> Void
+    /// Callback fired when the user submits via the keyboard Done key.
     let onSubmit: () -> Void
 
+    /// Dynamic helper text previewing the resolved HTTP URL or describing validation errors.
     private var helperInfo: (text: String, isError: Bool) {
         if isError {
             return (L10n.string("ip_input_error"), true)
@@ -347,6 +391,7 @@ struct QuestIpInputField: View {
         return (L10n.string("ip_input_helper"), false)
     }
 
+    /// Labeled URL-keyboard input field with live validation helper text.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.string("ip_input_label"))
@@ -381,19 +426,30 @@ struct QuestIpInputField: View {
     }
 }
 
+/// First-run onboarding card prompting the user to enter their Meta Quest IP and connect.
 struct QuestIpSetupCard: View {
+    /// Pre-existing host input or empty string on first launch.
     let initialHostInput: String
+    /// Available container width for compact vs wide step pills.
     let containerWidth: CGFloat
+    /// Callback persisting the validated host and starting sync.
     let onSubmitHost: (String) -> Bool
+    /// Callback dismissing the onboarding setup card.
     let onDismiss: () -> Void
 
+    /// Editable host/IP string in the setup field.
     @State private var hostInput: String = ""
+    /// Baseline host string used to detect user edits.
     @State private var baselineInput: String = ""
+    /// True once the user modifies `hostInput`.
     @State private var hasEdited: Bool = false
+    /// True when host submission failed validation.
     @State private var submitFailed: Bool = false
 
+    /// True on narrow screens requiring stacked step pills.
     private var isCompact: Bool { containerWidth < 520 }
 
+    /// True when `hostInput` parses as a valid Quest endpoint.
     private var isValidInput: Bool {
         if case .valid = QuestEndpointFormatter.parse(hostInput) {
             return true
@@ -401,10 +457,12 @@ struct QuestIpSetupCard: View {
         return false
     }
 
+    /// True when validation error styling should appear.
     private var showError: Bool {
         submitFailed || (hasEdited && !isValidInput)
     }
 
+    /// Onboarding card with header, step instructions, IP input field, and Connect & Sync button.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
@@ -495,6 +553,7 @@ struct QuestIpSetupCard: View {
         }
     }
 
+    /// Validates and forwards the entered host string to `onSubmitHost`.
     private func submit() {
         guard isValidInput else {
             hasEdited = true
@@ -506,21 +565,31 @@ struct QuestIpSetupCard: View {
     }
 }
 
+/// Warning card shown when the Quest host is unreachable or has no log files yet.
 struct SetupDiagnosticsCard: View {
+    /// Current failure state (`.unreachable` or `.noLogsFound`).
     let connectionState: ServerConnectionState
+    /// Formatted `host:port` string for the configured endpoint.
     let remoteEndpoint: String?
+    /// Available container width for responsive button and step placement.
     let containerWidth: CGFloat
+    /// Callback retrying the sync immediately.
     let onRetry: () -> Void
+    /// Callback opening Settings to edit the Quest IP.
     let onEditIp: () -> Void
+    /// Callback dismissing this diagnostics banner.
     let onDismiss: () -> Void
 
+    /// True if the server could not be reached over HTTP.
     private var isUnreachable: Bool {
         if case .unreachable = connectionState { return true }
         return false
     }
 
+    /// True when the container is too narrow for inline header action buttons.
     private var isCompact: Bool { containerWidth < 520 }
 
+    /// Localized warning headline tailored to unreachable vs empty-logs state.
     private var titleText: String {
         if let remoteEndpoint {
             return L10n.format(isUnreachable ? "diag_title_remote_unreachable" : "diag_title_remote_no_logs", remoteEndpoint)
@@ -528,6 +597,7 @@ struct SetupDiagnosticsCard: View {
         return L10n.string(isUnreachable ? "diag_title_unreachable" : "diag_title_no_logs")
     }
 
+    /// Localized troubleshooting explanation text.
     private var detailText: String {
         if let remoteEndpoint {
             return L10n.format(isUnreachable ? "diag_detail_remote_unreachable" : "diag_detail_remote_no_logs", remoteEndpoint)
@@ -535,6 +605,7 @@ struct SetupDiagnosticsCard: View {
         return L10n.string(isUnreachable ? "diag_detail_unreachable" : "diag_detail_no_logs")
     }
 
+    /// Warning card displaying failure message, Quest setup steps, and Edit IP / Retry buttons.
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
@@ -585,6 +656,7 @@ struct SetupDiagnosticsCard: View {
         )
     }
 
+    /// Edit IP and Retry action buttons shared between compact and wide layouts.
     private var actionButtons: some View {
         HStack(spacing: 8) {
             Button(action: onEditIp) {
@@ -609,16 +681,24 @@ struct SetupDiagnosticsCard: View {
     }
 }
 
+/// Error banner prompting the user to grant iOS Local Network permission in Settings.
 struct LocalNetworkDeniedCard: View {
+    /// Environment action used to open the system Settings app.
     @Environment(\.openURL) private var openURL
 
+    /// Formatted `host:port` endpoint that failed local-network access.
     let remoteEndpoint: String?
+    /// Available container width controlling compact vs inline button placement.
     let containerWidth: CGFloat
+    /// Callback retrying the connection after permission is granted.
     let onRetry: () -> Void
+    /// Callback dismissing the banner.
     let onDismiss: () -> Void
 
+    /// True when the card width requires placing action buttons below the step pill.
     private var isCompact: Bool { containerWidth < 520 }
 
+    /// Localized explanation naming the target endpoint when known.
     private var detailText: String {
         if let remoteEndpoint {
             return L10n.format("diag_detail_remote_local_network_denied", remoteEndpoint)
@@ -626,6 +706,7 @@ struct LocalNetworkDeniedCard: View {
         return L10n.string("diag_detail_local_network_denied")
     }
 
+    /// Red alert card with iOS Settings deep-link step and Open Settings / Retry buttons.
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
@@ -677,6 +758,7 @@ struct LocalNetworkDeniedCard: View {
         )
     }
 
+    /// Open Settings and Retry action buttons.
     private var actionButtons: some View {
         HStack(spacing: 8) {
             Button(action: openAppSettings) {
@@ -700,6 +782,7 @@ struct LocalNetworkDeniedCard: View {
         }
     }
 
+    /// Opens the app's iOS Settings screen where Local Network access can be toggled.
     private func openAppSettings() {
         #if canImport(UIKit)
             if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -709,25 +792,36 @@ struct LocalNetworkDeniedCard: View {
     }
 }
 
+/// Data model for a single slice inside StackedRatioBar.
 struct RatioSegment: Identifiable {
+    /// Stable unique identity for SwiftUI ForEach.
     let id = UUID()
+    /// Segment label shown in the legend below the bar.
     let name: String
+    /// Raw shot count for this category.
     let count: Int
+    /// Segment fill color.
     let color: Color
+    /// Optional tooltip explanation shown when tapping the legend item.
     let tooltip: String?
 }
 
+/// Horizontal proportional stacked bar paired with normalized percentage legend labels.
 struct StackedRatioBar: View {
+    /// Ordered segments to display proportionally.
     let segments: [RatioSegment]
 
+    /// Safe non-zero sum of segment counts.
     private var total: Int {
         max(segments.reduce(0) { $0 + $1.count }, 1)
     }
 
+    /// True if at least one segment has a non-zero count.
     private var hasData: Bool {
         segments.reduce(0) { $0 + $1.count } > 0
     }
 
+    /// Proportional horizontal bar and wrapping legend items.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geo in
@@ -778,17 +872,25 @@ struct StackedRatioBar: View {
     }
 }
 
+/// Compact capsule bar visualizing forehand/middle/backhand proportions in list rows.
 struct MiniZoneBar: View {
+    /// Forehand shot count.
     let forehand: Int
+    /// Middle-zone shot count.
     let middle: Int
+    /// Backhand shot count.
     let backhand: Int
+    /// Total bar width in points.
     var width: CGFloat = 52
+    /// Total bar height in points.
     var height: CGFloat = 6
 
+    /// Combined FH + Mid + BH shot count.
     private var total: Int {
         forehand + middle + backhand
     }
 
+    /// Proportional three-color capsule bar.
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
@@ -819,10 +921,14 @@ struct MiniZoneBar: View {
     }
 }
 
+/// Small bordered pill displaying a secondary metric label and bold value.
 struct StatCountChip: View {
+    /// Metric caption (e.g. "Serves", "Rallies", "Matches").
     let label: String
+    /// Formatted numeric or W/L value string.
     let valueText: String
 
+    /// Capsule badge pairing muted label and bright value text.
     var body: some View {
         HStack(spacing: 4) {
             Text(label)
@@ -844,14 +950,19 @@ struct StatCountChip: View {
 #if canImport(UIKit)
     /// Native segmented control that apportions segment widths by content and uses a compact font so labels do not truncate.
     struct CompactSegmentedControl<Option: Hashable>: UIViewRepresentable {
+        /// Ordered segment options.
         let options: [Option]
+        /// Two-way binding to the currently selected option.
         @Binding var selection: Option
+        /// Closure mapping each option to its localized title string.
         let titleForOption: (Option) -> String
 
+        /// Creates the UIKit target-action coordinator.
         func makeCoordinator() -> Coordinator {
             Coordinator(parent: self)
         }
 
+        /// Builds and styles the underlying UISegmentedControl.
         func makeUIView(context: Context) -> UISegmentedControl {
             let control = UISegmentedControl(items: options.map(titleForOption))
             control.apportionsSegmentWidthsByContent = true
@@ -869,6 +980,7 @@ struct StatCountChip: View {
             return control
         }
 
+        /// Synchronizes segment titles and active index when SwiftUI state updates.
         func updateUIView(_ uiView: UISegmentedControl, context: Context) {
             context.coordinator.parent = self
             let desiredTitles = options.map(titleForOption)
@@ -888,18 +1000,23 @@ struct StatCountChip: View {
             }
         }
 
+        /// Returns the proposed width paired with the control's intrinsic height.
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context _: Context) -> CGSize {
             let intrinsic = uiView.intrinsicContentSize
             return CGSize(width: proposal.width ?? intrinsic.width, height: intrinsic.height)
         }
 
+        /// Bridges UISegmentedControl `.valueChanged` events back to the SwiftUI binding.
         final class Coordinator: NSObject {
+            /// Reference to the parent representable struct.
             var parent: CompactSegmentedControl
 
+            /// Stores the parent representable reference.
             init(parent: CompactSegmentedControl) {
                 self.parent = parent
             }
 
+            /// Updates `parent.selection` when the user taps a segment.
             @objc func valueChanged(_ sender: UISegmentedControl) {
                 let index = sender.selectedSegmentIndex
                 guard index >= 0, index < parent.options.count else { return }

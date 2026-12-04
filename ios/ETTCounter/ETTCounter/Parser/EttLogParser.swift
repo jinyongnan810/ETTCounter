@@ -1,144 +1,261 @@
 import Foundation
 
+/// Snapshot of parsed deltas, player metadata, and cursor watermarks returned by EttLogParser.
 nonisolated struct ParserOutput: Sendable {
+    /// Free-practice shot deltas grouped by calendar date.
     let freePracticeDeltas: [FreePracticeDayDelta]
+    /// Match updates and shot/point win deltas ordered by encounter.
     let matchUpdates: [MatchBatchUpdate]
+    /// Number of newly ingested local player shots in this batch.
     let newlyIngestedShotCount: Int
+    /// Eleven Table Tennis app version parsed from log headers, if present.
     let appVersion: String?
+    /// Local player display username discovered from auth logs.
     let localPlayerName: String?
+    /// Local player user ID discovered from auth logs.
     let localPlayerId: String?
+    /// Detected dominant paddle hand for the local player.
     let detectedHand: DominantHand?
+    /// Current table side occupied by the local player.
     let tableSide: TableSide
+    /// Active unclosed match ID at the end of the parsed chunk.
     let activeMatchId: String?
+    /// Active opponent display name, if inside a match.
     let currentOpponent: String?
+    /// Active opponent ELO rating string, if inside a match.
     let currentOpponentElo: String?
+    /// Detected dominant paddle hand for the active opponent.
     let currentOpponentHand: DominantHand?
+    /// Current consecutive local/rally shot streak.
     let currentRallyStreak: Int
+    /// Highest rally streak seen during this parser run.
     let bestRallyStreak: Int
+    /// Wall-clock timestamp (epoch ms) of the last parsed line.
     let lastWallTimeMs: Int64
+    /// Elapsed ms counter of the last parsed line.
     let lastElapsedMs: Int64
+    /// Frame index of the last parsed line.
     let lastFrame: Int64
+    /// True if `[Info]Closed file at` appeared in the log.
     let closedFileSeen: Bool
 }
 
+/// Stateful line-by-line parser turning Eleven Table Tennis log lines into shot and match deltas.
 final nonisolated class EttLogParser {
+    /// Name of the log file being parsed.
     private let fileName: String
+    /// Start timestamp (epoch ms) parsed from the log filename.
     private let fileStartTimeMs: Int64
+    /// Previously ingested wall-clock watermark used to skip already-committed lines.
     private let watermarkWallTimeMs: Int64
+    /// Previously ingested elapsed-ms watermark.
     private let watermarkElapsedMs: Int64
+    /// Previously ingested frame watermark.
     private let watermarkFrame: Int64
+    /// Timezone used to map timestamps to local calendar buckets.
     private let timeZone: TimeZone
 
+    /// App version string read from log startup lines.
     private var appVersion: String?
+    /// Authenticated local player username.
     private var localPlayerName: String?
+    /// Authenticated local player ID.
     private var localPlayerId: String?
+    /// Local player's detected dominant hand.
     private var detectedHand: DominantHand?
+    /// Local player's current table side.
     private var tableSide: TableSide
+    /// Latest GameLogic point-lifecycle state.
     private var gameState: GameState = .nullState
 
+    /// Active match ID between MatchCreated and MatchFinished.
     private var activeMatchId: String?
+    /// Active opponent username.
     private var currentOpponent: String?
+    /// Active opponent ELO string.
     private var currentOpponentElo: String?
+    /// Active opponent dominant hand.
     private var currentOpponentHand: DominantHand?
+    /// Cache mapping opponent usernames to detected dominant hands.
     private var opponentHandsByName: [String: DominantHand] = [:]
 
+    /// Live rally hit streak counter.
     private var currentRallyStreak: Int = 0
+    /// Peak rally hit streak observed.
     private var bestRallyStreak: Int = 0
 
+    /// Latest wall-clock timestamp seen across processed lines.
     private var lastWallTimeMs: Int64
+    /// Latest elapsed milliseconds counter seen.
     private var lastElapsedMs: Int64 = 0
+    /// Latest frame counter seen.
     private var lastFrame: Int64 = 0
+    /// Whether the file-close footer marker was encountered.
     private var closedFileSeen: Bool = false
 
+    /// Elapsed ms of the most recent `[Physics-BallCollisions]..postCollisionState` line.
     private var pendingPostElapsedMs: Int64 = -1
+    /// Frame number of the most recent post-collision physics state.
     private var pendingPostFrame: Int64 = -1
+    /// Post-collision ball position vector.
     private var pendingPostPos: Vec3?
+    /// Post-collision ball velocity vector.
     private var pendingPostVel: Vec3?
+    /// Post-collision ball angular velocity vector (deg/s).
     private var pendingPostRRate: Vec3?
 
+    /// True while parsing indented child lines inside a `MyCollision:` block.
     private var inMyCollision: Bool = false
+    /// Elapsed ms of the active `MyCollision:` block.
     private var myCollElapsedMs: Int64 = -1
+    /// Frame number of the active `MyCollision:` block.
     private var myCollFrame: Int64 = -1
+    /// Wall-clock timestamp of the active `MyCollision:` block.
     private var myCollWallTimeMs: Int64
+    /// Contact position parsed from `MyCollision:`.
     private var myCollPos: Vec3?
+    /// Collision type (`HitA`/`HitB`/etc.) parsed from `MyCollision:`.
     private var myCollType: String?
 
+    /// Elapsed ms of the last local shot emitted from `MyCollision:` to deduplicate MP echo lines.
     private var lastEmittedMyCollElapsedMs: Int64 = -1
+    /// Frame of the last local shot emitted from `MyCollision:`.
     private var lastEmittedMyCollFrame: Int64 = -1
+    /// Contact position of the last local shot emitted from `MyCollision:`.
     private var lastEmittedMyCollPos: Vec3?
 
+    /// Elapsed ms of the last opponent MP hit for deduplicating `MyCollision:` mirror hits.
     private var lastOppHitElapsedMs: Int64 = -1
+    /// Frame of the last opponent MP hit.
     private var lastOppHitFrame: Int64 = -1
 
+    /// Identifies which side struck the last ball contact in the active point.
     private enum Hitter {
+        /// Local user.
         case local
+        /// Remote/AI opponent.
         case opponent
     }
 
+    /// Identifies whether the local player is serving or receiving in the current point.
     private enum PointRole {
+        /// Local player served this point.
         case serve
+        /// Opponent served this point.
         case receive
     }
 
+    /// Side that hit the latest shot in the active point.
     private var lastHitter: Hitter?
+    /// Local player's serve/receive role for the active point.
     private var currentPointRole: PointRole?
+    /// Elapsed ms of the latest local shot in the current point.
     private var lastLocalShotElapsedMs: Int64 = -1
+    /// Frame of the latest local shot in the current point.
     private var lastLocalShotFrame: Int64 = -1
+    /// Elapsed ms of the latest opponent shot in the current point.
     private var lastOppShotElapsedMs: Int64 = -1
+    /// Frame of the latest opponent shot in the current point.
     private var lastOppShotFrame: Int64 = -1
+    /// Elapsed ms of a recent upward ball toss used to detect warmup serves.
     private var pendingMpTossElapsedMs: Int64 = -1
+    /// Recorded MatchCreated timestamps keyed by match ID.
     private var matchStartTimes: [String: Int64] = [:]
 
+    /// Local classified shots buffered for the active point until point outcome resolves.
     private var pointLocalShots: [ClassifiedShot] = []
+    /// Opponent classified shots buffered for the active point until point outcome resolves.
     private var pointOpponentShots: [ClassifiedShot] = []
+    /// Total local paddle contacts in the active point (including unclassified contacts).
     private var pointLocalHitCount: Int = 0
+    /// Total opponent paddle contacts in the active point.
     private var pointOpponentHitCount: Int = 0
+    /// True after a point ends until the next point starts to suppress duplicate responses.
     private var isMatchPointDead: Bool = false
+    /// True while GameLogic temporarily holds point resolution (e.g., potential let/rollback).
     private var gameLogicHeld: Bool = false
+    /// Speculative Local Response buffered until confirmed or rolled back.
     private var pendingLocalPointResponse: String?
 
+    /// Whether a free-practice rally is currently open.
     private var inFreePracticeRally: Bool = false
+    /// Shot count accumulated in the open free-practice rally.
     private var freePracticeRallyShots: Int = 0
+    /// Start timestamp (epoch ms) of the open free-practice rally.
     private var freePracticeRallyWallTimeMs: Int64
+    /// True when practicing against the Mirror AI activity (doubles local returns).
     private var inMirrorPractice: Bool = false
+    /// Hitter of the previous free-practice shot.
     private var lastFreePracticeHitter: Hitter?
+    /// Elapsed ms of the latest free-practice rally activity.
     private var lastFreePracticeActivityElapsedMs: Int64 = -1
+    /// Wall-clock time of the latest free-practice rally activity.
     private var lastFreePracticeActivityWallTimeMs: Int64 = 0
 
+    /// Idle timeout (ms) after which an inactive free-practice rally is closed.
     private static let freePracticeIdleTimeoutMs: Int64 = 6000
+    /// Minimum elapsed time (ms) between local shots in mirror practice to count an implied mirror return.
     private static let mirrorMinReturnMs: Int64 = 250
 
+    /// Parsed set totals and formatted round score summary for a match.
     private struct ParsedMatchScore {
+        /// Sets won by the local player.
         let localSetsWon: Int
+        /// Sets won by the opponent.
         let opponentSetsWon: Int
+        /// Comma-separated round scores (e.g. "11-7, 11-9").
         let roundScores: String?
     }
 
+    /// Latest authoritative round scores parsed from Snapshot reads, keyed by match ID.
     private var snapshotScoresByMatch: [String: ParsedMatchScore] = [:]
+    /// Last seen cumulative point totals `(local, opponent)` from Snapshot reads per match.
     private var lastSnapshotPointTotalsByMatch: [String: (Int, Int)] = [:]
 
+    /// Mutable per-match accumulator built while draining a parsed log chunk.
     private final class MutableMatchBatch {
+        /// Unique match ID.
         let matchId: String
+        /// Calendar day key (`yyyy-MM-dd`).
         var localDate: String
+        /// ISO week key (`yyyy-Www`).
         var localWeek: String
+        /// Calendar month key (`yyyy-MM`).
         var localMonth: String
+        /// Opponent display username.
         var opponentName: String
+        /// Opponent ELO string, if known.
         var opponentElo: String?
+        /// Opponent dominant hand string, if known.
         var opponentHand: String?
+        /// Ranked flag parsed from MatchCreated/MatchFinished.
         var isRanked: Bool?
+        /// Match winner boolean if resolved.
         var isWinner: Bool?
+        /// Local sets won count.
         var localSetsWon: Int = 0
+        /// Opponent sets won count.
         var opponentSetsWon: Int = 0
+        /// Formatted set score string.
         var roundScores: String?
+        /// True when roundScores originated from an authoritative Snapshot JSON line.
         var hasSnapshotRoundScores: Bool = false
+        /// Match start time in epoch ms.
         var startedAtMs: Int64
+        /// Match end time in epoch ms.
         var endedAtMs: Int64
+        /// Local player shot delta.
         var statsDelta: SessionStats = .init()
+        /// Point-outcome delta.
         var pointWinsDelta: PointWinStats = .init()
+        /// Local player shot-category win delta.
         var shotWinsDelta: ShotCategoryWinStats = .init()
+        /// Opponent shot delta.
         var opponentStatsDelta: SessionStats = .init()
+        /// Opponent shot-category win delta.
         var opponentShotWinsDelta: ShotCategoryWinStats = .init()
 
+        /// Initializes a mutable match batch accumulator with metadata and initial scores.
         init(
             matchId: String,
             localDate: String,
@@ -170,20 +287,31 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Buffered classified shot awaiting aggregation in `drainOutput()`.
     private struct BatchShotRecord {
+        /// Match ID if hit during a match, or nil for free practice.
         let matchId: String?
+        /// Wall-clock timestamp of the shot in epoch ms.
         let wallTimeMs: Int64
+        /// True for local player shots, false for opponent shots.
         let isLocal: Bool
+        /// Classified shot attributes (mutable so `postServiceHit` can upgrade it to a serve).
         var shot: ClassifiedShot
     }
 
+    /// Shots collected in the current chunk after the watermark.
     private var batchShots: [BatchShotRecord] = []
+    /// Completed free-practice rally lengths `(buckets, shotCount)` in the current chunk.
     private var batchFreePracticeRallies: [(TimeBuckets, Int)] = []
+    /// Match accumulators keyed by match ID for the current chunk.
     private var batchMatches: [String: MutableMatchBatch] = [:]
+    /// Insertion order of match IDs encountered in the current chunk.
     private var batchMatchOrder: [String] = []
 
+    /// Formatter for parsing `[MM/dd/yyyy HH:mm:ss]` log line timestamps.
     private let lineTimestampFormatter: DateFormatter
 
+    /// Creates a parser seeded with optional resume state and watermark thresholds.
     init(
         fileName: String,
         fileStartTimeMs: Int64,
@@ -229,13 +357,16 @@ final nonisolated class EttLogParser {
         lineTimestampFormatter = fmt
     }
 
+    /// Processes a single raw log line, updating parser state and buffering post-watermark events.
     func processLine(_ rawLine: String) {
+        // Step 1: Trim trailing line breaks and ignore empty lines.
         var line = rawLine
         while line.hasSuffix("\r") || line.hasSuffix("\n") {
             line.removeLast()
         }
         if line.isEmpty { return }
 
+        // Step 2: Handle multi-line MyCollision indented fields or close the block on the next non-indented line.
         if inMyCollision && (line.hasPrefix("\t") || line.hasPrefix(" ")) {
             parseMyCollisionField(line.trimmingCharacters(in: .whitespaces))
             return
@@ -243,6 +374,7 @@ final nonisolated class EttLogParser {
             finalizeMyCollision()
         }
 
+        // Step 3: Close stale free-practice rallies before filtering irrelevant log lines.
         if activeMatchId == nil, inFreePracticeRally, line.hasPrefix("["), let idlePrefix = parsePrefix(line) {
             checkFreePracticeIdleTimeout(wallTimeMs: idlePrefix.wallTimeMs, elapsedMs: idlePrefix.elapsedMs)
         }
@@ -251,6 +383,7 @@ final nonisolated class EttLogParser {
             return
         }
 
+        // Step 4: Parse timestamp/elapsed/frame prefix and determine whether this line passes the resume watermark.
         let prefix = parsePrefix(line)
         if let prefix {
             lastWallTimeMs = prefix.wallTimeMs
@@ -266,6 +399,7 @@ final nonisolated class EttLogParser {
         let afterWatermark = isAfterWatermark(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame)
         checkFreePracticeIdleTimeout(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs)
 
+        // Step 5: Dispatch line content to metadata, GameLogic state machine, physics, or MP/server-JSON handlers.
         if line.contains("application version --") {
             let tail = Self.substringAfter(line, "application version --").trimmingCharacters(in: .whitespaces)
             appVersion = tail.split(separator: " ").first.map(String.init)
@@ -487,7 +621,9 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Flushes buffered shots, free-practice rallies, and match updates into a ParserOutput batch.
     func drainOutput() -> ParserOutput {
+        // Step 1: Close any dangling collision or pending point response at the end of the chunk.
         if inMyCollision {
             finalizeMyCollision()
         }
@@ -498,6 +634,7 @@ final nonisolated class EttLogParser {
         var freePracticeOrder: [String] = []
         var localShotCount = 0
 
+        // Step 2: Fold buffered local and opponent shots into match batches or daily free-practice deltas.
         for record in batchShots {
             let buckets = TimeBucketFormatter.fromEpochMillis(record.wallTimeMs, timeZone: timeZone)
             if let matchId = record.matchId {
@@ -525,6 +662,7 @@ final nonisolated class EttLogParser {
             }
         }
 
+        // Step 3: Fold completed free-practice rally lengths into their respective date deltas.
         for (buckets, rallyShotCount) in batchFreePracticeRallies {
             let existing = freePracticeByDate[buckets.localDate]
             if existing == nil {
@@ -539,6 +677,7 @@ final nonisolated class EttLogParser {
             )
         }
 
+        // Step 4: Materialize ordered delta arrays and clear transient batch buffers.
         let freePracticeDeltas = freePracticeOrder.compactMap { freePracticeByDate[$0] }
         let matchUpdates = batchMatchOrder.compactMap { id -> MatchBatchUpdate? in
             guard let mb = batchMatches[id] else { return nil }
@@ -594,6 +733,7 @@ final nonisolated class EttLogParser {
         return output
     }
 
+    /// Retroactively marks the most recent buffered shot as a serve when `PostServiceHit` arrives after contact.
     private func upgradeLatestShotToServe(isLocal: Bool, afterWatermark: Bool) {
         if isLocal {
             if let last = pointLocalShots.last, !last.isServe {
@@ -613,6 +753,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Starts a new free-practice rally after closing any previously open rally.
     private func startFreePracticeRally(wallTimeMs: Int64, elapsedMs: Int64, afterWatermark: Bool) {
         if activeMatchId != nil { return }
         closeFreePracticeRally(afterWatermark: afterWatermark)
@@ -624,6 +765,7 @@ final nonisolated class EttLogParser {
         lastFreePracticeActivityWallTimeMs = wallTimeMs
     }
 
+    /// Closes an active free-practice rally when elapsed or wall time exceeds the idle timeout.
     private func checkFreePracticeIdleTimeout(wallTimeMs: Int64, elapsedMs: Int64) {
         if activeMatchId != nil || !inFreePracticeRally { return }
         let elapsedIdle = lastFreePracticeActivityElapsedMs >= 0 &&
@@ -638,6 +780,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Commits the open free-practice rally shot count if post-watermark and resets rally state.
     private func closeFreePracticeRally(afterWatermark: Bool) {
         if inFreePracticeRally, freePracticeRallyShots >= 1, afterWatermark {
             let buckets = TimeBucketFormatter.fromEpochMillis(freePracticeRallyWallTimeMs, timeZone: timeZone)
@@ -650,6 +793,7 @@ final nonisolated class EttLogParser {
         lastFreePracticeActivityWallTimeMs = 0
     }
 
+    /// Confirms a buffered Local Response once GameLogic releases hold (or when forced).
     private func confirmPendingLocalPointResponse(wallTimeMs: Int64, afterWatermark: Bool, force: Bool) {
         guard let resp = pendingLocalPointResponse else { return }
         if !force, gameLogicHeld { return }
@@ -660,6 +804,7 @@ final nonisolated class EttLogParser {
         finalizePointFromResponse(resp: resp, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
     }
 
+    /// Resolves a point response string for either free practice or an active match and resets point buffers.
     private func finalizePointFromResponse(resp: String, wallTimeMs: Int64, afterWatermark: Bool) {
         pendingLocalPointResponse = nil
         if activeMatchId == nil {
@@ -689,7 +834,9 @@ final nonisolated class EttLogParser {
         resetActivePointState(afterWatermark: afterWatermark)
     }
 
+    /// Infers an opponent's dominant paddle hand from Unity trackable model prefabs (mirrored avatar rule).
     private func detectOpponentHandFromTrackable(line: String, wallTimeMs: Int64, afterWatermark: Bool) {
+        // Step 1: Extract the opponent hand from LeftModel/RightModel prefab naming.
         let markerStart: String.Index?
         let detectedOppHand: DominantHand
         if let r = line.range(of: "LeftModel(") {
@@ -707,6 +854,7 @@ final nonisolated class EttLogParser {
               closeParen > line.index(after: openParen)
         else { return }
 
+        // Step 2: Ignore clones and the local user, then cache and attach to the active match batch.
         let owner = String(line[line.index(after: openParen) ..< closeParen]).trimmingCharacters(in: .whitespaces)
         if owner.isEmpty || owner == "Clone" || owner == localPlayerName { return }
 
@@ -720,7 +868,9 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Parses authoritative Snapshot RoundScores JSON and reconciles single-point score deltas.
     private func parseSnapshotRoundScores(line: String, wallTimeMs: Int64, afterWatermark: Bool) {
+        // Step 1: Parse the embedded JSON payload and verify MatchId and RoundScores exist.
         guard let jsonStart = line.firstIndex(of: "{") else { return }
         let jsonStr = String(line[jsonStart...])
         guard let data = jsonStr.data(using: .utf8),
@@ -731,6 +881,7 @@ final nonisolated class EttLogParser {
         if matchId.isEmpty { return }
         guard let roundScoresArr = obj["RoundScores"] as? [[Any]], !roundScoresArr.isEmpty else { return }
 
+        // Step 2: Map array slot 0/1 to local vs opponent and tally sets won and cumulative points.
         let playerIds = obj["PlayerIds"] as? [Any]
         let playerNames = obj["PlayerNames"] as? [Any]
         let localIdx = resolveLocalSnapshotIndex(playerIds: playerIds, playerNames: playerNames)
@@ -755,6 +906,7 @@ final nonisolated class EttLogParser {
             }
         }
 
+        // Step 3: If cumulative points advanced by exactly 1 while shots are buffered, close the point.
         let prevTotals = lastSnapshotPointTotalsByMatch[matchId] ?? (0, 0)
         let deltaLocal = totalLocalPts - prevTotals.0
         let deltaOpp = totalOppPts - prevTotals.1
@@ -780,6 +932,7 @@ final nonisolated class EttLogParser {
 
         if formattedRounds.isEmpty { return }
 
+        // Step 4: Store formatted score text and update the post-watermark match batch.
         let scoreText = formattedRounds.joined(separator: ", ")
         let parsed = ParsedMatchScore(localSetsWon: localSets, opponentSetsWon: oppSets, roundScores: scoreText)
         snapshotScoresByMatch[matchId] = parsed
@@ -794,6 +947,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Finds the local player's index (0 or 1) inside Snapshot PlayerIds or PlayerNames arrays.
     private func resolveLocalSnapshotIndex(playerIds: [Any]?, playerNames: [Any]?) -> Int {
         if let playerIds, let localPlayerId {
             for (idx, val) in playerIds.enumerated() where Self.anyString(val) == localPlayerId {
@@ -808,6 +962,7 @@ final nonisolated class EttLogParser {
         return 0
     }
 
+    /// Parses one indented field line inside a multi-line `MyCollision:` log block.
     private func parseMyCollisionField(_ trimmed: String) {
         if trimmed.hasPrefix("position:") {
             myCollPos = Self.parseVec3(Self.substringAfter(trimmed, "position:"))
@@ -817,7 +972,9 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Matches a completed `MyCollision:` block with its `postCollisionState` vectors and emits local or practice hits.
     private func finalizeMyCollision() {
+        // Step 1: Close the MyCollision block and map HitA/HitB to local vs opposite hitter.
         inMyCollision = false
         guard let collType = myCollType else { return }
         let isLocalHit = (collType == "HitA" && tableSide == .sideA) ||
@@ -825,6 +982,7 @@ final nonisolated class EttLogParser {
         let isOppositeHit = (collType == "HitB" && tableSide == .sideA) ||
             (collType == "HitA" && tableSide == .sideB)
 
+        // Step 2: Join with the matching postCollisionState vectors within the same frame or 25ms window.
         guard let pos = myCollPos else { return }
         let hasMatchingPost = (pendingPostFrame == myCollFrame && pendingPostFrame >= 0) ||
             (pendingPostElapsedMs >= 0 && abs(pendingPostElapsedMs - myCollElapsedMs) <= 25)
@@ -835,6 +993,7 @@ final nonisolated class EttLogParser {
 
         let afterWatermark = isAfterWatermark(wallTimeMs: myCollWallTimeMs, elapsedMs: myCollElapsedMs, frame: myCollFrame)
 
+        // Step 3: Emit classified local shots (or record fallback contact) and track free-practice bot returns.
         if isLocalHit {
             if activeMatchId != nil && isMatchPointDead { return }
             pendingLocalPointResponse = nil
@@ -864,9 +1023,11 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Processes `[MPMatch]Sending ball hit to opponent:`, deduplicating against prior `MyCollision:` emissions.
     private func handleMpSendingHit(line: String, wallTimeMs: Int64, elapsedMs: Int64, frame: Int64, afterWatermark: Bool) {
         guard let (pos, vel, rRate) = Self.parseMpHitVectors(line) else { return }
 
+        // Step 1: Skip if already emitted by MyCollision on the same frame or near-identical position.
         if lastEmittedMyCollFrame == frame, frame >= 0, abs(lastEmittedMyCollElapsedMs - elapsedMs) <= 25 {
             return
         }
@@ -878,6 +1039,7 @@ final nonisolated class EttLogParser {
             return
         }
 
+        // Step 2: Clear speculative response on valid hits and emit the classified local shot.
         if activeMatchId != nil, isMatchPointDead { return }
         if pos.y >= 0.20, vel.magnitude() >= 0.5 {
             pendingLocalPointResponse = nil
@@ -895,7 +1057,9 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Processes `[MPMatch]Received ball hit from opponent:`, tracking opponent shots and rally streaks.
     private func handleMpReceivingHit(line: String, wallTimeMs: Int64, elapsedMs: Int64, frame: Int64, afterWatermark: Bool) {
+        // Step 1: Ignore dead-ball events and validate physical hit vectors.
         if activeMatchId != nil && isMatchPointDead { return }
         guard let (pos, vel, rRate) = Self.parseMpReceiveVectors(line),
               pos.y >= 0.20,
@@ -903,6 +1067,7 @@ final nonisolated class EttLogParser {
               hypot(vel.x, vel.z) >= 0.10
         else { return }
 
+        // Step 2: Update point role, opponent hit counters, and live rally streak.
         pendingLocalPointResponse = nil
         lastOppHitElapsedMs = elapsedMs
         lastOppHitFrame = frame
@@ -926,6 +1091,7 @@ final nonisolated class EttLogParser {
             if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
         }
 
+        // Step 3: In free practice, increment the rally counter; in matches, classify the opponent's shot.
         guard let matchId = activeMatchId else {
             if inFreePracticeRally, afterWatermark, vel.magnitude() >= 0.5 {
                 freePracticeRallyShots += 1
@@ -959,6 +1125,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Classifies a local hit and records it in active point buffers, free-practice state, and `batchShots`.
     private func emitClassifiedShot(
         pos: Vec3,
         vel: Vec3,
@@ -968,6 +1135,7 @@ final nonisolated class EttLogParser {
         frame: Int64,
         afterWatermark: Bool
     ) -> Bool {
+        // Step 1: Detect warmup/free-hit serves following a recent upward toss and run StrokeClassifier.
         let effectiveHand = detectedHand ?? .right
         let isWarmupServe = (gameState == .nullState || gameState == .prePoint) &&
             pendingMpTossElapsedMs >= 0 &&
@@ -986,6 +1154,7 @@ final nonisolated class EttLogParser {
 
         pendingMpTossElapsedMs = -1
 
+        // Step 2: Update active-point shot buffers and hitter tracking (resetting buffers on serves).
         if classified.isServe {
             pointLocalShots.removeAll()
             pointOpponentShots.removeAll()
@@ -1005,6 +1174,7 @@ final nonisolated class EttLogParser {
 
         if !afterWatermark { return true }
 
+        // Step 3: Advance free-practice rally length (accounting for mirror mode) and live rally streak.
         if activeMatchId == nil, inFreePracticeRally {
             if inMirrorPractice,
                !classified.isServe,
@@ -1028,10 +1198,12 @@ final nonisolated class EttLogParser {
         }
         if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
 
+        // Step 4: Append the shot to the pending batch for `drainOutput()`.
         batchShots.append(BatchShotRecord(matchId: activeMatchId, wallTimeMs: wallTimeMs, isLocal: true, shot: classified))
         return true
     }
 
+    /// Tracks local match paddle contacts that failed full classification (e.g. mishits) so shot counts remain accurate.
     private func recordUnclassifiedLocalMatchContact(pos: Vec3, vel: Vec3, elapsedMs: Int64, frame: Int64) -> Bool {
         if activeMatchId == nil || pos.y < 0.20 || vel.magnitude() < 0.2 {
             return false
@@ -1055,7 +1227,9 @@ final nonisolated class EttLogParser {
         return true
     }
 
+    /// Parses inbound server JSON envelopes for Authenticated user info and MatchCreated/MatchFinished lifecycle events.
     private func handleInboundServerJson(line: String, wallTimeMs: Int64, afterWatermark: Bool) {
+        // Step 1: Deserialize the JSON payload from the inbound server message line.
         guard let idx = line.firstIndex(of: "{") else { return }
         let jsonStr = String(line[idx...])
         guard let data = jsonStr.data(using: .utf8),
@@ -1065,6 +1239,7 @@ final nonisolated class EttLogParser {
         let dataArr = obj["data"] as? [[String: Any]]
         let firstDataObj = dataArr?.first
 
+        // Step 2: Extract local player ID and username if this is an Authenticated response.
         let authPayload: [String: Any]? = if Self.jsonString(firstDataObj, "response") == "Authenticated" {
             firstDataObj
         } else if Self.jsonString(obj, "response") == "Authenticated" {
@@ -1085,6 +1260,7 @@ final nonisolated class EttLogParser {
             return
         }
 
+        // Step 3: Filter for MatchCreated, MatchFinished, or Completed match Responses and identify players.
         let key = Self.jsonString(obj, "key") ?? ""
         let msgType = Self.jsonString(obj, "msgType") ?? ""
         let isCompletedMatchResponse = msgType == "Response" &&
@@ -1147,6 +1323,7 @@ final nonisolated class EttLogParser {
 
         let detectedOppHand = opponentHandsByName[oppName]
 
+        // Step 4: Open a new match session on MatchCreated, or finalize outcome/scores on MatchFinished.
         if key == "MatchCreated" {
             confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
             closeFreePracticeRally(afterWatermark: afterWatermark)
@@ -1242,6 +1419,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Builds a ParsedMatchScore from MatchFinished `Rounds` array when no Snapshot score was captured.
     private func parseServerRoundsFallback(_ roundsArr: [[String: Any]]?, isLocalHome: Bool) -> ParsedMatchScore? {
         guard let roundsArr, !roundsArr.isEmpty else { return nil }
         var formatted: [String] = []
@@ -1263,6 +1441,7 @@ final nonisolated class EttLogParser {
         return ParsedMatchScore(localSetsWon: localSets, opponentSetsWon: oppSets, roundScores: formatted.joined(separator: ", "))
     }
 
+    /// Returns the existing MutableMatchBatch for `matchId` or creates and registers a new one.
     private func getOrCreateMatchBatch(matchId: String, timestampMs: Int64) -> MutableMatchBatch {
         if let existing = batchMatches[matchId] {
             return existing
@@ -1290,6 +1469,7 @@ final nonisolated class EttLogParser {
         return created
     }
 
+    /// Attributes a resolved point's win/loss across buffered shots, rally-length buckets, and point stats.
     private func recordMatchPointOutcome(
         matchId: String,
         wallTimeMs: Int64,
@@ -1322,6 +1502,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Clears per-point shot buffers, hit counts, and rally streak on point completion.
     private func resetActivePointState(afterWatermark: Bool) {
         currentPointRole = nil
         pointLocalShots.removeAll()
@@ -1338,6 +1519,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Returns true for point responses that do not score a point (resets, lets, low tosses).
     private func isNonScoringResponse(_ resp: String) -> Bool {
         let lower = resp.lowercased()
         return lower == "reset" ||
@@ -1346,6 +1528,7 @@ final nonisolated class EttLogParser {
             lower.hasPrefix("servicelet")
     }
 
+    /// Determines whether the local player won a point given the GameLogic response, last hitter, and role.
     private func resolveLocalPointOutcome(resp: String, hitter: Hitter?, role: PointRole?) -> Bool? {
         let lower = resp.lowercased()
         if lower.hasPrefix("servicefault") {
@@ -1362,6 +1545,7 @@ final nonisolated class EttLogParser {
         return nil
     }
 
+    /// Returns true if `(wallTimeMs, elapsedMs, frame)` is strictly newer than the stored resume watermark.
     private func isAfterWatermark(wallTimeMs: Int64, elapsedMs: Int64, frame: Int64) -> Bool {
         if watermarkElapsedMs < 0 { return true }
         if wallTimeMs > watermarkWallTimeMs { return true }
@@ -1371,6 +1555,7 @@ final nonisolated class EttLogParser {
         return frame > watermarkFrame
     }
 
+    /// Fast pre-filter checking whether a log line contains any marker processed by the parser.
     private func isRelevantLine(_ line: String) -> Bool {
         line.contains("[MPMatch]") ||
             line.contains("[GameLogic]") ||
@@ -1392,12 +1577,17 @@ final nonisolated class EttLogParser {
             line.contains("[Info]Closed file at")
     }
 
+    /// Parsed header fields (`[MM/dd/yyyy HH:mm:ss][elapsedMs,frame]`) from a log line.
     private struct LinePrefix {
+        /// Wall-clock timestamp in epoch milliseconds.
         let wallTimeMs: Int64
+        /// Elapsed milliseconds since session start, or -1 if absent.
         let elapsedMs: Int64
+        /// Game frame index, or -1 if absent.
         let frame: Int64
     }
 
+    /// Extracts wall timestamp, elapsed ms, and frame index from a bracketed log line prefix.
     private func parsePrefix(_ line: String) -> LinePrefix? {
         guard line.hasPrefix("["),
               let firstClose = line.firstIndex(of: "]"),
@@ -1427,6 +1617,7 @@ final nonisolated class EttLogParser {
         return LinePrefix(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame)
     }
 
+    /// Maps raw GameLogic state strings to GameState enum cases.
     private static func parseGameState(_ raw: String?) -> GameState {
         switch raw {
         case "PrePoint": .prePoint
@@ -1440,6 +1631,7 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Parses `pos:(...) vel:(...) rRate:(...)` vectors from a physics postCollisionState line.
     private static func parseStateVectors(_ line: String) -> (Vec3, Vec3, Vec3)? {
         guard let pos = extractParenVec(line, marker: "pos:("),
               let vel = extractParenVec(line, marker: "vel:("),
@@ -1448,6 +1640,7 @@ final nonisolated class EttLogParser {
         return (pos, vel, rRate)
     }
 
+    /// Parses `p:(...) v:(...) r:(...)` vectors from an outgoing MPMatch ball hit line.
     private static func parseMpHitVectors(_ line: String) -> (Vec3, Vec3, Vec3)? {
         guard let pos = extractParenVec(line, marker: "p:("),
               let vel = extractParenVec(line, marker: "v:("),
@@ -1456,6 +1649,7 @@ final nonisolated class EttLogParser {
         return (pos, vel, rRate)
     }
 
+    /// Parses position, velocity, and spin vectors from an incoming MPMatch opponent hit line.
     private static func parseMpReceiveVectors(_ line: String) -> (Vec3, Vec3, Vec3)? {
         guard let pos = extractParenVec(line, marker: "pos:(") ?? extractParenVec(line, marker: "p:("),
               let vel = extractParenVec(line, marker: "vel:(") ?? extractParenVec(line, marker: "v:("),
@@ -1466,6 +1660,7 @@ final nonisolated class EttLogParser {
         return (pos, vel, rRate)
     }
 
+    /// Extracts a Vec3 enclosed in parentheses immediately following `marker`.
     private static func extractParenVec(_ text: String, marker: String) -> Vec3? {
         guard let range = text.range(of: marker) else { return nil }
         let start = range.upperBound
@@ -1473,6 +1668,7 @@ final nonisolated class EttLogParser {
         return parseVec3Raw(String(text[start ..< end]))
     }
 
+    /// Parses a parenthesized `(x, y, z)` vector string.
     private static func parseVec3(_ raw: String) -> Vec3? {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasPrefix("("),
@@ -1482,6 +1678,7 @@ final nonisolated class EttLogParser {
         return parseVec3Raw(String(trimmed[trimmed.index(after: trimmed.startIndex) ..< end]))
     }
 
+    /// Parses comma-separated `x,y,z` floats into a Vec3.
     private static func parseVec3Raw(_ csv: String) -> Vec3? {
         let parts = csv.split(separator: ",", omittingEmptySubsequences: false)
         guard parts.count == 3,
@@ -1492,31 +1689,37 @@ final nonisolated class EttLogParser {
         return Vec3(x: x, y: y, z: z)
     }
 
+    /// Returns the substring following the first occurrence of `delimiter`, or empty string.
     private static func substringAfter(_ text: String, _ delimiter: String) -> String {
         guard let range = text.range(of: delimiter) else { return "" }
         return String(text[range.upperBound...])
     }
 
+    /// Returns the substring preceding the first occurrence of `delimiter`, or the original string.
     private static func substringBefore(_ text: String, _ delimiter: String) -> String {
         guard let range = text.range(of: delimiter) else { return text }
         return String(text[..<range.lowerBound])
     }
 
+    /// Returns `str` if non-nil and non-empty, otherwise nil.
     private static func nonEmpty(_ str: String?) -> String? {
         guard let str, !str.isEmpty else { return nil }
         return str
     }
 
+    /// Safely extracts a string representation for `key` from a JSON dictionary.
     private static func jsonString(_ dict: [String: Any]?, _ key: String) -> String? {
         guard let val = dict?[key] else { return nil }
         return anyString(val)
     }
 
+    /// Safely extracts an integer value for `key` from a JSON dictionary.
     private static func jsonInt(_ dict: [String: Any]?, _ key: String) -> Int? {
         guard let val = dict?[key] else { return nil }
         return anyInt(val)
     }
 
+    /// Converts heterogeneous JSON values (String, NSNumber, Bool) into String.
     private static func anyString(_ val: Any) -> String? {
         if val is NSNull { return nil }
         if let str = val as? String { return str }
@@ -1529,6 +1732,7 @@ final nonisolated class EttLogParser {
         return nil
     }
 
+    /// Converts heterogeneous JSON numeric or numeric-string values into Int.
     private static func anyInt(_ val: Any) -> Int? {
         if val is NSNull { return nil }
         if let i = val as? Int { return i }

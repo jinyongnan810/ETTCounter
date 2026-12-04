@@ -1,14 +1,20 @@
 import SwiftUI
 
+/// Card listing a day's free-practice entry and match rows with navigation links.
 struct DayActivityListCard: View {
+    /// Optional free-practice summary row for the day.
     let freePractice: FreePracticeSummaryRow?
+    /// Matches played on that day, ordered newest-first.
     let matches: [MatchSummaryRow]
+    /// Localized placeholder text shown when no sessions exist for the day.
     let emptyText: String
 
+    /// True if the free-practice summary has at least one recorded shot.
     private var hasPractice: Bool {
         freePractice?.hasShots == true
     }
 
+    /// Section card displaying empty copy or tappable navigation rows for practice and matches.
     var body: some View {
         SectionCard(title: L10n.string("section_day_activity")) {
             if !hasPractice, matches.isEmpty {
@@ -35,9 +41,12 @@ struct DayActivityListCard: View {
     }
 }
 
+/// Compact row summarizing a day's free-practice shot total and zone distribution bar.
 struct FreePracticeCardRow: View {
+    /// Free-practice summary data for the row.
     let practice: FreePracticeSummaryRow
 
+    /// Row layout with title/badge on the left and mini zone bar + shot count on the right.
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
@@ -84,9 +93,12 @@ struct FreePracticeCardRow: View {
     }
 }
 
+/// Compact row displaying match start time, opponent, ranked badge, W/L pill, and shot summary.
 struct MatchCardRow: View {
+    /// Match summary row rendered in the activity list.
     let match: MatchSummaryRow
 
+    /// Formatted start time string for the match.
     private var timeText: String {
         let fmt = DateFormatter()
         fmt.locale = Locale.current
@@ -94,10 +106,12 @@ struct MatchCardRow: View {
         return fmt.string(from: Date(timeIntervalSince1970: Double(match.startedAtMs) / 1000.0))
     }
 
+    /// Localized "vs <Opponent>" header text.
     private var opponentTitle: String {
         L10n.format("match_vs_no_elo", match.opponentName)
     }
 
+    /// Formatted W/L or incomplete badge label and semantic accent color.
     private var resultInfo: (tag: String, color: Color) {
         let hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
         switch match.isWinner {
@@ -116,6 +130,7 @@ struct MatchCardRow: View {
         }
     }
 
+    /// Row layout with match metadata on the left and mini zone bar + shot count on the right.
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
@@ -174,11 +189,16 @@ struct MatchCardRow: View {
     }
 }
 
+/// Selectable row representing a week, month, or year bucket in HistoryView.
 struct PeriodSummaryRow: View {
+    /// Rolled-up statistics for the period.
     let period: PeriodCountStats
+    /// Highlights the row when it matches the currently active period.
     let isSelected: Bool
+    /// Action triggered when the user taps the row.
     let onTap: () -> Void
 
+    /// Selectable card row displaying period key, match/serve summary, mini zone bar, and total shots.
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 10) {
@@ -224,10 +244,14 @@ struct PeriodSummaryRow: View {
     }
 }
 
+/// Tappable row for drilling down from a multi-day period into a specific day.
 struct DayInPeriodCardRow: View {
+    /// Daily rolled-up statistics for the active day.
     let day: PeriodCountStats
+    /// Action triggered when the user taps the day row.
     let onTap: () -> Void
 
+    /// Card row displaying date, match/serve subtitle, mini zone bar, and shot total.
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 10) {

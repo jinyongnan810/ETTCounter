@@ -1,16 +1,27 @@
 import SwiftUI
 
+/// Display model for one labeled horizontal metric bar row with percentage and count ratio.
 private struct MetricBarItem: Identifiable {
+    /// Stable unique identity for SwiftUI ForEach.
     let id = UUID()
+    /// Category label displayed on the left.
     let label: String
+    /// Dot accent color identifying the category.
     let accent: Color
+    /// Formatted percentage string (e.g. "62%" or "<1%").
     let primaryText: String
+    /// Formatted fraction string (e.g. "(5/8)").
     let secondaryText: String
+    /// Normalized fill width fraction in `0...1`.
     let fraction: Double
+    /// Color applied to `primaryText`.
     let primaryColor: Color
+    /// Fill color applied to the progress bar.
     let barColor: Color
+    /// Explanatory tooltip text shown on tap.
     let tooltip: String
 
+    /// Builds a MetricBarItem formatted for match win-rate percentages.
     static func winRate(
         label: String,
         accent: Color,
@@ -31,6 +42,7 @@ private struct MetricBarItem: Identifiable {
         )
     }
 
+    /// Builds a MetricBarItem formatted for free-practice category share percentages.
     static func shareRate(
         label: String,
         accent: Color,
@@ -51,11 +63,16 @@ private struct MetricBarItem: Identifiable {
     }
 }
 
+/// Titled vertical list of MetricBarItem rows wrapped with interactive tooltips.
 private struct MetricBarGroupView: View {
+    /// Group section header text.
     let title: String
+    /// Ordered metric rows to display.
     let rows: [MetricBarItem]
+    /// Reserves vertical header height when paired beside a titled sibling column.
     var reserveTitleSpace: Bool = false
 
+    /// Vertical stack of tooltip-enabled metric progress bars.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !title.isEmpty {
@@ -108,24 +125,34 @@ private struct MetricBarGroupView: View {
     }
 }
 
+/// Tabbed card presenting match KPI tiles and detailed win rates across Zone/Spin, Serves, Tiers, and Rally Length.
 struct MatchShotWinRatesCard: View {
+    /// Aggregated win-rate data to display.
     let winRates: MatchShotWinRateSummary
+    /// Available container width for responsive KPI grid and column layouts.
     let containerWidth: CGFloat
+    /// Controls whether the opponent serve-fault rate is shown (hidden on rolled-up multi-match views if disabled).
     var showOpponentServeFault: Bool = true
+    /// Callback opening the WinRateHelpSheet.
     let onShowHelp: () -> Void
 
+    /// Currently active breakdown sub-tab.
     @State private var selectedTab: WinRateDetailTab = .zoneSpin
 
+    /// True if any match shots or receive points exist.
     private var hasData: Bool {
         winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0
     }
 
+    /// True if at least one shot or receive point has a decided win/loss outcome.
     private var hasDecidedData: Bool {
         winRates.totalDecidedShots > 0 || winRates.receive.decidedShots > 0
     }
 
+    /// True on narrow screens requiring 2x2 KPI grid and stacked detail columns.
     private var isCompact: Bool { containerWidth < 560 }
 
+    /// Section card with help button, overall point-win badge, KPI tiles, and tabbed detail panel.
     var body: some View {
         SectionCard(
             title: L10n.string("section_match_winrates"),
@@ -192,8 +219,10 @@ struct MatchShotWinRatesCard: View {
         }
     }
 
+    /// Top 4 KPI tiles (Serve, Receive, <=3 Shots, and FH/Mid/BH Zones).
     @ViewBuilder
     private var kpiGrid: some View {
+        // Step 1: Build Serve, Receive, Short Rally, and Zone win-rate tiles.
         let serveTile = WinRateKpiTile(
             label: L10n.string("winrate_kpi_serve"),
             stats: winRates.serve,
@@ -246,6 +275,7 @@ struct MatchShotWinRatesCard: View {
             useTinyLabels: isCompact
         )
 
+        // Step 2: Arrange tiles as a 2x2 grid on compact screens or a 1x4 row on wide screens.
         if isCompact {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
@@ -272,10 +302,12 @@ struct MatchShotWinRatesCard: View {
         }
     }
 
+    /// Renders the metric bar groups for whichever WinRateDetailTab is currently selected.
     @ViewBuilder
     private var detailContent: some View {
         switch selectedTab {
         case .zoneSpin:
+            // Tab 1: Wing (FH/BH/Mid) alongside Spin (Topspin/Chop/Flat) win rates.
             let wingGroup = MetricBarGroupView(
                 title: L10n.string("winrate_group_wing"),
                 rows: Wing.allCases.map { wing in
@@ -311,6 +343,7 @@ struct MatchShotWinRatesCard: View {
             }
 
         case .serveTypes:
+            // Tab 2: 9 serve types grouped by Pendulum/Reverse/Straight plus 3 serve spin tiers.
             let pendulumGroup = MetricBarGroupView(
                 title: L10n.string("winrate_subgroup_pendulum"),
                 rows: [.pendulumTopspin, .pendulumSidespin, .pendulumBackspin].map(serveRateItem)
@@ -361,6 +394,7 @@ struct MatchShotWinRatesCard: View {
             }
 
         case .strokeTiers:
+            // Tab 3: 6 rally stroke tiers split across two columns on wide screens.
             let allTierItems = StrokeTier.allCases.map { tier in
                 MetricBarItem.winRate(
                     label: tier.label,
@@ -381,6 +415,7 @@ struct MatchShotWinRatesCard: View {
             }
 
         case .rallyLength:
+            // Tab 4: Point phases (Serve/Receive/Rally), serve/receive outcomes, and rally-length buckets.
             let phaseRows: [MetricBarItem] = [
                 .winRate(label: L10n.string("winrate_label_serve"), accent: EttColors.middle, stats: winRates.serve, tooltip: L10n.string("tooltip_serve")),
                 .winRate(label: L10n.string("winrate_label_receive"), accent: EttColors.backhand, stats: winRates.receive, tooltip: L10n.string("tooltip_receive")),
@@ -430,6 +465,7 @@ struct MatchShotWinRatesCard: View {
         }
     }
 
+    /// Maps a ServeType to a win-rate MetricBarItem.
     private func serveRateItem(_ serveType: ServeType) -> MetricBarItem {
         .winRate(
             label: serveType.label,
@@ -439,6 +475,7 @@ struct MatchShotWinRatesCard: View {
         )
     }
 
+    /// Maps a ServeSpinTier to a win-rate MetricBarItem.
     private func serveTierItem(_ tier: ServeSpinTier) -> MetricBarItem {
         .winRate(
             label: tier.label,
@@ -449,12 +486,18 @@ struct MatchShotWinRatesCard: View {
     }
 }
 
+/// Inline two-part subtitle separated by a middot (e.g. unreturned serves · faults).
 private struct KpiTwoStatSubtitle: View {
+    /// Leading subtitle text.
     let firstText: String
+    /// Foreground color for `firstText`.
     let firstColor: Color
+    /// Trailing subtitle text.
     let secondText: String
+    /// Foreground color for `secondText`.
     let secondColor: Color
 
+    /// Horizontal middot-separated pair of caption labels.
     var body: some View {
         HStack(spacing: 4) {
             Text(firstText)
@@ -472,12 +515,18 @@ private struct KpiTwoStatSubtitle: View {
     }
 }
 
+/// Compact KPI tile displaying a win-rate percentage, won/decided fraction, and custom subtitle.
 private struct WinRateKpiTile<Subtitle: View>: View {
+    /// KPI tile label.
     let label: String
+    /// Win-rate metric backing the headline percentage and ratio.
     let stats: ShotTypeWinRate
+    /// Tooltip description shown when tapped.
     let tooltip: String
+    /// Custom subtitle view below the headline.
     @ViewBuilder let subtitleContent: () -> Subtitle
 
+    /// Tooltip-wrapped rounded KPI card.
     var body: some View {
         let color = EttColorHelpers.winRateColor(stats)
         StatTooltipWrapper(title: label, description: tooltip) {
@@ -514,12 +563,18 @@ private struct WinRateKpiTile<Subtitle: View>: View {
     }
 }
 
+/// Compact KPI tile displaying FH/Mid/BH win-rate percentages side-by-side.
 private struct ZoneWinRateKpiTile: View {
+    /// Forehand shot win-rate stats.
     let fh: ShotTypeWinRate
+    /// Middle-zone shot win-rate stats.
     let mid: ShotTypeWinRate
+    /// Backhand shot win-rate stats.
     let bh: ShotTypeWinRate
+    /// Uses ultra-short zone labels on compact screen widths.
     let useTinyLabels: Bool
 
+    /// Rounded card showing three colored zone win-rate columns.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.string("winrate_kpi_zones"))
@@ -547,6 +602,7 @@ private struct ZoneWinRateKpiTile: View {
         )
     }
 
+    /// Renders a single zone label stacked over its formatted win-rate percentage.
     private func zoneMiniStat(label: String, stats: ShotTypeWinRate, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label)
@@ -562,18 +618,25 @@ private struct ZoneWinRateKpiTile: View {
     }
 }
 
+/// Tabbed card presenting free-practice shot shares across Zone/Spin, Serves, Stroke Tiers, and Rally Length.
 struct FreePracticeBreakdownCard: View {
+    /// Precomputed shot and rally-length distribution summary.
     let distribution: SessionDistributionSummary
+    /// Available container width for responsive KPI grid and column layouts.
     let containerWidth: CGFloat
 
+    /// Currently active breakdown sub-tab.
     @State private var selectedTab: WinRateDetailTab = .zoneSpin
 
+    /// Combined count of serves and rally strokes.
     private var totalStrokes: Int {
         distribution.totalRallyShots + distribution.serveCount
     }
 
+    /// True on narrow screens requiring 2x2 KPI grid and stacked detail columns.
     private var isCompact: Bool { containerWidth < 560 }
 
+    /// Section card with total-strokes badge, share KPI tiles, and tabbed detail panel.
     var body: some View {
         SectionCard(
             title: L10n.string("section_practice_breakdown"),
@@ -613,8 +676,10 @@ struct FreePracticeBreakdownCard: View {
         }
     }
 
+    /// Top 4 KPI tiles (Serves, Rallies, <=3 Shots share, and FH/Mid/BH Zone shares).
     @ViewBuilder
     private var kpiGrid: some View {
+        // Step 1: Build Serves, Rallies, Short Rally, and Zone share tiles.
         let heavyServeShare = distribution.byServeSpinTier[.heavy] ?? CategoryShareStat(count: 0, total: 0)
         let servesTile = ShareKpiTile(
             label: L10n.string("practice_kpi_serves"),
@@ -647,6 +712,7 @@ struct FreePracticeBreakdownCard: View {
             useTinyLabels: isCompact
         )
 
+        // Step 2: Lay out tiles as a 2x2 grid on compact screens or a 1x4 row on wide screens.
         if isCompact {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
@@ -673,10 +739,12 @@ struct FreePracticeBreakdownCard: View {
         }
     }
 
+    /// Renders share-percentage bar groups for whichever WinRateDetailTab is currently selected.
     @ViewBuilder
     private var detailContent: some View {
         switch selectedTab {
         case .zoneSpin:
+            // Tab 1: Wing and Spin type shares.
             let wingGroup = MetricBarGroupView(
                 title: L10n.string("winrate_group_wing"),
                 rows: Wing.allCases.map { wing in
@@ -712,6 +780,7 @@ struct FreePracticeBreakdownCard: View {
             }
 
         case .serveTypes:
+            // Tab 2: 9 serve type shares grouped by spin style plus 3 serve spin tiers.
             let pendulumGroup = MetricBarGroupView(
                 title: L10n.string("winrate_subgroup_pendulum"),
                 rows: [.pendulumTopspin, .pendulumSidespin, .pendulumBackspin].map(serveShareItem)
@@ -762,6 +831,7 @@ struct FreePracticeBreakdownCard: View {
             }
 
         case .strokeTiers:
+            // Tab 3: 6 rally stroke tier shares split into two columns on wide viewports.
             let allTierItems = StrokeTier.allCases.map { tier in
                 MetricBarItem.shareRate(
                     label: tier.label,
@@ -782,6 +852,7 @@ struct FreePracticeBreakdownCard: View {
             }
 
         case .rallyLength:
+            // Tab 4: Serve vs rally stroke volume and rally-length bucket distribution.
             let volumeGroup = MetricBarGroupView(
                 title: L10n.string("practice_group_volume"),
                 rows: [
@@ -838,6 +909,7 @@ struct FreePracticeBreakdownCard: View {
         }
     }
 
+    /// Maps a ServeType to a share-percentage MetricBarItem.
     private func serveShareItem(_ serveType: ServeType) -> MetricBarItem {
         .shareRate(
             label: serveType.label,
@@ -847,6 +919,7 @@ struct FreePracticeBreakdownCard: View {
         )
     }
 
+    /// Maps a ServeSpinTier to a share-percentage MetricBarItem.
     private func serveTierShareItem(_ tier: ServeSpinTier) -> MetricBarItem {
         .shareRate(
             label: tier.label,
@@ -857,14 +930,22 @@ struct FreePracticeBreakdownCard: View {
     }
 }
 
+/// Compact KPI tile displaying a headline count/percentage, optional ratio, and subtitle.
 private struct ShareKpiTile: View {
+    /// Metric header label.
     let label: String
+    /// Prominent headline text (count or percentage).
     let headline: String
+    /// Optional unit/ratio text beside the headline.
     let ratioText: String?
+    /// Optional secondary caption line beneath the headline.
     let subtitle: String?
+    /// Accent color for the headline figure.
     let accent: Color
+    /// Tooltip description shown on tap.
     let tooltip: String
 
+    /// Tooltip-wrapped rounded KPI card.
     var body: some View {
         StatTooltipWrapper(title: label, description: tooltip) {
             VStack(alignment: .leading, spacing: 3) {
@@ -908,12 +989,18 @@ private struct ShareKpiTile: View {
     }
 }
 
+/// Compact KPI tile displaying normalized FH/Mid/BH shot share percentages side-by-side.
 private struct ZoneShareKpiTile: View {
+    /// Forehand shot share stats.
     let fh: CategoryShareStat
+    /// Middle-zone shot share stats.
     let mid: CategoryShareStat
+    /// Backhand shot share stats.
     let bh: CategoryShareStat
+    /// Uses ultra-short zone labels on compact screen widths.
     let useTinyLabels: Bool
 
+    /// Rounded card showing normalized FH/Mid/BH share percentages.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.string("practice_kpi_zones"))
@@ -942,6 +1029,7 @@ private struct ZoneShareKpiTile: View {
         )
     }
 
+    /// Renders a single colored zone label stacked over its rounded share percentage.
     private func miniShare(label: String, stat: CategoryShareStat, pct: Int, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label)
