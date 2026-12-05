@@ -42,9 +42,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,15 +55,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2046,14 +2054,15 @@ fun FreePracticeCardRow(
     }
 }
 
-// Renders a scannable clickable summary card row representing one multiplayer match on the selected day.
+// Renders a scannable clickable summary card row representing one multiplayer match.
 @Composable
 fun MatchCardRow(
     match: MatchSummaryRow,
     onClick: () -> Unit,
-    isSelected: Boolean = false
+    isSelected: Boolean = false,
+    showDate: Boolean = false
 ) {
-    val timePattern = stringResource(R.string.match_time_format)
+    val timePattern = stringResource(if (showDate) R.string.match_date_time_format else R.string.match_time_format)
     val locale = Locale.getDefault()
     val fmt = remember(timePattern, locale) { SimpleDateFormat(timePattern, locale) }
     val hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
@@ -2094,10 +2103,7 @@ fun MatchCardRow(
             modifier = Modifier.weight(1f).padding(end = 10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            if (showDate) {
                 Text(
                     text = fmt.format(Date(match.startedAtMs)),
                     style = MaterialTheme.typography.labelMedium,
@@ -2111,9 +2117,30 @@ fun MatchCardRow(
                     fontWeight = FontWeight.Bold,
                     color = EttColors.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    overflow = TextOverflow.Ellipsis
                 )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = fmt.format(Date(match.startedAtMs)),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EttColors.TextSecondary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = stringResource(R.string.match_vs_no_elo, match.opponentName),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -2164,6 +2191,121 @@ fun MatchCardRow(
                 tint = EttColors.TextSecondary,
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+// Wraps MatchCardRow with an end-to-start swipe-to-remove gesture for the Collection list.
+@Composable
+fun SwipeableMatchCardRow(
+    match: MatchSummaryRow,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    showDate: Boolean = false,
+    isSelected: Boolean = false
+) {
+    val currentOnRemove by rememberUpdatedState(onRemove)
+
+    key(match.matchId) {
+        val dismissState = rememberSwipeToDismissBoxState(
+            confirmValueChange = { value ->
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    currentOnRemove()
+                    true
+                } else {
+                    false
+                }
+            }
+        )
+
+        SwipeToDismissBox(
+            state = dismissState,
+            enableDismissFromStartToEnd = false,
+            enableDismissFromEndToStart = true,
+            backgroundContent = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(EttColors.Error.copy(alpha = 0.22f))
+                        .border(1.dp, EttColors.Error.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = EttColors.Error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.action_remove_from_collection),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.Error,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        ) {
+            MatchCardRow(
+                match = match,
+                onClick = onClick,
+                isSelected = isSelected,
+                showDate = showDate
+            )
+        }
+    }
+}
+
+// Displays the simple scrollable list of starred matches saved in the user's Collection.
+@Composable
+fun CollectionContent(
+    matches: List<MatchSummaryRow>,
+    statusBanner: @Composable () -> Unit,
+    scrollFraction: Float = 0f,
+    selectedMatchId: String? = null,
+    onSelectMatch: (String) -> Unit,
+    onRemoveFromCollection: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberPreviewableScrollState(scrollFraction))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        statusBanner()
+
+        SectionCard(
+            title = stringResource(R.string.section_collection, matches.size),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (matches.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.empty_collection),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.TextSecondary
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    matches.forEach { match ->
+                        SwipeableMatchCardRow(
+                            match = match,
+                            onClick = { onSelectMatch(match.matchId) },
+                            onRemove = { onRemoveFromCollection(match.matchId) },
+                            showDate = true,
+                            isSelected = selectedMatchId == match.matchId
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -2980,7 +3122,8 @@ fun MatchDetailView(
     scrollFraction: Float = 0f,
     showBackButton: Boolean = true,
     onBack: () -> Unit,
-    onShowWinRateHelp: () -> Unit
+    onShowWinRateHelp: () -> Unit,
+    onToggleCollection: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -3046,10 +3189,30 @@ fun MatchDetailView(
                         }
                     }
                     if (match != null) {
-                        MatchResultCapsule(
-                            match = match,
-                            onClick = { showScoreDialog = true }
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MatchResultCapsule(
+                                match = match,
+                                onClick = { showScoreDialog = true }
+                            )
+                            if (onToggleCollection != null) {
+                                QuestIconButton(
+                                    icon = if (match.isCollected) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                    contentDescription = stringResource(
+                                        if (match.isCollected) {
+                                            R.string.cd_remove_from_collection
+                                        } else {
+                                            R.string.cd_add_to_collection
+                                        }
+                                    ),
+                                    onClick = onToggleCollection,
+                                    size = 36.dp,
+                                    tint = if (match.isCollected) EttColors.Warning else EttColors.TextSecondary
+                                )
+                            }
+                        }
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = EttColors.Border)

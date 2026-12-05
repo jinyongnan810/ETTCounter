@@ -166,6 +166,8 @@ final class MatchRecord {
     var startedAtMs: Int64
     /// Match end (or latest activity) time in epoch milliseconds.
     var endedAtMs: Int64
+    /// Whether the user marked this match as saved in their collection.
+    var isCollected: Bool = false
     /// JSON-encoded SessionStats for the local player.
     var statsData: Data
     /// JSON-encoded PointWinStats for the local player.
@@ -193,6 +195,7 @@ final class MatchRecord {
         roundScores: String?,
         startedAtMs: Int64,
         endedAtMs: Int64,
+        isCollected: Bool = false,
         stats: SessionStats,
         pointWins: PointWinStats,
         shotWins: ShotCategoryWinStats,
@@ -214,6 +217,7 @@ final class MatchRecord {
         self.roundScores = roundScores
         self.startedAtMs = startedAtMs
         self.endedAtMs = endedAtMs
+        self.isCollected = isCollected
         // Step 2: Encode local and opponent statistical structs into JSON Data blobs.
         let encoder = JSONEncoder()
         statsData = (try? encoder.encode(stats)) ?? Data()
@@ -273,6 +277,7 @@ final class MatchRecord {
             roundScores: roundScores,
             startedAtMs: startedAtMs,
             endedAtMs: endedAtMs,
+            isCollected: isCollected,
             stats: s,
             opponentStats: oppS,
             localWinRates: .fromAggregates(stats: s, pointWins: pw, shotWins: sw),

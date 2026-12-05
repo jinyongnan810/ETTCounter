@@ -31,6 +31,13 @@ struct ContentView: View {
                     onShowWinRateHelp: { showWinRateHelp = true }
                 )
             }
+
+            Tab(MainTab.collection.label, systemImage: MainTab.collection.systemImage, value: MainTab.collection) {
+                CollectionView(
+                    onOpenSettings: { showSettings = true },
+                    onShowWinRateHelp: { showWinRateHelp = true }
+                )
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(EttColors.middle)

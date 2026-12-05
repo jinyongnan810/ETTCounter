@@ -64,7 +64,8 @@ class ScreenPreviewScreenshotTest {
         ScreenshotSpec("16_settings_confirm_delete_modal.png") { SettingsConfirmDeleteModalPreview() },
         ScreenshotSpec("17_winrate_help_modal_top.png") { WinRateHelpModalTopPreview() },
         ScreenshotSpec("18_winrate_help_modal_bottom.png") { WinRateHelpModalBottomPreview() },
-        ScreenshotSpec("19_match_detail_opponent_pov.png") { MatchDetailOpponentPovPreview() }
+        ScreenshotSpec("19_match_detail_opponent_pov.png") { MatchDetailOpponentPovPreview() },
+        ScreenshotSpec("20_collection.png") { CollectionPreview() }
     )
 
     @Test

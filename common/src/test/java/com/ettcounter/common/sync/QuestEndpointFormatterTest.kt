@@ -128,6 +128,8 @@ class QuestEndpointFormatterTest {
         override fun observeFreePracticeDay(localDate: String): Flow<FreePracticeDayEntity?> = flowOf(null)
         override fun observeMatchesForDate(localDate: String): Flow<List<MatchEntity>> = flowOf(emptyList())
         override fun observeMatch(matchId: String): Flow<MatchEntity?> = flowOf(null)
+        override fun observeCollectedMatches(): Flow<List<MatchEntity>> = flowOf(emptyList())
+        override suspend fun updateMatchCollection(matchId: String, isCollected: Boolean) = Unit
         override suspend fun deleteAllFreePracticeDays() = Unit
         override suspend fun deleteAllMatches() = Unit
         override suspend fun deleteAllWatermarks() = Unit

@@ -77,6 +77,7 @@ interface EttCounterDao {
                         roundScores = if (preferDeltaScore) delta.roundScores else existing.roundScores,
                         startedAtMs = if (useExistingStart) existing.startedAtMs else delta.startedAtMs,
                         endedAtMs = maxOf(existing.endedAtMs, delta.endedAtMs),
+                        isCollected = existing.isCollected,
                         stats = existing.stats.mergeWith(delta.statsDelta),
                         pointWins = existing.pointWins.mergeWith(delta.pointWinsDelta),
                         shotWins = existing.shotWins.mergeWith(delta.shotWinsDelta),
@@ -697,6 +698,14 @@ interface EttCounterDao {
     // Streams a single multiplayer match entity by matchId.
     @Query("SELECT * FROM matches WHERE matchId = :matchId LIMIT 1")
     fun observeMatch(matchId: String): Flow<MatchEntity?>
+
+    // Streams all matches marked in the user's collection ordered from newest to oldest match time.
+    @Query("SELECT * FROM matches WHERE isCollected = 1 ORDER BY startedAtMs DESC")
+    fun observeCollectedMatches(): Flow<List<MatchEntity>>
+
+    // Updates whether a specific match is marked in the user's collection.
+    @Query("UPDATE matches SET isCollected = :isCollected WHERE matchId = :matchId")
+    suspend fun updateMatchCollection(matchId: String, isCollected: Boolean)
 
     // Deletes all stored free-practice day rows.
     @Query("DELETE FROM free_practice_days")

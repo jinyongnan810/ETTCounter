@@ -58,6 +58,8 @@ import com.ettcounter.common.ui.AppUpdateUiState
 import com.ettcounter.common.ui.appUpdateSettingsStatusText
 import com.ettcounter.common.ui.COLLAPSED_LIST_LIMIT
 import com.ettcounter.common.ui.CalendarLegend
+import com.ettcounter.common.ui.CollectionContent
+import com.ettcounter.common.ui.CollectionUiState
 import com.ettcounter.common.ui.ConnectionHelpDialog
 import com.ettcounter.common.ui.ConnectionStatusBanner
 import com.ettcounter.common.ui.ConnectionStatusPill
@@ -101,6 +103,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val todayState by viewModel.todayState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val history by viewModel.historyState.collectAsStateWithLifecycle()
+    val collectionState by viewModel.collectionState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
     val ipSetupDismissed by viewModel.ipSetupDismissed.collectAsStateWithLifecycle()
@@ -112,6 +115,7 @@ fun MainScreen(viewModel: MainViewModel) {
         todayState = todayState,
         selectedTab = selectedTab,
         history = history,
+        collectionState = collectionState,
         isSyncing = isSyncing,
         diagnosticsDismissed = diagnosticsDismissed,
         ipSetupDismissed = ipSetupDismissed,
@@ -126,6 +130,9 @@ fun MainScreen(viewModel: MainViewModel) {
         onNextPeriod = viewModel::selectNextPeriod,
         onSelectPeriodKey = viewModel::selectPeriodByKey,
         onSelectHistoryActivity = viewModel::selectActivity,
+        onSelectCollectionActivity = viewModel::selectCollectionActivity,
+        onToggleMatchCollection = viewModel::toggleMatchCollection,
+        onRemoveFromCollection = { matchId -> viewModel.setMatchCollection(matchId, false) },
         onClearAllHistory = viewModel::clearAllHistory,
         onCheckForUpdates = viewModel::checkForUpdatesNow
     )
@@ -153,6 +160,7 @@ internal fun MainScreenContent(
     selectedTab: MainTab,
     history: HistoryUiState,
     isSyncing: Boolean,
+    collectionState: CollectionUiState = CollectionUiState(),
     diagnosticsDismissed: Boolean = false,
     ipSetupDismissed: Boolean = false,
     appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
@@ -173,6 +181,9 @@ internal fun MainScreenContent(
     onNextPeriod: () -> Unit = {},
     onSelectPeriodKey: (String) -> Unit = {},
     onSelectHistoryActivity: (DayActivitySelection?) -> Unit = {},
+    onSelectCollectionActivity: (DayActivitySelection?) -> Unit = {},
+    onToggleMatchCollection: (String) -> Unit = {},
+    onRemoveFromCollection: (String) -> Unit = {},
     onClearAllHistory: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {}
 ) {
@@ -186,7 +197,11 @@ internal fun MainScreenContent(
             showSettings = false
         }
     }
-    val activeActivity = if (selectedTab == MainTab.TODAY) todayState.selectedActivity else history.selectedActivity
+    val activeActivity = when (selectedTab) {
+        MainTab.TODAY -> todayState.selectedActivity
+        MainTab.HISTORY -> history.selectedActivity
+        MainTab.COLLECTION -> collectionState.selectedActivity
+    }
     val underlyingScrollFraction = if (activeActivity == null) scrollFraction else 0f
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -239,6 +254,13 @@ internal fun MainScreenContent(
                         onSelectActivity = onSelectHistoryActivity,
                         onShowWinRateHelp = { showWinRateHelp = true }
                     )
+                    MainTab.COLLECTION -> CollectionContent(
+                        matches = collectionState.matches,
+                        statusBanner = statusBanner,
+                        scrollFraction = underlyingScrollFraction,
+                        onSelectMatch = { onSelectCollectionActivity(DayActivitySelection.Match(it)) },
+                        onRemoveFromCollection = onRemoveFromCollection
+                    )
                 }
             }
         }
@@ -254,11 +276,29 @@ internal fun MainScreenContent(
                 modifier = Modifier.fillMaxSize(),
                 color = EttColors.Background
             ) {
-                val freePractice = if (sourceTab == MainTab.TODAY) todayState.freePractice else history.freePracticeForSelectedDay
-                val match = if (sourceTab == MainTab.TODAY) todayState.selectedMatchSummary else history.selectedMatchSummary
-                val winRates = if (sourceTab == MainTab.TODAY) todayState.selectedMatchWinRates else history.selectedMatchWinRates
+                val (freePractice, match, winRates) = when (sourceTab) {
+                    MainTab.TODAY -> Triple(
+                        todayState.freePractice,
+                        todayState.selectedMatchSummary,
+                        todayState.selectedMatchWinRates
+                    )
+                    MainTab.HISTORY -> Triple(
+                        history.freePracticeForSelectedDay,
+                        history.selectedMatchSummary,
+                        history.selectedMatchWinRates
+                    )
+                    MainTab.COLLECTION -> Triple(
+                        null,
+                        collectionState.selectedMatchSummary,
+                        collectionState.selectedMatchWinRates
+                    )
+                }
                 val clearSelection = {
-                    if (sourceTab == MainTab.TODAY) onSelectTodayActivity(null) else onSelectHistoryActivity(null)
+                    when (sourceTab) {
+                        MainTab.TODAY -> onSelectTodayActivity(null)
+                        MainTab.HISTORY -> onSelectHistoryActivity(null)
+                        MainTab.COLLECTION -> onSelectCollectionActivity(null)
+                    }
                 }
                 when (selected) {
                     is DayActivitySelection.FreePractice -> FreePracticeDetailView(
@@ -281,7 +321,8 @@ internal fun MainScreenContent(
                         initialMatchPov = initialMatchPov,
                         scrollFraction = scrollFraction,
                         onBack = clearSelection,
-                        onShowWinRateHelp = { showWinRateHelp = true }
+                        onShowWinRateHelp = { showWinRateHelp = true },
+                        onToggleCollection = { onToggleMatchCollection(selected.matchId) }
                     )
                 }
             }

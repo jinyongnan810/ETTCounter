@@ -103,6 +103,10 @@ final class ETTCounterStore {
     /// Aggregated match shot win rates for `resolvedPeriodKey`.
     var matchShotWinRates: MatchShotWinRateSummary = .empty
 
+    // Collection State
+    /// Starred matches ordered newest-first by match start time.
+    var collectionMatches: [MatchSummaryRow] = []
+
     // Cached raw records in memory for fast reactive aggregation
     /// Cached SwiftData free-practice day records.
     private var cachedFreePracticeRecords: [FreePracticeDayRecord] = []
@@ -422,6 +426,23 @@ final class ETTCounterStore {
         cachedMatchRecords.first(where: { $0.matchId == matchId })?.toSummaryRow()
     }
 
+    /// Toggles whether a match is marked in the user's Collection.
+    func toggleMatchCollection(matchId: String) {
+        guard let record = cachedMatchRecords.first(where: { $0.matchId == matchId }) else { return }
+        record.isCollected.toggle()
+        try? modelContext.save()
+        recomputeProjections()
+    }
+
+    /// Sets an explicit Collection membership state for a match (idempotent for swipe-to-remove).
+    func setMatchCollection(matchId: String, isCollected: Bool) {
+        guard let record = cachedMatchRecords.first(where: { $0.matchId == matchId }) else { return }
+        guard record.isCollected != isCollected else { return }
+        record.isCollected = isCollected
+        try? modelContext.save()
+        recomputeProjections()
+    }
+
     // MARK: - Persistence Mutations
 
     /// Loads all persisted log-file watermarks ordered oldest-first by file start timestamp.
@@ -634,6 +655,11 @@ final class ETTCounterStore {
         } else {
             matchShotWinRates = .empty
         }
+
+        // Step 5: Project starred matches for the Collection tab (newest match first).
+        collectionMatches = cachedMatchRecords
+            .filter(\.isCollected)
+            .map { $0.toSummaryRow() }
     }
 
     /// Temporary accumulator used while grouping records into period buckets.

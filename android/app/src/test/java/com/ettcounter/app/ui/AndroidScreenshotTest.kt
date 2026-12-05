@@ -52,7 +52,8 @@ class AndroidScreenshotTest {
         ScreenshotSpec("03_phone_unreachable_diagnostics.png") { PhoneUnreachableDiagnosticsPreview() },
         ScreenshotSpec("04_phone_history_day.png") { PhoneHistoryDayPreview() },
         ScreenshotSpec("05_phone_match_detail.png") { PhoneMatchDetailPreview() },
-        ScreenshotSpec("06_phone_settings_modal.png") { PhoneSettingsModalPreview() }
+        ScreenshotSpec("06_phone_settings_modal.png") { PhoneSettingsModalPreview() },
+        ScreenshotSpec("09_phone_collection.png") { PhoneCollectionPreview() }
     )
 
     private val foldableSpecs = listOf(

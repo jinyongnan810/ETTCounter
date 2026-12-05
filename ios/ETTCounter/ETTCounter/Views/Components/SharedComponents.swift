@@ -227,6 +227,22 @@ struct ConnectionStatusBanner: View {
     /// Callback opening Settings when the user taps Edit IP.
     let onOpenSettings: () -> Void
 
+    /// Returns true when a setup, diagnostic, or sync-progress banner should currently be rendered.
+    static func isVisible(for store: ETTCounterStore) -> Bool {
+        switch store.connectionState {
+        case .hostNotConfigured:
+            !store.ipSetupDismissed
+        case .localNetworkDenied:
+            !store.isSyncing && !store.localNetworkDeniedDismissed
+        case .unreachable, .noLogsFound:
+            !store.isSyncing && !store.diagnosticsDismissed
+        case .syncing:
+            true
+        case .idle, .synced:
+            false
+        }
+    }
+
     /// Renders the appropriate status card or progress pill for `store.connectionState`.
     var body: some View {
         switch store.connectionState {

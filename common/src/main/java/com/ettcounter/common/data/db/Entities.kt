@@ -475,7 +475,8 @@ data class FreePracticeDayEntity(
         Index("localWeek"),
         Index("localMonth"),
         Index("startedAtMs"),
-        Index("opponentName")
+        Index("opponentName"),
+        Index("isCollected")
     ]
 )
 data class MatchEntity(
@@ -507,6 +508,8 @@ data class MatchEntity(
     val startedAtMs: Long,
     // Match end or latest update timestamp in epoch milliseconds.
     val endedAtMs: Long,
+    // Whether the user marked this match as saved in their collection.
+    val isCollected: Boolean = false,
     // Local player's aggregated shot, speed, spin, category, and rally-length metrics.
     @Embedded val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
     // Local player's point-level serve, receive, fault, and rally-length win metrics.

@@ -202,6 +202,22 @@
         }
       }
     },
+    "action_remove_from_collection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
+          }
+        }
+      }
+    },
     "action_retry" : {
       "localizations" : {
         "en" : {
@@ -492,6 +508,22 @@
         }
       }
     },
+    "cd_add_to_collection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to collection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクションに追加"
+          }
+        }
+      }
+    },
     "cd_back" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -601,6 +633,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の期間"
+          }
+        }
+      }
+    },
+    "cd_remove_from_collection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from collection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクションから削除"
           }
         }
       }
@@ -1053,6 +1101,22 @@
         }
       }
     },
+    "empty_collection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No starred matches yet. Open any match and tap the star icon to add it here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクションに登録された試合はまだありません。試合詳細を開いて星アイコンをタップすると追加できます。"
+          }
+        }
+      }
+    },
     "empty_day_activity" : {
       "localizations" : {
         "en" : {
@@ -1405,6 +1469,22 @@
         }
       }
     },
+    "match_date_time_format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yyyy-MM-dd HH:mm"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yyyy-MM-dd HH:mm"
+          }
+        }
+      }
+    },
     "match_detail_date_format" : {
       "localizations" : {
         "en" : {
@@ -1522,13 +1602,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LOSS %1$lld–%2$lld"
+            "value" : "%1$lld–%2$lld"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "敗北 %1$lld–%2$lld"
+            "value" : "%1$lld–%2$lld"
           }
         }
       }
@@ -1554,13 +1634,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WIN %1$lld–%2$lld"
+            "value" : "%1$lld–%2$lld"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "勝利 %1$lld–%2$lld"
+            "value" : "%1$lld–%2$lld"
           }
         }
       }
@@ -2185,6 +2265,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@: %2$lld (%3$lld%%)"
+          }
+        }
+      }
+    },
+    "section_collection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクション (%1$lld)"
           }
         }
       }
@@ -2939,6 +3035,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "サーブ %1$lld · ラリー %2$lld"
+          }
+        }
+      }
+    },
+    "tab_collection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクション"
           }
         }
       }

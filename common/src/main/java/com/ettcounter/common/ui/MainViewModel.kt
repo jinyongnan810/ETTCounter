@@ -47,7 +47,9 @@ enum class MainTab(
     // Today's cumulative shot summary, practice, and matches view.
     TODAY(R.string.tab_today),
     // Historical period breakdown, charts, daily practice, and match drill-down view.
-    HISTORY(R.string.tab_history)
+    HISTORY(R.string.tab_history),
+    // Simple list of user-starred matches saved to the collection.
+    COLLECTION(R.string.tab_collection)
 }
 
 // Combined UI state backing the Today tab.
@@ -137,6 +139,18 @@ data class HistoryUiState(
     val matchShotWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY
 )
 
+// Combined UI state backing the Collection tab.
+data class CollectionUiState(
+    // Starred matches ordered newest-first by match start time.
+    val matches: List<MatchSummaryRow> = emptyList(),
+    // Currently opened match in the Collection tab, or null when viewing the list.
+    val selectedActivity: DayActivitySelection? = null,
+    // Summary row for the currently opened collection match, if any.
+    val selectedMatchSummary: MatchSummaryRow? = null,
+    // Shot winrates for the currently opened collection match.
+    val selectedMatchWinRates: MatchShotWinRateSummary = MatchShotWinRateSummary.EMPTY
+)
+
 // AndroidViewModel exposing sync status, today/historical stats streams, and user actions.
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -167,6 +181,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
     // Mutable state backing the currently drilled-down activity on the Today tab.
     private val _todaySelectedActivity = MutableStateFlow<DayActivitySelection?>(null)
+    // Mutable state backing the currently drilled-down match on the Collection tab.
+    private val _collectionSelectedActivity = MutableStateFlow<DayActivitySelection?>(null)
 
     // Live stream of today's persisted rally, serve, and match totals.
     private val todayStatsFlow: Flow<PeriodCountStats?> = _todayDateKey.flatMapLatest { dateKey ->
@@ -208,6 +224,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             selectedMatchWinRates = selectedMatch?.localWinRates ?: MatchShotWinRateSummary.EMPTY
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
+
+    // Live stream of starred matches ordered newest-first by match start time.
+    private val collectedMatchesFlow: Flow<List<MatchSummaryRow>> = dao.observeCollectedMatches().map { list ->
+        list.map(MatchSummaryRow::fromEntity)
+    }
+
+    // Live stream of the currently opened Collection match so unmarking inside detail keeps it visible.
+    private val selectedCollectionMatchFlow: Flow<MatchSummaryRow?> = _collectionSelectedActivity.flatMapLatest { sel ->
+        val matchId = (sel as? DayActivitySelection.Match)?.matchId
+        if (matchId != null) {
+            dao.observeMatch(matchId).map { it?.let(MatchSummaryRow::fromEntity) }
+        } else {
+            flowOf(null)
+        }
+    }
+
+    // Combined StateFlow supplying all data needed by the Collection tab.
+    val collectionState: StateFlow<CollectionUiState> = combine(
+        collectedMatchesFlow,
+        _collectionSelectedActivity,
+        selectedCollectionMatchFlow
+    ) { matches, selectedActivity, selectedMatch ->
+        CollectionUiState(
+            matches = matches,
+            selectedActivity = selectedActivity,
+            selectedMatchSummary = selectedMatch,
+            selectedMatchWinRates = selectedMatch?.localWinRates ?: MatchShotWinRateSummary.EMPTY
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionUiState())
 
     // Mutable state backing the active navigation tab.
     private val _selectedTab = MutableStateFlow(MainTab.TODAY)
@@ -468,6 +513,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedActivity.value = activity
     }
 
+    // Opens a Collection match drill-down, or clears it when null is passed.
+    fun selectCollectionActivity(activity: DayActivitySelection?) {
+        _collectionSelectedActivity.value = activity
+    }
+
+    // Toggles whether a match is marked in the user's Collection.
+    fun toggleMatchCollection(matchId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = dao.getMatch(matchId) ?: return@launch
+            dao.updateMatchCollection(matchId = matchId, isCollected = !existing.isCollected)
+        }
+    }
+
+    // Sets an explicit Collection membership state for a match (idempotent for swipe-to-remove).
+    fun setMatchCollection(matchId: String, isCollected: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.updateMatchCollection(matchId = matchId, isCollected = isCollected)
+        }
+    }
+
     // Triggers a foreground sync and throttled update check once initial persisted endpoint configuration has loaded.
     fun onForeground() {
         refreshInstallPermissionOnResume()
@@ -640,6 +705,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _todaySelectedActivity.value = null
         _selectedPeriodKey.value = null
         _selectedActivity.value = null
+        _collectionSelectedActivity.value = null
         val previousJob: Job?
         val toCancel: Job?
         val generation: Long

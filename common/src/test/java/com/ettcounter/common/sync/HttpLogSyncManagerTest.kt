@@ -629,6 +629,10 @@ class HttpLogSyncManagerTest {
         override fun observeFreePracticeDay(localDate: String): Flow<FreePracticeDayEntity?> = flowOf(null)
         override fun observeMatchesForDate(localDate: String): Flow<List<MatchEntity>> = flowOf(emptyList())
         override fun observeMatch(matchId: String): Flow<MatchEntity?> = flowOf(null)
+        override fun observeCollectedMatches(): Flow<List<MatchEntity>> = flowOf(emptyList())
+        override suspend fun updateMatchCollection(matchId: String, isCollected: Boolean) {
+            matches[matchId]?.let { matches[matchId] = it.copy(isCollected = isCollected) }
+        }
         override suspend fun deleteAllFreePracticeDays() = freePracticeDays.clear()
         override suspend fun deleteAllMatches() = matches.clear()
         override suspend fun deleteAllWatermarks() = watermarks.clear()

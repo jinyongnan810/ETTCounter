@@ -304,3 +304,18 @@ fun WinRateHelpModalBottomPreview() {
         )
     }
 }
+
+@PreviewEnJp
+@Composable
+fun CollectionPreview() {
+    EttCounterTheme {
+        MainScreenContent(
+            connectionState = PreviewSampleData.syncedState,
+            todayState = PreviewSampleData.todayUiState,
+            selectedTab = MainTab.COLLECTION,
+            history = PreviewSampleData.historyDayUiState,
+            collectionState = PreviewSampleData.collectionUiState,
+            isSyncing = false
+        )
+    }
+}

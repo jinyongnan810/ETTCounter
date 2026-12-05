@@ -347,6 +347,8 @@ nonisolated enum MainTab: String, CaseIterable, Identifiable, Sendable {
     case today
     /// Historical trends, calendar heatmap, and multi-period stats.
     case history
+    /// Simple list of user-starred matches saved to the collection.
+    case collection
 
     /// Stable identifier matching the enum raw value.
     var id: String { rawValue }
@@ -356,6 +358,7 @@ nonisolated enum MainTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .today: String(localized: "tab_today")
         case .history: String(localized: "tab_history")
+        case .collection: String(localized: "tab_collection")
         }
     }
 
@@ -364,6 +367,7 @@ nonisolated enum MainTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .today: "calendar"
         case .history: "chart.bar.fill"
+        case .collection: "star.fill"
         }
     }
 }

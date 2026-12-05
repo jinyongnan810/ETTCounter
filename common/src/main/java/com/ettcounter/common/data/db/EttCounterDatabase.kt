@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 // Room database definition holding ingested file watermarks, daily free-practice summaries, and match summaries.
 @Database(
@@ -12,18 +14,26 @@ import androidx.room.RoomDatabase
         FreePracticeDayEntity::class,
         MatchEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {
     // Provides the DAO used for all database queries and writes.
     abstract fun dao(): EttCounterDao
 
-    // Holds the singleton database instance.
+    // Holds the singleton database instance and schema migrations.
     companion object {
         // Cached thread-safe singleton reference to the database.
         @Volatile
         private var INSTANCE: EttCounterDatabase? = null
+
+        // Migrates schema v7 to v8 by adding the match collection flag and its index.
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE matches ADD COLUMN isCollected INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_matches_isCollected` ON `matches` (`isCollected`)")
+            }
+        }
 
         // Returns the singleton EttCounterDatabase, building it lazily if needed.
         fun getInstance(context: Context): EttCounterDatabase {
@@ -33,6 +43,7 @@ abstract class EttCounterDatabase : RoomDatabase() {
                     EttCounterDatabase::class.java,
                     "ettcounter.db"
                 )
+                    .addMigrations(MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

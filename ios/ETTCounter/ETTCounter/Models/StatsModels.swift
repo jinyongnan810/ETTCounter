@@ -1297,6 +1297,8 @@ nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
     let startedAtMs: Int64
     /// Match end time in epoch milliseconds.
     let endedAtMs: Int64
+    /// Whether this match is marked in the user's collection.
+    let isCollected: Bool
     /// Local player shot statistics.
     let stats: SessionStats
     /// Opponent shot statistics.

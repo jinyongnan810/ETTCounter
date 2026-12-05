@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +77,8 @@ import com.ettcounter.common.ui.AppUpdateUiState
 import com.ettcounter.common.ui.appUpdateSettingsStatusText
 import com.ettcounter.common.ui.COLLAPSED_LIST_LIMIT
 import com.ettcounter.common.ui.CalendarLegend
+import com.ettcounter.common.ui.CollectionContent
+import com.ettcounter.common.ui.CollectionUiState
 import com.ettcounter.common.ui.ConnectionHelpDialog
 import com.ettcounter.common.ui.ConnectionStatusBanner
 import com.ettcounter.common.ui.ConnectionStatusPill
@@ -128,6 +131,7 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
     val todayState by viewModel.todayState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val history by viewModel.historyState.collectAsStateWithLifecycle()
+    val collectionState by viewModel.collectionState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val questHostInput by viewModel.questHostInput.collectAsStateWithLifecycle()
     val resolvedEndpointDisplay by viewModel.resolvedEndpointDisplay.collectAsStateWithLifecycle()
@@ -141,6 +145,7 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
         todayState = todayState,
         selectedTab = selectedTab,
         history = history,
+        collectionState = collectionState,
         isSyncing = isSyncing,
         questHostInput = questHostInput,
         resolvedEndpointDisplay = resolvedEndpointDisplay,
@@ -158,6 +163,9 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
         onNextPeriod = viewModel::selectNextPeriod,
         onSelectPeriodKey = viewModel::selectPeriodByKey,
         onSelectHistoryActivity = viewModel::selectActivity,
+        onSelectCollectionActivity = viewModel::selectCollectionActivity,
+        onToggleMatchCollection = viewModel::toggleMatchCollection,
+        onRemoveFromCollection = { matchId -> viewModel.setMatchCollection(matchId, false) },
         onClearAllHistory = viewModel::clearAllHistory,
         onCheckForUpdates = viewModel::checkForUpdatesNow
     )
@@ -185,6 +193,7 @@ internal fun AndroidMainScreenContent(
     selectedTab: MainTab,
     history: HistoryUiState,
     isSyncing: Boolean,
+    collectionState: CollectionUiState = CollectionUiState(),
     questHostInput: String = "",
     resolvedEndpointDisplay: String? = null,
     diagnosticsDismissed: Boolean = false,
@@ -208,6 +217,9 @@ internal fun AndroidMainScreenContent(
     onNextPeriod: () -> Unit = {},
     onSelectPeriodKey: (String) -> Unit = {},
     onSelectHistoryActivity: (DayActivitySelection?) -> Unit = {},
+    onSelectCollectionActivity: (DayActivitySelection?) -> Unit = {},
+    onToggleMatchCollection: (String) -> Unit = {},
+    onRemoveFromCollection: (String) -> Unit = {},
     onClearAllHistory: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {}
 ) {
@@ -233,7 +245,11 @@ internal fun AndroidMainScreenContent(
             else -> WindowLayoutTier.EXPANDED
         }
         val useNavigationRail = layoutTier != WindowLayoutTier.COMPACT
-        val activeActivity = if (selectedTab == MainTab.TODAY) todayState.selectedActivity else history.selectedActivity
+        val activeActivity = when (selectedTab) {
+            MainTab.TODAY -> todayState.selectedActivity
+            MainTab.HISTORY -> history.selectedActivity
+            MainTab.COLLECTION -> collectionState.selectedActivity
+        }
         val underlyingScrollFraction = if (activeActivity == null) scrollFraction else 0f
 
         val statusBanner: @Composable () -> Unit = {
@@ -287,6 +303,13 @@ internal fun AndroidMainScreenContent(
                                 onSelectPeriodKey = onSelectPeriodKey,
                                 onSelectActivity = onSelectHistoryActivity,
                                 onShowWinRateHelp = { showWinRateHelp = true }
+                            )
+                            MainTab.COLLECTION -> CollectionContent(
+                                matches = collectionState.matches,
+                                statusBanner = statusBanner,
+                                scrollFraction = underlyingScrollFraction,
+                                onSelectMatch = { onSelectCollectionActivity(DayActivitySelection.Match(it)) },
+                                onRemoveFromCollection = onRemoveFromCollection
                             )
                         }
                     }
@@ -355,39 +378,48 @@ internal fun AndroidMainScreenContent(
                 modifier = Modifier.fillMaxSize(),
                 color = EttColors.Background
             ) {
-                if (sourceTab == MainTab.TODAY) {
-                    ActivityDetailHost(
-                        selected = selected,
-                        freePractice = todayState.freePractice,
-                        match = todayState.selectedMatchSummary,
-                        winRates = todayState.selectedMatchWinRates,
-                        statusBanner = statusBanner,
-                        isSyncing = isSyncing,
-                        onSyncNow = onSyncNow,
-                        initialWinRateTab = initialWinRateTab,
-                        initialMatchPov = initialMatchPov,
-                        scrollFraction = scrollFraction,
-                        showBackButton = true,
-                        onBack = { onSelectTodayActivity(null) },
-                        onShowWinRateHelp = { showWinRateHelp = true }
+                val (freePractice, match, winRates) = when (sourceTab) {
+                    MainTab.TODAY -> Triple(
+                        todayState.freePractice,
+                        todayState.selectedMatchSummary,
+                        todayState.selectedMatchWinRates
                     )
-                } else {
-                    ActivityDetailHost(
-                        selected = selected,
-                        freePractice = history.freePracticeForSelectedDay,
-                        match = history.selectedMatchSummary,
-                        winRates = history.selectedMatchWinRates,
-                        statusBanner = statusBanner,
-                        isSyncing = isSyncing,
-                        onSyncNow = onSyncNow,
-                        initialWinRateTab = initialWinRateTab,
-                        initialMatchPov = initialMatchPov,
-                        scrollFraction = scrollFraction,
-                        showBackButton = true,
-                        onBack = { onSelectHistoryActivity(null) },
-                        onShowWinRateHelp = { showWinRateHelp = true }
+                    MainTab.HISTORY -> Triple(
+                        history.freePracticeForSelectedDay,
+                        history.selectedMatchSummary,
+                        history.selectedMatchWinRates
+                    )
+                    MainTab.COLLECTION -> Triple(
+                        null,
+                        collectionState.selectedMatchSummary,
+                        collectionState.selectedMatchWinRates
                     )
                 }
+                val clearSelection = {
+                    when (sourceTab) {
+                        MainTab.TODAY -> onSelectTodayActivity(null)
+                        MainTab.HISTORY -> onSelectHistoryActivity(null)
+                        MainTab.COLLECTION -> onSelectCollectionActivity(null)
+                    }
+                }
+                ActivityDetailHost(
+                    selected = selected,
+                    freePractice = freePractice,
+                    match = match,
+                    winRates = winRates,
+                    statusBanner = statusBanner,
+                    isSyncing = isSyncing,
+                    onSyncNow = onSyncNow,
+                    initialWinRateTab = initialWinRateTab,
+                    initialMatchPov = initialMatchPov,
+                    scrollFraction = scrollFraction,
+                    showBackButton = true,
+                    onBack = clearSelection,
+                    onShowWinRateHelp = { showWinRateHelp = true },
+                    onToggleCollection = (selected as? DayActivitySelection.Match)?.let { sel ->
+                        { onToggleMatchCollection(sel.matchId) }
+                    }
+                )
             }
         }
         if (LocalInspectionMode.current || LocalInlineModalOverlay.current) {
@@ -518,6 +550,7 @@ private fun AndroidBottomNavigationBar(
                 val icon = when (tab) {
                     MainTab.TODAY -> Icons.Default.Today
                     MainTab.HISTORY -> Icons.Default.BarChart
+                    MainTab.COLLECTION -> Icons.Default.Star
                 }
                 NavigationBarItem(
                     selected = selected,
@@ -563,6 +596,7 @@ private fun AndroidNavigationRail(
             val icon = when (tab) {
                 MainTab.TODAY -> Icons.Default.Today
                 MainTab.HISTORY -> Icons.Default.BarChart
+                MainTab.COLLECTION -> Icons.Default.Star
             }
             NavigationRailItem(
                 selected = selected,
@@ -1048,7 +1082,8 @@ private fun ActivityDetailHost(
     scrollFraction: Float,
     showBackButton: Boolean,
     onBack: () -> Unit,
-    onShowWinRateHelp: () -> Unit
+    onShowWinRateHelp: () -> Unit,
+    onToggleCollection: (() -> Unit)? = null
 ) {
     when (selected) {
         is DayActivitySelection.FreePractice -> FreePracticeDetailView(
@@ -1073,7 +1108,8 @@ private fun ActivityDetailHost(
             scrollFraction = scrollFraction,
             showBackButton = showBackButton,
             onBack = onBack,
-            onShowWinRateHelp = onShowWinRateHelp
+            onShowWinRateHelp = onShowWinRateHelp,
+            onToggleCollection = onToggleCollection
         )
     }
 }

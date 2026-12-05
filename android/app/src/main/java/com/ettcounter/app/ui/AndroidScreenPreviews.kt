@@ -154,3 +154,20 @@ fun TabletMasterDetailMatchPreview() {
         )
     }
 }
+
+@PreviewPhoneEnJp
+@Composable
+fun PhoneCollectionPreview() {
+    EttCounterTheme {
+        AndroidMainScreenContent(
+            connectionState = PreviewSampleData.syncedState,
+            todayState = PreviewSampleData.todayUiState,
+            selectedTab = MainTab.COLLECTION,
+            history = PreviewSampleData.historyDayUiState,
+            collectionState = PreviewSampleData.collectionUiState,
+            isSyncing = false,
+            questHostInput = "192.168.1.45",
+            resolvedEndpointDisplay = "192.168.1.45:8090"
+        )
+    }
+}

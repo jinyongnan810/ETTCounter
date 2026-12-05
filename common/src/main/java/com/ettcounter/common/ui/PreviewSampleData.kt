@@ -415,6 +415,7 @@ object PreviewSampleData {
             roundScores = "11-8, 11-9",
             startedAtMs = BASE_TIME_MS + 3_000_000L,
             endedAtMs = BASE_TIME_MS + 3_720_000L,
+            isCollected = true,
             stats = sampleMatchSessionStats,
             opponentStats = sampleOpponentStats,
             localWinRates = MatchShotWinRateSummary.fromAggregates(
@@ -468,6 +469,7 @@ object PreviewSampleData {
             roundScores = "11-6, 11-7",
             startedAtMs = BASE_TIME_MS,
             endedAtMs = BASE_TIME_MS + 660_000L,
+            isCollected = true,
             stats = sampleMatchSessionStats.copy(
                 totalRallyShots = 94,
                 forehandCount = 46,
@@ -534,6 +536,10 @@ object PreviewSampleData {
         stats = todayStats,
         freePractice = todayFreePractice,
         matches = todayMatches
+    )
+
+    val collectionUiState = CollectionUiState(
+        matches = todayMatches.filter { it.isCollected }
     )
 
     val todayMatchDetailUiState = todayUiState.copy(

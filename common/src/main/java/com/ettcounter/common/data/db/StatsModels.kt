@@ -247,6 +247,8 @@ data class MatchSummaryRow(
     val startedAtMs: Long,
     // Match end time in epoch milliseconds.
     val endedAtMs: Long,
+    // Whether this match is marked in the user's collection.
+    val isCollected: Boolean = false,
     // Local player's aggregated shot & rally metrics.
     val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
     // Opponent's aggregated shot & rally metrics.
@@ -286,6 +288,7 @@ data class MatchSummaryRow(
             roundScores = entity.roundScores,
             startedAtMs = entity.startedAtMs,
             endedAtMs = entity.endedAtMs,
+            isCollected = entity.isCollected,
             stats = entity.stats,
             opponentStats = entity.opponentStats,
             localWinRates = MatchShotWinRateSummary.fromAggregates(

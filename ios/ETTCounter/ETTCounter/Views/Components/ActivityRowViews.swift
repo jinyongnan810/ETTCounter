@@ -97,12 +97,14 @@ struct FreePracticeCardRow: View {
 struct MatchCardRow: View {
     /// Match summary row rendered in the activity list.
     let match: MatchSummaryRow
+    /// Displays local calendar date alongside start time when true.
+    var showDate: Bool = false
 
-    /// Formatted start time string for the match.
+    /// Formatted start time (or date + time) string for the match.
     private var timeText: String {
         let fmt = DateFormatter()
         fmt.locale = Locale.current
-        fmt.dateFormat = L10n.string("match_time_format")
+        fmt.dateFormat = L10n.string(showDate ? "match_date_time_format" : "match_time_format")
         return fmt.string(from: Date(timeIntervalSince1970: Double(match.startedAtMs) / 1000.0))
     }
 
@@ -134,7 +136,7 @@ struct MatchCardRow: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                if showDate {
                     Text(timeText)
                         .font(.caption)
                         .foregroundStyle(EttColors.textSecondary)
@@ -144,6 +146,18 @@ struct MatchCardRow: View {
                         .foregroundStyle(EttColors.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                } else {
+                    HStack(spacing: 6) {
+                        Text(timeText)
+                            .font(.caption)
+                            .foregroundStyle(EttColors.textSecondary)
+                            .fixedSize()
+                        Text(opponentTitle)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(EttColors.textPrimary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
 
                 HStack(spacing: 8) {

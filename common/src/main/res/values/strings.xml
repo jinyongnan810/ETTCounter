@@ -5,6 +5,7 @@
     <!-- Tabs & Navigation -->
     <string name="tab_today">Today</string>
     <string name="tab_history">History &amp; Stats</string>
+    <string name="tab_collection">Collection</string>
     <string name="cd_settings">Settings</string>
     <string name="cd_previous_period">Previous Period</string>
     <string name="cd_next_period">Next Period</string>
@@ -278,13 +279,19 @@
 
     <!-- Match Cards & Details -->
     <string name="match_time_format">HH:mm</string>
+    <string name="match_date_time_format">yyyy-MM-dd HH:mm</string>
     <string name="match_detail_date_format">yyyy-MM-dd HH:mm</string>
+    <string name="cd_add_to_collection">Add to collection</string>
+    <string name="cd_remove_from_collection">Remove from collection</string>
+    <string name="action_remove_from_collection">Remove</string>
+    <string name="section_collection">Collection (%1$d)</string>
+    <string name="empty_collection">No starred matches yet. Open any match and tap the star icon to add it here.</string>
     <string name="match_ranked_badge">Ranked</string>
     <string name="match_casual_badge">Casual</string>
     <string name="match_result_win">WIN</string>
     <string name="match_result_loss">LOSS</string>
-    <string name="match_result_win_sets">WIN %1$d–%2$d</string>
-    <string name="match_result_loss_sets">LOSS %1$d–%2$d</string>
+    <string name="match_result_win_sets">%1$d–%2$d</string>
+    <string name="match_result_loss_sets">%1$d–%2$d</string>
     <string name="match_result_incomplete">INCOMPLETE</string>
     <string name="match_score_dialog_title">Match Score</string>
     <string name="match_score_set_label">Set %1$d</string>

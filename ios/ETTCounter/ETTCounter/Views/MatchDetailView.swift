@@ -143,11 +143,14 @@ struct MatchDetailView: View {
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(EttColors.textPrimary)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                         Text(dateSubtitle(match))
                             .font(.caption2)
                             .foregroundStyle(EttColors.textSecondary)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                     }
+                    .layoutPriority(-1)
                 }
             }
             if let match {
@@ -158,11 +161,33 @@ struct MatchDetailView: View {
                         }
                     }
                     .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            store.toggleMatchCollection(matchId: match.matchId)
+                        } label: {
+                            Image(systemName: match.isCollected ? "star.fill" : "star")
+                                .foregroundStyle(match.isCollected ? EttColors.warning : EttColors.textSecondary)
+                        }
+                        .accessibilityLabel(
+                            L10n.string(match.isCollected ? "cd_remove_from_collection" : "cd_add_to_collection")
+                        )
+                    }
                 } else {
                     ToolbarItem(placement: .topBarTrailing) {
                         MatchResultCapsuleButton(match: match) {
                             showScoreSheet = true
                         }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            store.toggleMatchCollection(matchId: match.matchId)
+                        } label: {
+                            Image(systemName: match.isCollected ? "star.fill" : "star")
+                                .foregroundStyle(match.isCollected ? EttColors.warning : EttColors.textSecondary)
+                        }
+                        .accessibilityLabel(
+                            L10n.string(match.isCollected ? "cd_remove_from_collection" : "cd_add_to_collection")
+                        )
                     }
                 }
             }
@@ -207,11 +232,14 @@ private struct MatchResultCapsuleButton: View {
             Text(resultInfo.tag)
                 .font(.caption.weight(.heavy))
                 .foregroundStyle(resultInfo.color)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(Capsule().fill(resultInfo.color.opacity(0.16)))
                 .overlay(Capsule().strokeBorder(resultInfo.color.opacity(0.5), lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .fixedSize()
     }
 }
