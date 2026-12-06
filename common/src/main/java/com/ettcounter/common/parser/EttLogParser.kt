@@ -182,6 +182,8 @@ class EttLogParser(
     // Free practice toss-delimited rally state
     private var inFreePracticeRally: Boolean = false
     private var freePracticeRallyShots: Int = 0
+    // True once at least one local shot has been recorded in the open free-practice rally.
+    private var freePracticeHasLocalHit: Boolean = false
     private var freePracticeRallyWallTimeMs: Long = fileStartTimeMs
     private var inMirrorPractice: Boolean = false
     private var lastFreePracticeHitter: Hitter? = null
@@ -315,6 +317,10 @@ class EttLogParser(
                     "TableSideB" -> TableSide.SIDE_B
                     else -> TableSide.SPECTATOR
                 }
+                if (tableSide == TableSide.SPECTATOR && activeMatchId == null) {
+                    closeFreePracticeRally(afterWatermark)
+                    if (afterWatermark) currentRallyStreak = 0
+                }
             }
 
             line.contains("Model(") -> {
@@ -378,7 +384,9 @@ class EttLogParser(
                         pendingLocalPointResponse = null
                         isMatchPointDead = false
                         if (activeMatchId == null) {
-                            startFreePracticeRally(wallTimeMs, elapsedMs, afterWatermark)
+                            if (tableSide != TableSide.SPECTATOR) {
+                                startFreePracticeRally(wallTimeMs, elapsedMs, afterWatermark)
+                            }
                         } else if (pointLocalShots.isNotEmpty() ||
                             pointOpponentShots.isNotEmpty() ||
                             pointLocalHitCount > 0 ||
@@ -499,7 +507,9 @@ class EttLogParser(
                     confirmPendingLocalPointResponse(wallTimeMs, afterWatermark, force = false)
                     pendingLocalPointResponse = null
                     if (activeMatchId == null) {
-                        startFreePracticeRally(wallTimeMs, elapsedMs, afterWatermark)
+                        if (tableSide != TableSide.SPECTATOR) {
+                            startFreePracticeRally(wallTimeMs, elapsedMs, afterWatermark)
+                        }
                     } else {
                         isMatchPointDead = false
                         if (pointLocalShots.isEmpty() && pointLocalHitCount == 0 && pointOpponentHitCount == 0) {
@@ -667,15 +677,20 @@ class EttLogParser(
         serveSpinTier = ServeSpinTier.classify(topRevPerSec, sideRevPerSec)
     )
 
+    // Starts a new free-practice rally after closing any previously open rally.
     private fun startFreePracticeRally(wallTimeMs: Long, elapsedMs: Long, afterWatermark: Boolean) {
         if (activeMatchId != null) return
         closeFreePracticeRally(afterWatermark)
         inFreePracticeRally = true
         freePracticeRallyShots = 0
+        freePracticeHasLocalHit = false
         freePracticeRallyWallTimeMs = wallTimeMs
         lastFreePracticeHitter = null
         lastFreePracticeActivityElapsedMs = elapsedMs
         lastFreePracticeActivityWallTimeMs = wallTimeMs
+        if (afterWatermark) {
+            currentRallyStreak = 0
+        }
     }
 
     private fun checkFreePracticeIdleTimeout(wallTimeMs: Long, elapsedMs: Long) {
@@ -692,13 +707,15 @@ class EttLogParser(
         }
     }
 
+    // Commits the open free-practice rally if post-watermark and local-participated, then resets rally state.
     private fun closeFreePracticeRally(afterWatermark: Boolean) {
-        if (inFreePracticeRally && freePracticeRallyShots >= 1 && afterWatermark) {
+        if (inFreePracticeRally && freePracticeRallyShots >= 1 && freePracticeHasLocalHit && afterWatermark) {
             val buckets = TimeBucketFormatter.fromEpochMillis(freePracticeRallyWallTimeMs, zoneId)
             batchFreePracticeRallies.add(buckets to freePracticeRallyShots)
         }
         inFreePracticeRally = false
         freePracticeRallyShots = 0
+        freePracticeHasLocalHit = false
         lastFreePracticeHitter = null
         lastFreePracticeActivityElapsedMs = -1L
         lastFreePracticeActivityWallTimeMs = 0L
@@ -720,6 +737,7 @@ class EttLogParser(
             if (resp == "Reset") {
                 inFreePracticeRally = false
                 freePracticeRallyShots = 0
+                freePracticeHasLocalHit = false
                 lastFreePracticeHitter = null
                 lastFreePracticeActivityElapsedMs = -1L
                 lastFreePracticeActivityWallTimeMs = 0L
@@ -783,7 +801,7 @@ class EttLogParser(
 
             val playerIds = obj.optJSONArray("PlayerIds")
             val playerNames = obj.optJSONArray("PlayerNames")
-            val localIdx = resolveLocalSnapshotIndex(playerIds, playerNames)
+            val localIdx = resolveLocalSnapshotIndex(playerIds, playerNames) ?: return
             val oppIdx = if (localIdx == 0) 1 else 0
 
             val formattedRounds = mutableListOf<String>()
@@ -849,7 +867,8 @@ class EttLogParser(
         }
     }
 
-    private fun resolveLocalSnapshotIndex(playerIds: JSONArray?, playerNames: JSONArray?): Int {
+    // Resolves the local player's index (0 or 1) in Snapshot PlayerIds/PlayerNames, or null if excluded from the match.
+    private fun resolveLocalSnapshotIndex(playerIds: JSONArray?, playerNames: JSONArray?): Int? {
         if (playerIds != null && localPlayerId != null) {
             for (i in 0 until playerIds.length()) {
                 if (playerIds.optString(i) == localPlayerId) return i
@@ -859,6 +878,12 @@ class EttLogParser(
             for (i in 0 until playerNames.length()) {
                 if (playerNames.optString(i) == localPlayerName) return i
             }
+        }
+        val hasKnownLocal = localPlayerId != null || localPlayerName != null
+        val hasSnapshotPlayers = (playerIds != null && playerIds.length() > 0) ||
+            (playerNames != null && playerNames.length() > 0)
+        if (hasKnownLocal && hasSnapshotPlayers) {
+            return null
         }
         return 0
     }
@@ -985,20 +1010,35 @@ class EttLogParser(
         lastOppShotElapsedMs = elapsedMs
         lastOppShotFrame = frame
 
+        val matchId = activeMatchId
+        if (matchId == null) {
+            if (tableSide == TableSide.SPECTATOR) {
+                return
+            }
+            if (inFreePracticeRally && !freePracticeHasLocalHit && lastFreePracticeHitter == Hitter.OPPONENT) {
+                // Two remote players are rallying without local participation; discard and reset streak.
+                closeFreePracticeRally(afterWatermark)
+                if (afterWatermark) currentRallyStreak = 0
+                return
+            }
+            if (inFreePracticeRally && afterWatermark) {
+                currentRallyStreak += 1
+                if (freePracticeHasLocalHit && currentRallyStreak > bestRallyStreak) {
+                    bestRallyStreak = currentRallyStreak
+                }
+                if (vel.magnitude() >= 0.5f) {
+                    freePracticeRallyShots += 1
+                    lastFreePracticeHitter = Hitter.OPPONENT
+                    lastFreePracticeActivityElapsedMs = elapsedMs
+                    lastFreePracticeActivityWallTimeMs = wallTimeMs
+                }
+            }
+            return
+        }
+
         if (afterWatermark) {
             currentRallyStreak += 1
             if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
-        }
-
-        val matchId = activeMatchId
-        if (matchId == null) {
-            if (inFreePracticeRally && afterWatermark && vel.magnitude() >= 0.5f) {
-                freePracticeRallyShots += 1
-                lastFreePracticeHitter = Hitter.OPPONENT
-                lastFreePracticeActivityElapsedMs = elapsedMs
-                lastFreePracticeActivityWallTimeMs = wallTimeMs
-            }
-            return
         }
 
         val oppSide = when (tableSide) {
@@ -1090,6 +1130,7 @@ class EttLogParser(
                 freePracticeRallyShots += 1
             }
             freePracticeRallyShots += 1
+            freePracticeHasLocalHit = true
             lastFreePracticeHitter = Hitter.LOCAL
             lastFreePracticeActivityElapsedMs = elapsedMs
             lastFreePracticeActivityWallTimeMs = wallTimeMs
@@ -1208,6 +1249,14 @@ class EttLogParser(
                     matchObj.optString("AwayUserId") -> 1
                     else -> -1
                 }
+            }
+            // Ignore third-party matches in custom rooms when the local player is known and absent.
+            val knowsLocalPlayer = localPlayerId != null || localPlayerName != null
+            val hasMatchParticipants = players.length() > 0 ||
+                matchObj.optString("HomeUserId").isNotEmpty() ||
+                matchObj.optString("AwayUserId").isNotEmpty()
+            if (knowsLocalPlayer && hasMatchParticipants && localTeam < 0) {
+                return
             }
             val isLocalHome = when {
                 localPlayerId != null && matchObj.optString("HomeUserId") == localPlayerId -> true

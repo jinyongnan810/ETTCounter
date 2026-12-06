@@ -181,6 +181,8 @@ final nonisolated class EttLogParser {
     private var inFreePracticeRally: Bool = false
     /// Shot count accumulated in the open free-practice rally.
     private var freePracticeRallyShots: Int = 0
+    /// True once at least one local shot has been recorded in the open free-practice rally.
+    private var freePracticeHasLocalHit: Bool = false
     /// Start timestamp (epoch ms) of the open free-practice rally.
     private var freePracticeRallyWallTimeMs: Int64
     /// True when practicing against the Mirror AI activity (doubles local returns).
@@ -433,7 +435,12 @@ final nonisolated class EttLogParser {
             switch sideArg {
             case "TableSideA": tableSide = .sideA
             case "TableSideB": tableSide = .sideB
-            default: tableSide = .spectator
+            default:
+                tableSide = .spectator
+                if activeMatchId == nil {
+                    closeFreePracticeRally(afterWatermark: afterWatermark)
+                    if afterWatermark { currentRallyStreak = 0 }
+                }
             }
         } else if line.contains("Model(") {
             detectOpponentHandFromTrackable(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
@@ -483,7 +490,9 @@ final nonisolated class EttLogParser {
                 pendingLocalPointResponse = nil
                 isMatchPointDead = false
                 if activeMatchId == nil {
-                    startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
+                    if tableSide != .spectator {
+                        startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
+                    }
                 } else if !pointLocalShots.isEmpty || !pointOpponentShots.isEmpty || pointLocalHitCount > 0 || pointOpponentHitCount > 0 {
                     resetActivePointState(afterWatermark: afterWatermark)
                 }
@@ -584,7 +593,9 @@ final nonisolated class EttLogParser {
                 confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
                 pendingLocalPointResponse = nil
                 if activeMatchId == nil {
-                    startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
+                    if tableSide != .spectator {
+                        startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
+                    }
                 } else {
                     isMatchPointDead = false
                     if pointLocalShots.isEmpty, pointLocalHitCount == 0, pointOpponentHitCount == 0 {
@@ -759,10 +770,14 @@ final nonisolated class EttLogParser {
         closeFreePracticeRally(afterWatermark: afterWatermark)
         inFreePracticeRally = true
         freePracticeRallyShots = 0
+        freePracticeHasLocalHit = false
         freePracticeRallyWallTimeMs = wallTimeMs
         lastFreePracticeHitter = nil
         lastFreePracticeActivityElapsedMs = elapsedMs
         lastFreePracticeActivityWallTimeMs = wallTimeMs
+        if afterWatermark {
+            currentRallyStreak = 0
+        }
     }
 
     /// Closes an active free-practice rally when elapsed or wall time exceeds the idle timeout.
@@ -780,14 +795,15 @@ final nonisolated class EttLogParser {
         }
     }
 
-    /// Commits the open free-practice rally shot count if post-watermark and resets rally state.
+    /// Commits the open free-practice rally shot count if post-watermark and local-participated, then resets rally state.
     private func closeFreePracticeRally(afterWatermark: Bool) {
-        if inFreePracticeRally, freePracticeRallyShots >= 1, afterWatermark {
+        if inFreePracticeRally, freePracticeRallyShots >= 1, freePracticeHasLocalHit, afterWatermark {
             let buckets = TimeBucketFormatter.fromEpochMillis(freePracticeRallyWallTimeMs, timeZone: timeZone)
             batchFreePracticeRallies.append((buckets, freePracticeRallyShots))
         }
         inFreePracticeRally = false
         freePracticeRallyShots = 0
+        freePracticeHasLocalHit = false
         lastFreePracticeHitter = nil
         lastFreePracticeActivityElapsedMs = -1
         lastFreePracticeActivityWallTimeMs = 0
@@ -811,6 +827,7 @@ final nonisolated class EttLogParser {
             if resp == "Reset" {
                 inFreePracticeRally = false
                 freePracticeRallyShots = 0
+                freePracticeHasLocalHit = false
                 lastFreePracticeHitter = nil
                 lastFreePracticeActivityElapsedMs = -1
                 lastFreePracticeActivityWallTimeMs = 0
@@ -881,10 +898,10 @@ final nonisolated class EttLogParser {
         if matchId.isEmpty { return }
         guard let roundScoresArr = obj["RoundScores"] as? [[Any]], !roundScoresArr.isEmpty else { return }
 
-        // Step 2: Map array slot 0/1 to local vs opponent and tally sets won and cumulative points.
+        // Step 2: Map array slot 0/1 to local vs opponent, ignoring snapshots for matches without the local player.
         let playerIds = obj["PlayerIds"] as? [Any]
         let playerNames = obj["PlayerNames"] as? [Any]
-        let localIdx = resolveLocalSnapshotIndex(playerIds: playerIds, playerNames: playerNames)
+        guard let localIdx = resolveLocalSnapshotIndex(playerIds: playerIds, playerNames: playerNames) else { return }
         let oppIdx = localIdx == 0 ? 1 : 0
 
         var formattedRounds: [String] = []
@@ -947,8 +964,8 @@ final nonisolated class EttLogParser {
         }
     }
 
-    /// Finds the local player's index (0 or 1) inside Snapshot PlayerIds or PlayerNames arrays.
-    private func resolveLocalSnapshotIndex(playerIds: [Any]?, playerNames: [Any]?) -> Int {
+    /// Finds the local player's index (0 or 1) inside Snapshot PlayerIds/PlayerNames, or nil if the match excludes the local player.
+    private func resolveLocalSnapshotIndex(playerIds: [Any]?, playerNames: [Any]?) -> Int? {
         if let playerIds, let localPlayerId {
             for (idx, val) in playerIds.enumerated() where Self.anyString(val) == localPlayerId {
                 return idx
@@ -958,6 +975,11 @@ final nonisolated class EttLogParser {
             for (idx, val) in playerNames.enumerated() where Self.anyString(val) == localPlayerName {
                 return idx
             }
+        }
+        let hasKnownLocal = localPlayerId != nil || localPlayerName != nil
+        let hasSnapshotPlayers = !(playerIds?.isEmpty ?? true) || !(playerNames?.isEmpty ?? true)
+        if hasKnownLocal, hasSnapshotPlayers {
+            return nil
         }
         return 0
     }
@@ -1087,17 +1109,34 @@ final nonisolated class EttLogParser {
         lastOppShotFrame = frame
 
         if afterWatermark {
-            currentRallyStreak += 1
-            if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
+            if activeMatchId != nil {
+                currentRallyStreak += 1
+                if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
+            }
         }
 
-        // Step 3: In free practice, increment the rally counter; in matches, classify the opponent's shot.
+        // Step 3: In free practice, ignore spectator/third-party rallies and increment participated rally counters.
         guard let matchId = activeMatchId else {
-            if inFreePracticeRally, afterWatermark, vel.magnitude() >= 0.5 {
-                freePracticeRallyShots += 1
-                lastFreePracticeHitter = .opponent
-                lastFreePracticeActivityElapsedMs = elapsedMs
-                lastFreePracticeActivityWallTimeMs = wallTimeMs
+            if tableSide == .spectator {
+                return
+            }
+            if inFreePracticeRally, !freePracticeHasLocalHit, lastFreePracticeHitter == .opponent {
+                // Two remote players are rallying without local participation; discard and reset streak.
+                closeFreePracticeRally(afterWatermark: afterWatermark)
+                if afterWatermark { currentRallyStreak = 0 }
+                return
+            }
+            if inFreePracticeRally, afterWatermark {
+                currentRallyStreak += 1
+                if freePracticeHasLocalHit, currentRallyStreak > bestRallyStreak {
+                    bestRallyStreak = currentRallyStreak
+                }
+                if vel.magnitude() >= 0.5 {
+                    freePracticeRallyShots += 1
+                    lastFreePracticeHitter = .opponent
+                    lastFreePracticeActivityElapsedMs = elapsedMs
+                    lastFreePracticeActivityWallTimeMs = wallTimeMs
+                }
             }
             return
         }
@@ -1186,6 +1225,7 @@ final nonisolated class EttLogParser {
                 freePracticeRallyShots += 1
             }
             freePracticeRallyShots += 1
+            freePracticeHasLocalHit = true
             lastFreePracticeHitter = .local
             lastFreePracticeActivityElapsedMs = elapsedMs
             lastFreePracticeActivityWallTimeMs = wallTimeMs
@@ -1311,6 +1351,15 @@ final nonisolated class EttLogParser {
             } else if Self.jsonString(matchObj, "AwayUserId") == localPlayerId {
                 localTeam = 1
             }
+        }
+
+        // Step 3b: Ignore third-party matches in custom rooms when the local player is known and absent.
+        let knowsLocalPlayer = localPlayerId != nil || localPlayerName != nil
+        let hasMatchParticipants = !players.isEmpty ||
+            Self.nonEmpty(Self.jsonString(matchObj, "HomeUserId")) != nil ||
+            Self.nonEmpty(Self.jsonString(matchObj, "AwayUserId")) != nil
+        if knowsLocalPlayer, hasMatchParticipants, localTeam < 0 {
+            return
         }
 
         let isLocalHome: Bool = if let localPlayerId, Self.jsonString(matchObj, "HomeUserId") == localPlayerId {

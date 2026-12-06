@@ -707,4 +707,53 @@ class EttLogParserTest {
         assertEquals(0, m.pointWinsDelta.receiveWonPoints)
         assertEquals(1, m.pointWinsDelta.receiveErrorCount)
     }
+
+    // Verifies custom-room matches and rallies between other players do not create matches or inflate free-practice rallies/streaks.
+    @Test
+    fun `ignores third-party custom room match and non-participated remote free practice rallies`() {
+        val logLines = listOf(
+            """[12/05/2026 21:57:54][7012,251][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[12/05/2026 21:58:45][58654,6314][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            // Two remote players rally in free practice while local player sits out (0 local hits -> must NOT count rally or streak)
+            """[12/05/2026 22:55:00][3433165,410558][MPMatch]Received ball toss from opponent: pos:(0.30,1.07,-1.47) vel:(0.01,2.40,-0.83)""",
+            """[12/05/2026 22:55:00][3433673,410619][MPMatch]Received ball hit from opponent: pos:(0.30,1.02,-1.87) vel:(-0.55,-1.07,5.71) rrate:(0,0,0)""",
+            """[12/05/2026 22:55:01][3434590,410729][MPMatch]Received ball hit from opponent: pos:(0.17,0.93,1.27) vel:(0.20,0.71,-4.44) rrate:(0,0,0)""",
+            """[12/05/2026 22:55:02][3435000,410780][MPMatch]Received ball hit from opponent: pos:(-0.20,0.95,-1.40) vel:(0.30,1.20,6.10) rrate:(0,0,0)""",
+            // Local player participates in a 2-shot free-practice rally -> counts as 1 rally and bestRallyStreak = 2
+            """[12/05/2026 23:00:00][3700000,450000][MPMatch]Sending ball toss to opponent: p:(0.11,1.31,-1.67)  v:(0.48,1.84,-0.50)""",
+            """[12/05/2026 23:00:01][3700500,450060][MPMatch]Sending ball hit to opponent: p:(0.26,1.15,-1.92)  v:(-0.25,-0.53,4.81)  r:(11780,402,981)""",
+            """[12/05/2026 23:00:02][3701500,450180][MPMatch]Received ball hit from opponent: pos:(0.10,1.00,1.50) vel:(0.00,1.20,-6.00) rrate:(0,0,0)""",
+            // Two other players (Kaiha vs snsn) start, play, and finish a match while local player spectates
+            """    FullSnapshot reads {"PlayerIds":[1745,140923],"PlayerELOs":[2704,2371],"PlayerNames":["Kaiha","snsn"],"RoundScores":[],"MatchId":"79091546"}""",
+            """[12/05/2026 23:07:07][4160109,497648][RoomPosition]calling MoveUserIntoPosition(Spectator)""",
+            """[12/05/2026 23:07:07][4160161,497652][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchCreated","data":[{"Id":"79091546","Ranked":"False","Winner":"-1","HomeUserId":"1745","AwayUserId":"140923","Players":[{"Id":"158183067","userId":"1745","userName":"Kaiha","CurrentELO":"2704","Team":"0"},{"Id":"158183068","userId":"140923","userName":"snsn","CurrentELO":"2371","Team":"1"}],"Rounds":[]}]}""",
+            """[12/05/2026 23:07:20][4173000,499100][GameLogic]setting current state from PrePoint to PostToss""",
+            """[12/05/2026 23:07:21][4173500,499160][MPMatch]Received ball toss from opponent: pos:(-0.20,1.30,-1.40) vel:(0.10,2.20,0.20) rrate:(0,0,0)""",
+            """[12/05/2026 23:07:22][4174000,499220][MPMatch]Received ball hit from opponent: pos:(-0.30,1.01,-1.87) vel:(1.20,-0.80,6.10) rrate:(0,0,0)""",
+            """[12/05/2026 23:07:23][4175000,499340][GameLogic]Remote Response:PongGameResponse_SenderLoss_DidNotHitFarSide""",
+            """Snapshot reads: {"PlayerIds":[1745,140923],"PlayerNames":["Kaiha","snsn"],"RoundScores":[[6,11],[12,10],[10,12]],"MatchId":"79091546","MatchWinner":"140923"}""",
+            """[12/05/2026 23:14:32][4605232,551008][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Message","key":"MatchFinished","data":[{"Id":"79091546","Ranked":"False","Winner":"1","HomeUserId":"1745","AwayUserId":"140923","Players":[{"Id":"158183067","userId":"1745","userName":"Kaiha","CurrentELO":"2704","Team":"0"},{"Id":"158183068","userId":"140923","userName":"snsn","CurrentELO":"2371","Team":"1"}],"Rounds":[{"Id":"1","RoundNumber":"0","HomeScore":"6","AwayScore":"11"},{"Id":"2","RoundNumber":"0","HomeScore":"12","AwayScore":"10"},{"Id":"3","RoundNumber":"0","HomeScore":"10","AwayScore":"11"}]}]}""",
+            """[12/05/2026 23:14:32][4605324,551012][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[12/06/2026 00:16:04][Info]Closed file at 12/06/2026 00:16:04"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.05.2026.9.57.46.PM.log",
+            fileStartTimeMs = 1_796_475_466_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertTrue(out.matchUpdates.isEmpty())
+        assertNull(out.activeMatchId)
+        assertNull(out.currentOpponent)
+        assertEquals(1, out.newlyIngestedShotCount)
+        assertEquals(2, out.bestRallyStreak)
+        val fp = out.freePracticeDeltas.single().stats
+        assertEquals(1, fp.serveCount)
+        assertEquals(0, fp.totalRallyShots)
+        assertEquals(1, fp.totalRallies)
+        assertEquals(1, fp.within3Count)
+    }
 }
