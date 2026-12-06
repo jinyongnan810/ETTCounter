@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import com.ettcounter.app.ui.MainScreen
 import com.ettcounter.common.ui.MainViewModel
+import com.ettcounter.common.ui.bindKeepScreenOnWhileSyncing
 import com.ettcounter.common.ui.theme.EttCounterTheme
 
 // Main launcher activity hosting the Quest Compose UI and triggering sync when entering the foreground.
@@ -17,6 +18,7 @@ class MainActivity : ComponentActivity() {
     // Sets the Compose UI content.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        bindKeepScreenOnWhileSyncing(viewModel.isSyncing)
 
         setContent {
             EttCounterTheme {

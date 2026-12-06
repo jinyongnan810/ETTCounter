@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.ettcounter.app.ui.AndroidMainScreen
 import com.ettcounter.common.ui.MainViewModel
+import com.ettcounter.common.ui.bindKeepScreenOnWhileSyncing
 import com.ettcounter.common.ui.theme.EttCounterTheme
 
 // Main launcher activity hosting the adaptive Android Compose UI and triggering sync when entering the foreground.
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
+        bindKeepScreenOnWhileSyncing(viewModel.isSyncing)
 
         setContent {
             EttCounterTheme {

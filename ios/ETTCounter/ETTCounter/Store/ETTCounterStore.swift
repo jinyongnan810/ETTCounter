@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import SwiftData
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Main-actor observable state store driving sync, SwiftData persistence, and UI projections.
 @MainActor
@@ -29,6 +32,8 @@ final class ETTCounterStore {
     private let defaults: UserDefaults
     /// Incremental HTTP log sync coordinator.
     private let syncManager: HttpLogSyncManager
+    /// Handler toggling screen auto-lock while sync is active.
+    private let onIdleTimerDisabledChanged: @MainActor (Bool) -> Void
 
     // Persisted preferences
     /// Raw Quest host/port input string saved to UserDefaults.
@@ -64,8 +69,13 @@ final class ETTCounterStore {
     var selectedTab: MainTab = .today
     /// Current connection/sync status with the Quest HTTP log server.
     var connectionState: ServerConnectionState = .idle
-    /// True while an active sync pipeline task is running.
-    var isSyncing: Bool = false
+    /// True while an active sync pipeline task is running; disables auto-lock while syncing.
+    var isSyncing: Bool = false {
+        didSet {
+            guard isSyncing != oldValue else { return }
+            onIdleTimerDisabledChanged(isSyncing)
+        }
+    }
 
     // Today State
     /// Current local calendar date key (`yyyy-MM-dd`).
@@ -141,11 +151,17 @@ final class ETTCounterStore {
     init(
         modelContext: ModelContext,
         defaults: UserDefaults = .standard,
-        syncManager: HttpLogSyncManager = HttpLogSyncManager()
+        syncManager: HttpLogSyncManager = HttpLogSyncManager(),
+        onIdleTimerDisabledChanged: (@MainActor (Bool) -> Void)? = nil
     ) {
         self.modelContext = modelContext
         self.defaults = defaults
         self.syncManager = syncManager
+        self.onIdleTimerDisabledChanged = onIdleTimerDisabledChanged ?? { disabled in
+            #if canImport(UIKit)
+                UIApplication.shared.isIdleTimerDisabled = disabled
+            #endif
+        }
         questHostInput = defaults.string(forKey: PrefKeys.questHost) ?? ""
         diagnosticsDismissed = defaults.bool(forKey: PrefKeys.diagnosticsDismissed)
         localNetworkDeniedDismissed = defaults.bool(forKey: PrefKeys.localNetworkDeniedDismissed)
@@ -222,7 +238,13 @@ final class ETTCounterStore {
             if let beforeSync {
                 await beforeSync()
             }
-            guard let self, !Task.isCancelled, syncGeneration == generation else { return }
+            guard let self, !Task.isCancelled, syncGeneration == generation else {
+                if let self, syncGeneration == generation {
+                    isSyncing = false
+                    activeSyncTask = nil
+                }
+                return
+            }
 
             // Step 4: Run incremental HTTP sync with watermark and batch commit closures.
             let result = await syncManager.syncOnce(
@@ -248,7 +270,13 @@ final class ETTCounterStore {
             )
 
             // Step 5: Publish final connection state and clear running flags if still current.
-            guard !Task.isCancelled, syncGeneration == generation else { return }
+            guard !Task.isCancelled, syncGeneration == generation else {
+                if syncGeneration == generation {
+                    isSyncing = false
+                    activeSyncTask = nil
+                }
+                return
+            }
             connectionState = result.connectionState
             switch result.connectionState {
             case .synced, .noLogsFound:
