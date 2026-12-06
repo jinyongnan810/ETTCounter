@@ -188,6 +188,15 @@ class HttpLogSyncManager(
         var latestFileFailureReason: String? = null
 
         val totalFiles = remoteFiles.size
+        // Step 4a: Count only files requiring sync in this pass so progress ignores previously synced history.
+        val pendingFileCount = remoteFiles.withIndex().count { (idx, file) ->
+            !shouldSkipFile(
+                remoteFile = file,
+                isLatestFile = (idx == totalFiles - 1),
+                existingWatermark = cachedWatermarks[file.fileName]
+            )
+        }
+        var pendingFileIndex = 0
         for ((index, remoteFile) in remoteFiles.withIndex()) {
             currentCoroutineContext().ensureActive()
             val isLatestFile = (index == totalFiles - 1)
@@ -245,10 +254,11 @@ class HttpLogSyncManager(
                 continue
             }
 
+            pendingFileIndex += 1
             val syncProgressState = ServerConnectionState.Syncing(
                 currentFile = remoteFile.fileName,
-                fileIndex = index + 1,
-                totalFiles = totalFiles
+                fileIndex = pendingFileIndex,
+                totalFiles = pendingFileCount
             )
             onProgressState(syncProgressState)
 
@@ -311,6 +321,23 @@ class HttpLogSyncManager(
             latestRallyStreak = latestRallyStreak,
             latestBestRallyStreak = latestBestRallyStreak
         )
+    }
+
+    // Returns true when a remote file is already finalized or unchanged at its persisted byte offset.
+    private fun shouldSkipFile(
+        remoteFile: RemoteLogFile,
+        isLatestFile: Boolean,
+        existingWatermark: IngestedFileEntity?
+    ): Boolean {
+        if (!isLatestFile && finalizedNonLatestFiles.contains(remoteFile.fileName)) {
+            return true
+        }
+        if (existingWatermark?.isFinalized == true && !isLatestFile) {
+            return true
+        }
+        return existingWatermark != null &&
+            remoteFile.sizeBytes != null &&
+            remoteFile.sizeBytes == existingWatermark.lastByteOffset
     }
 
     private sealed interface FileSyncOutcome {

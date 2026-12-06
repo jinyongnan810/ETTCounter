@@ -225,6 +225,15 @@ fun ConnectionStatusBanner(
             }
         }
         is ServerConnectionState.Syncing -> {
+            val syncingText = if (connectionState.totalFiles <= 1) {
+                stringResource(R.string.action_syncing)
+            } else {
+                stringResource(
+                    R.string.banner_syncing,
+                    connectionState.fileIndex,
+                    connectionState.totalFiles
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,11 +245,7 @@ fun ConnectionStatusBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.banner_syncing,
-                        connectionState.fileIndex,
-                        connectionState.totalFiles
-                    ),
+                    text = syncingText,
                     style = MaterialTheme.typography.labelLarge,
                     color = EttColors.Middle,
                     fontWeight = FontWeight.SemiBold
@@ -426,8 +431,14 @@ fun ConnectionStatusPill(
                 stringResource(R.string.status_synced) to EttColors.Forehand
             }
         }
-        is ServerConnectionState.Syncing ->
-            stringResource(R.string.status_sync_progress, state.fileIndex, state.totalFiles) to EttColors.Middle
+        is ServerConnectionState.Syncing -> {
+            val label = if (state.totalFiles <= 1) {
+                stringResource(R.string.action_syncing)
+            } else {
+                stringResource(R.string.status_sync_progress, state.fileIndex, state.totalFiles)
+            }
+            label to EttColors.Middle
+        }
         is ServerConnectionState.NoLogsFound -> {
             if (shortHost != null) {
                 stringResource(R.string.status_host_empty, shortHost) to EttColors.Warning

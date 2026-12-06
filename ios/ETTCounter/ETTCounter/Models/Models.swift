@@ -320,7 +320,7 @@ nonisolated enum ServerConnectionState: Equatable, Sendable {
     case unreachable(reason: String, endpoint: String)
     /// Server responded but no ETT log files were present in the directory listing.
     case noLogsFound
-    /// Actively downloading and parsing a specific log file.
+    /// Actively downloading and parsing a specific log file, with progress relative to files needing sync in this pass.
     case syncing(currentFile: String, fileIndex: Int, totalFiles: Int)
     /// Successfully caught up with the latest log file on the server.
     case synced(activeFileName: String, tableSide: TableSide, detectedHand: DominantHand?)

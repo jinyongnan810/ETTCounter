@@ -177,7 +177,10 @@ struct ConnectionStatusDot: View {
             }
             return (L10n.string("status_synced"), EttColors.forehand)
         case let .syncing(_, fileIndex, totalFiles):
-            return (L10n.format("status_sync_progress", Int64(fileIndex), Int64(totalFiles)), EttColors.middle)
+            let label = totalFiles <= 1
+                ? L10n.string("action_syncing")
+                : L10n.format("status_sync_progress", Int64(fileIndex), Int64(totalFiles))
+            return (label, EttColors.middle)
         case .noLogsFound:
             if let shortHost {
                 return (L10n.format("status_host_empty", shortHost), EttColors.warning)
@@ -276,10 +279,13 @@ struct ConnectionStatusBanner: View {
                 )
             }
         case let .syncing(_, fileIndex, totalFiles):
+            let syncingText = totalFiles <= 1
+                ? L10n.string("action_syncing")
+                : L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles))
             HStack(spacing: 10) {
                 ProgressView()
                     .tint(EttColors.middle)
-                Text(L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles)))
+                Text(syncingText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(EttColors.middle)
                     .lineLimit(2)

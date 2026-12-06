@@ -573,6 +573,93 @@ class HttpLogSyncManagerTest {
         assertEquals(1, fakeDao.totalFreePracticeShots())
     }
 
+    @Test
+    fun `reports sync progress relative to pending files rather than already-synced files`() = runTest {
+        val fileCount = 31
+        val fileNames = (1..fileCount).map { idx ->
+            val day = idx.toString().padStart(2, '0')
+            "ALL-10.$day.2026.7.20.40.PM.log"
+        }
+        val contents = fileNames.mapIndexed { idx, name ->
+            val day = (idx + 1).toString().padStart(2, '0')
+            """
+                [10/$day/2026 19:20:40]Beginning of log "ALL" Full filename: $name -- application version -- 0.444.2
+                [10/$day/2026 19:24:08][207231,23639][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+                [10/$day/2026 19:24:15][214430,24483][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+            """.trimIndent() + "\n"
+        }.toMutableList()
+        var extraFileName: String? = null
+        var extraContent: String? = null
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> {
+                        val entries = fileNames.mapIndexed { idx, name ->
+                            """{"name":"$name","path":"logs/$name","type":"file","size":"${contents[idx].toByteArray().size}"}"""
+                        }.toMutableList()
+                        if (extraFileName != null && extraContent != null) {
+                            entries.add("""{"name":"$extraFileName","path":"logs/$extraFileName","type":"file","size":"${extraContent!!.toByteArray().size}"}""")
+                        }
+                        MockResponse().setResponseCode(200).setBody("""{"output":[${entries.joinToString(",")}]}""")
+                    }
+                    path.startsWith("/downloadFile?path=") -> {
+                        val matchedIdx = fileNames.indexOfFirst { path.contains(it) }
+                        when {
+                            matchedIdx >= 0 -> MockResponse().setResponseCode(200).setBody(contents[matchedIdx])
+                            extraFileName != null && path.contains(extraFileName!!) && extraContent != null ->
+                                MockResponse().setResponseCode(200).setBody(extraContent!!)
+                            else -> MockResponse().setResponseCode(404)
+                        }
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val progressStates = mutableListOf<ServerConnectionState>()
+        val manager = HttpLogSyncManager(
+            dao = fakeDao,
+            baseUrl = server.url("/").toString(),
+            onProgressState = { progressStates.add(it) },
+            zoneId = ZoneOffset.UTC
+        )
+
+        // Sync #1: all 31 files need syncing -> (1/31) through (31/31).
+        val res1 = manager.syncOnce(nowMs = 2_000_000_000_000L)
+        assertTrue(res1.connectionState is ServerConnectionState.Synced)
+        assertEquals(fileCount, progressStates.size)
+        assertEquals(ServerConnectionState.Syncing(fileNames.first(), 1, fileCount), progressStates.first())
+        assertEquals(ServerConnectionState.Syncing(fileNames.last(), fileCount, fileCount), progressStates.last())
+
+        // Sync #2: only the 31st (latest) file has new data -> (1/1), NOT (31/31).
+        progressStates.clear()
+        contents[fileCount - 1] += "[10/31/2026 19:24:20][219000,25000][MPMatch]Sending ball hit to opponent: p:(-0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(-8000,0,0)\n"
+        val res2 = manager.syncOnce(nowMs = 2_000_000_010_000L)
+        assertTrue(res2.connectionState is ServerConnectionState.Synced)
+        assertEquals(listOf(ServerConnectionState.Syncing(fileNames.last(), 1, 1)), progressStates)
+
+        // Sync #3: 31st file grew AND a new 32nd file appeared -> (1/2) and (2/2), NOT (31/32) and (32/32).
+        progressStates.clear()
+        contents[fileCount - 1] += "[10/31/2026 19:24:25][224000,25500][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)\n"
+        extraFileName = "ALL-12.01.2026.7.20.40.PM.log"
+        extraContent = """
+            [12/01/2026 19:20:40]Beginning of log "ALL" Full filename: $extraFileName -- application version -- 0.444.2
+            [12/01/2026 19:24:08][207231,23639][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [12/01/2026 19:24:15][214430,24483][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+        """.trimIndent() + "\n"
+        val res3 = manager.syncOnce(nowMs = 2_000_000_020_000L)
+        assertTrue(res3.connectionState is ServerConnectionState.Synced)
+        assertEquals(
+            listOf(
+                ServerConnectionState.Syncing(fileNames.last(), 1, 2),
+                ServerConnectionState.Syncing(extraFileName!!, 2, 2)
+            ),
+            progressStates
+        )
+    }
+
     // In-memory EttCounterDao fake used to verify sync delta persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
         var watermarkReadSingleCalls = 0

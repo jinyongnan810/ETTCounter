@@ -207,9 +207,9 @@ sealed interface ServerConnectionState {
     data class Syncing(
         // Name of the log file currently being ingested.
         val currentFile: String,
-        // 1-based index of the file currently being processed.
+        // 1-based index of the file currently being synced in this pass.
         val fileIndex: Int,
-        // Total number of log files discovered on the server.
+        // Total number of files requiring sync in this pass.
         val totalFiles: Int
     ) : ServerConnectionState
 

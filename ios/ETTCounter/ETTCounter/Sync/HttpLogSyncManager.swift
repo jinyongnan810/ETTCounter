@@ -320,8 +320,20 @@ actor HttpLogSyncManager {
         var lastFailureReason: String?
         var latestFileFailureReason: String?
 
-        // Step 4: Iterate log files chronologically, skipping unchanged/finalized history and tailing deltas.
+        // Step 4: Count files requiring sync in this pass so progress ignores previously synced history.
         let totalFiles = remoteFiles.count
+        let lastIndex = totalFiles - 1
+        let pendingFileCount = remoteFiles.enumerated().reduce(into: 0) { count, entry in
+            let (idx, file) = entry
+            if !shouldSkipFile(
+                remoteFile: file,
+                isLatestFile: idx == lastIndex,
+                existingWatermark: cachedWatermarks[file.fileName]
+            ) {
+                count += 1
+            }
+        }
+        var pendingFileIndex = 0
         for (index, remoteFile) in remoteFiles.enumerated() {
             if Task.isCancelled {
                 return SyncCycleResult(
@@ -399,10 +411,11 @@ actor HttpLogSyncManager {
                 continue
             }
 
+            pendingFileIndex += 1
             let progress = ServerConnectionState.syncing(
                 currentFile: remoteFile.fileName,
-                fileIndex: index + 1,
-                totalFiles: totalFiles
+                fileIndex: pendingFileIndex,
+                totalFiles: pendingFileCount
             )
             await onProgressState(progress)
 
@@ -483,6 +496,24 @@ actor HttpLogSyncManager {
             latestRallyStreak: latestRallyStreak,
             latestBestRallyStreak: latestBestRallyStreak
         )
+    }
+
+    /// Returns true when a remote file is already finalized or unchanged at its persisted byte offset.
+    private func shouldSkipFile(
+        remoteFile: RemoteLogFile,
+        isLatestFile: Bool,
+        existingWatermark: IngestedFileSnapshot?
+    ) -> Bool {
+        if !isLatestFile, finalizedNonLatestFiles.contains(remoteFile.fileName) {
+            return true
+        }
+        if existingWatermark?.isFinalized == true, !isLatestFile {
+            return true
+        }
+        guard let existingWatermark, let sizeBytes = remoteFile.sizeBytes else {
+            return false
+        }
+        return sizeBytes == existingWatermark.lastByteOffset
     }
 
     /// Outcome of downloading and parsing a single remote log file.
