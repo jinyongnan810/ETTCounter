@@ -26,11 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,7 +83,6 @@ import com.ettcounter.common.ui.PeriodSummaryRow
 import com.ettcounter.common.ui.SectionCard
 import com.ettcounter.common.ui.SettingsInfoSection
 import com.ettcounter.common.ui.ShotProfileContent
-import com.ettcounter.common.ui.SyncPullToRefreshBox
 import com.ettcounter.common.ui.TodayUiState
 import com.ettcounter.common.ui.WinRateDetailTab
 import com.ettcounter.common.ui.WinRateHelpDialog
@@ -107,6 +109,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
     val ipSetupDismissed by viewModel.ipSetupDismissed.collectAsStateWithLifecycle()
+    val autoSyncEnabled by viewModel.autoSyncEnabled.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val app = LocalContext.current.applicationContext as CommonEttCounterApplication
 
@@ -119,9 +122,11 @@ fun MainScreen(viewModel: MainViewModel) {
         isSyncing = isSyncing,
         diagnosticsDismissed = diagnosticsDismissed,
         ipSetupDismissed = ipSetupDismissed,
+        autoSyncEnabled = autoSyncEnabled,
         appUpdateState = appUpdateState,
         onSelectTab = viewModel::selectTab,
         onSyncNow = viewModel::syncNow,
+        onToggleAutoSync = viewModel::setAutoSyncEnabled,
         onDismissDiagnostics = viewModel::dismissDiagnosticsPanel,
         onDismissIpSetup = viewModel::dismissIpSetupPanel,
         onSelectTodayActivity = viewModel::selectTodayActivity,
@@ -163,6 +168,7 @@ internal fun MainScreenContent(
     collectionState: CollectionUiState = CollectionUiState(),
     diagnosticsDismissed: Boolean = false,
     ipSetupDismissed: Boolean = false,
+    autoSyncEnabled: Boolean = false,
     appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
     initialShowSettings: Boolean = false,
     initialConfirmClear: Boolean = false,
@@ -173,6 +179,7 @@ internal fun MainScreenContent(
     modalScrollFraction: Float = 0f,
     onSelectTab: (MainTab) -> Unit = {},
     onSyncNow: () -> Unit = {},
+    onToggleAutoSync: (Boolean) -> Unit = {},
     onDismissDiagnostics: () -> Unit = {},
     onDismissIpSetup: () -> Unit = {},
     onSelectTodayActivity: (DayActivitySelection?) -> Unit = {},
@@ -223,14 +230,14 @@ internal fun MainScreenContent(
                 TopHeaderBar(
                     connectionState = connectionState,
                     selectedTab = selectedTab,
+                    isSyncing = isSyncing,
                     onSelectTab = onSelectTab,
+                    onSyncNow = onSyncNow,
                     onOpenSettings = { showSettings = true }
                 )
             }
         ) { innerPadding ->
-            SyncPullToRefreshBox(
-                isRefreshing = isSyncing,
-                onRefresh = onSyncNow,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -309,6 +316,8 @@ internal fun MainScreenContent(
                         onSyncNow = onSyncNow,
                         initialTab = initialWinRateTab,
                         scrollFraction = scrollFraction,
+                        enablePullToRefresh = false,
+                        showSyncButton = true,
                         onBack = clearSelection
                     )
                     is DayActivitySelection.Match -> MatchDetailView(
@@ -320,6 +329,8 @@ internal fun MainScreenContent(
                         initialWinRateTab = initialWinRateTab,
                         initialMatchPov = initialMatchPov,
                         scrollFraction = scrollFraction,
+                        enablePullToRefresh = false,
+                        showSyncButton = true,
                         onBack = clearSelection,
                         onShowWinRateHelp = { showWinRateHelp = true },
                         onToggleCollection = { onToggleMatchCollection(selected.matchId) }
@@ -344,9 +355,11 @@ internal fun MainScreenContent(
         if (showSettings) {
             SettingsDialog(
                 versionName = BuildConfig.VERSION_NAME,
+                autoSyncEnabled = autoSyncEnabled,
                 appUpdateState = appUpdateState,
                 initialConfirmClear = initialConfirmClear,
                 onDismiss = { showSettings = false },
+                onToggleAutoSync = onToggleAutoSync,
                 onOpenConnectionHelp = { showConnectionHelp = true },
                 onOpenAbout = { showAboutApp = true },
                 onCheckForUpdates = onCheckForUpdates,
@@ -381,12 +394,14 @@ internal fun MainScreenContent(
     }
 }
 
-// Renders a 3-zone Quest header bar with branding/status, segmented tab switcher, and settings control.
+// Renders a 3-zone Quest header bar with branding/status, segmented tab switcher, sync button, and settings control.
 @Composable
 private fun TopHeaderBar(
     connectionState: ServerConnectionState,
     selectedTab: MainTab,
+    isSyncing: Boolean,
     onSelectTab: (MainTab) -> Unit,
+    onSyncNow: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Column(
@@ -426,12 +441,24 @@ private fun TopHeaderBar(
                     label = { stringResource(it.labelRes) }
                 )
 
-                QuestIconButton(
-                    icon = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.cd_settings),
-                    onClick = onOpenSettings,
-                    size = 40.dp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuestPillButton(
+                        text = stringResource(if (isSyncing) R.string.action_syncing else R.string.action_sync),
+                        icon = Icons.Default.Refresh,
+                        onClick = onSyncNow,
+                        enabled = !isSyncing,
+                        variant = QuestButtonVariant.Secondary
+                    )
+                    QuestIconButton(
+                        icon = Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.cd_settings),
+                        onClick = onOpenSettings,
+                        size = 40.dp
+                    )
+                }
             }
         }
         HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
@@ -486,7 +513,7 @@ private fun TodayContent(
             ) {
                 if (ts == null || (totalRally == 0 && serves == 0)) {
                     Text(
-                        text = stringResource(R.string.empty_today_shots),
+                        text = stringResource(R.string.empty_today_shots_quest),
                         style = MaterialTheme.typography.bodySmall,
                         color = EttColors.TextSecondary
                     )
@@ -812,13 +839,15 @@ private fun HistoryAndStatsContent(
     }
 }
 
-// Spatial Meta Quest settings modal with pill-button confirmation for clearing recorded data.
+// Spatial Meta Quest settings modal with auto-sync toggle, multitasking tip, and data reset confirmation.
 @Composable
 private fun SettingsDialog(
     versionName: String,
+    autoSyncEnabled: Boolean,
     appUpdateState: AppUpdateUiState,
     initialConfirmClear: Boolean = false,
     onDismiss: () -> Unit,
+    onToggleAutoSync: (Boolean) -> Unit,
     onOpenConnectionHelp: () -> Unit,
     onOpenAbout: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -842,10 +871,73 @@ private fun SettingsDialog(
     ) {
         Column(
             modifier = Modifier
-                .heightIn(max = 460.dp)
+                .heightIn(max = 500.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(EttColors.Surface)
+                    .border(1.dp, EttColors.Border, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_auto_sync_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EttColors.TextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_auto_sync_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EttColors.TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = autoSyncEnabled,
+                        onCheckedChange = onToggleAutoSync,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = EttColors.Background,
+                            checkedTrackColor = EttColors.Forehand,
+                            uncheckedThumbColor = EttColors.TextSecondary,
+                            uncheckedTrackColor = EttColors.SurfaceVariant,
+                            uncheckedBorderColor = EttColors.Border
+                        )
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(EttColors.SurfaceVariant)
+                        .border(1.dp, EttColors.Middle.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_multitasking_tip_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EttColors.TextPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_multitasking_tip_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EttColors.Middle
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

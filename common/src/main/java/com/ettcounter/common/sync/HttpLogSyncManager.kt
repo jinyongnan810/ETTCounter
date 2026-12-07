@@ -103,7 +103,10 @@ class HttpLogSyncManager(
     }
 
     // Fetches the HTTP server directory and incrementally syncs all new or updated log files.
-    suspend fun syncOnce(nowMs: Long = System.currentTimeMillis()): SyncCycleResult = syncMutex.withLock {
+    suspend fun syncOnce(
+        nowMs: Long = System.currentTimeMillis(),
+        emitProgress: Boolean = true
+    ): SyncCycleResult = syncMutex.withLock {
         currentCoroutineContext().ensureActive()
         val rootBase = baseUrlProvider()?.trim()?.trimEnd('/')
         if (rootBase.isNullOrEmpty()) {
@@ -255,12 +258,14 @@ class HttpLogSyncManager(
             }
 
             pendingFileIndex += 1
-            val syncProgressState = ServerConnectionState.Syncing(
-                currentFile = remoteFile.fileName,
-                fileIndex = pendingFileIndex,
-                totalFiles = pendingFileCount
-            )
-            onProgressState(syncProgressState)
+            if (emitProgress) {
+                val syncProgressState = ServerConnectionState.Syncing(
+                    currentFile = remoteFile.fileName,
+                    fileIndex = pendingFileIndex,
+                    totalFiles = pendingFileCount
+                )
+                onProgressState(syncProgressState)
+            }
 
             when (
                 val outcome = syncSingleFile(

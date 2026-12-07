@@ -26,10 +26,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -177,6 +179,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Whether the user has permanently dismissed the Quest IP setup onboarding panel.
     val ipSetupDismissed: StateFlow<Boolean> = app.ipSetupDismissed
 
+    // Whether periodic 15-second foreground auto-sync is enabled (MetaQuest only).
+    val autoSyncEnabled: StateFlow<Boolean> = app.autoSyncEnabled
+
     // Today's local date key (yyyy-MM-dd), refreshed on sync to handle midnight rollovers.
     private val _todayDateKey = MutableStateFlow(TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate)
     // Mutable state backing the currently drilled-down activity on the Today tab.
@@ -277,8 +282,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Lock serializing active sync/maintenance job transitions and sync generation tracking.
     private val syncLock = Any()
     private var activeSyncJob: Job? = null
+    private var activeSyncIsQuiet: Boolean = false
     private var activePipelineJob: Job? = null
     private var foregroundWaitJob: Job? = null
+    private var autoSyncLoopJob: Job? = null
     private var syncGeneration: Long = 0L
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
@@ -533,7 +540,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Triggers a foreground sync and throttled update check once initial persisted endpoint configuration has loaded.
+    // Triggers a foreground sync, starts MetaQuest auto-sync loop if enabled, and runs throttled update checks.
     fun onForeground() {
         refreshInstallPermissionOnResume()
         checkForAppUpdate(manual = false)
@@ -552,22 +559,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             syncNow()
+            if (!requiresRemoteQuestHost) {
+                startAutoSyncLoop()
+            }
         }
     }
 
-    // Cancels any in-flight HTTP log sync when leaving the foreground so stale sockets don't block resume.
+    // Cancels any in-flight sync and auto-sync timer when leaving the foreground so stale sockets don't block resume.
     fun onBackground() {
         foregroundWaitJob?.cancel()
         foregroundWaitJob = null
+        autoSyncLoopJob?.cancel()
+        autoSyncLoopJob = null
         val runningSync: Job?
         synchronized(syncLock) {
             runningSync = activeSyncJob
             if (runningSync == null) return
             syncGeneration++
             activeSyncJob = null
+            activeSyncIsQuiet = false
             _isSyncing.value = false
         }
         runningSync?.cancel()
+    }
+
+    // Persists whether periodic 15-second foreground auto-sync is enabled (MetaQuest only).
+    fun setAutoSyncEnabled(enabled: Boolean) {
+        if (requiresRemoteQuestHost) return
+        viewModelScope.launch(Dispatchers.IO) {
+            app.setAutoSyncEnabled(enabled)
+        }
+    }
+
+    // Starts a foreground-scoped loop that quietly syncs every 15 seconds when MetaQuest auto-sync is enabled.
+    private fun startAutoSyncLoop() {
+        if (requiresRemoteQuestHost) return
+        autoSyncLoopJob?.cancel()
+        autoSyncLoopJob = viewModelScope.launch {
+            app.autoSyncEnabled.collectLatest { enabled ->
+                if (!enabled) return@collectLatest
+                while (isActive) {
+                    delay(AUTO_SYNC_INTERVAL_MS)
+                    syncQuietly()
+                }
+            }
+        }
     }
 
     // Permanently hides the connection diagnostics panel after the user closes it.
@@ -596,6 +632,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     previousJob = activePipelineJob
                     toCancel = activeSyncJob
                     activeSyncJob = null
+                    activeSyncIsQuiet = false
                     generation = ++syncGeneration
                     _isSyncing.value = false
                 }
@@ -640,11 +677,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Runs an on-demand or foreground-triggered HTTP log sync and updates the connection state.
     fun syncNow() {
-        launchSyncPipeline(cancelExisting = false)
+        launchSyncPipeline(cancelExisting = false, quiet = false)
+    }
+
+    // Runs a periodic auto-sync quietly without flashing the syncing banner or shifting layout.
+    private fun syncQuietly() {
+        launchSyncPipeline(cancelExisting = false, quiet = true)
     }
 
     private fun launchSyncPipeline(
         cancelExisting: Boolean,
+        quiet: Boolean = false,
         beforeSync: (suspend () -> Unit)? = null
     ) {
         _todayDateKey.value = TimeBucketFormatter.fromLocalDate(LocalDate.now()).localDate
@@ -653,11 +696,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation: Long
         lateinit var job: Job
         synchronized(syncLock) {
-            if (!cancelExisting && activeSyncJob?.isActive == true) return
+            if (!cancelExisting && activeSyncJob?.isActive == true) {
+                if (!quiet && activeSyncIsQuiet) {
+                    activeSyncIsQuiet = false
+                    _isSyncing.value = true
+                }
+                return
+            }
             previousJob = activePipelineJob
             toCancel = if (cancelExisting) activeSyncJob else null
             generation = ++syncGeneration
-            _isSyncing.value = true
+            activeSyncIsQuiet = quiet
+            _isSyncing.value = !quiet
             job = viewModelScope.launch(start = CoroutineStart.LAZY) {
                 try {
                     withContext(NonCancellable) {
@@ -670,7 +720,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (!isActive || syncGeneration != generation) return@launch
                     val result = withContext(Dispatchers.IO) {
-                        app.syncManager.syncOnce()
+                        app.syncManager.syncOnce(emitProgress = !quiet)
                     }
                     synchronized(syncLock) {
                         if (syncGeneration == generation) {
@@ -683,6 +733,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     synchronized(syncLock) {
                         if (syncGeneration == generation) {
                             _isSyncing.value = false
+                            activeSyncIsQuiet = false
                             if (activeSyncJob === job) {
                                 activeSyncJob = null
                             }
@@ -713,6 +764,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             previousJob = activePipelineJob
             toCancel = activeSyncJob
             activeSyncJob = null
+            activeSyncIsQuiet = false
             generation = ++syncGeneration
             _isSyncing.value = false
         }
@@ -940,6 +992,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+        // Foreground auto-sync polling interval on MetaQuest (15 seconds).
+        internal const val AUTO_SYNC_INTERVAL_MS = 15_000L
     }
 }
 

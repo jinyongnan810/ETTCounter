@@ -660,6 +660,42 @@ class HttpLogSyncManagerTest {
         )
     }
 
+    @Test
+    fun `quiet sync with emitProgress false skips progress callbacks while returning Synced`() = runTest {
+        val fileName = "ALL-12.02.2026.7.20.40.PM.log"
+        val content = """
+            [12/02/2026 19:20:40]Beginning of log "ALL" Full filename: $fileName -- application version -- 0.444.2
+            [12/02/2026 19:24:08][207231,23639][RoomPosition]calling MoveUserIntoPosition(TableSideA)
+            [12/02/2026 19:24:15][214430,24483][MPMatch]Sending ball hit to opponent: p:(0.35,0.95,-1.50)  v:(0.0,1.9,6.0)  r:(8000,0,0)
+        """.trimIndent() + "\n"
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path == "/getListing?path=logs" -> MockResponse().setResponseCode(200).setBody(
+                        """{"output":[{"name":"$fileName","path":"logs/$fileName","type":"file","size":"${content.toByteArray().size}"}]}"""
+                    )
+                    path.startsWith("/downloadFile?path=") -> MockResponse().setResponseCode(200).setBody(content)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val progressStates = mutableListOf<ServerConnectionState>()
+        val manager = HttpLogSyncManager(
+            dao = fakeDao,
+            baseUrl = server.url("/").toString(),
+            onProgressState = { progressStates.add(it) },
+            zoneId = ZoneOffset.UTC
+        )
+
+        val result = manager.syncOnce(nowMs = 2_000_000_030_000L, emitProgress = false)
+        assertTrue(result.connectionState is ServerConnectionState.Synced)
+        assertTrue(progressStates.isEmpty())
+        assertEquals(1, fakeDao.totalFreePracticeShots())
+    }
+
     // In-memory EttCounterDao fake used to verify sync delta persistence without a SQLite database.
     private class FakeEttCounterDao : EttCounterDao {
         var watermarkReadSingleCalls = 0

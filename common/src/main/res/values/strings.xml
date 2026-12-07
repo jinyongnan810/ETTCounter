@@ -15,6 +15,7 @@
     <!-- Header & Connection Status -->
     <string name="action_syncing">Syncing…</string>
     <string name="action_sync">Sync</string>
+    <string name="cd_sync">Sync</string>
     <string name="status_synced">Synced</string>
     <string name="status_sync_progress">Sync %1$d/%2$d</string>
     <string name="status_port_empty">8090 Empty</string>
@@ -84,6 +85,7 @@
     <string name="section_contact_zone">Contact Zone</string>
     <string name="section_spin_profile">Spin</string>
     <string name="empty_today_shots">No shots recorded today yet. Play ETT and swipe down to sync.</string>
+    <string name="empty_today_shots_quest">No shots recorded today yet. Play ETT and tap Sync.</string>
     <string name="stats_speed_spin">Avg/Peak Speed: %1$.1f / %2$.1f m/s · Max Spin (rev/s): Top %3$.1f / Back %4$.1f / Horiz %5$.1f</string>
     <string name="metric_speed_label">Rally Speed (m/s)</string>
     <string name="metric_speed_value">Avg %1$.1f · Peak %2$.1f</string>
@@ -316,8 +318,12 @@
     <string name="action_done">Done</string>
     <string name="cd_connection_help">Connection help</string>
     <string name="connection_help_title">How to Connect</string>
-    <string name="connection_help_body_local">Open Eleven Table Tennis on Quest and enable both settings below. Swipe down to sync.</string>
+    <string name="connection_help_body_local">Open Eleven Table Tennis on Quest and enable both settings below. Tap Sync in the header to update.</string>
     <string name="connection_help_body_remote">On the same Wi-Fi with Eleven Table Tennis open on Quest (target: %1$s):</string>
+    <string name="settings_auto_sync_title">Auto Sync (15s)</string>
+    <string name="settings_auto_sync_desc">Automatically sync logs every 15 seconds while open</string>
+    <string name="settings_multitasking_tip_title">Tip: Display Alongside ETT</string>
+    <string name="settings_multitasking_tip_body">System Settings → Experimental → turn on Seamless Multitasking</string>
     <string name="settings_about_button">About This App</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="privacy_policy_url">https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy.md</string>

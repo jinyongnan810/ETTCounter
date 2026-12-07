@@ -45,6 +45,10 @@ open class CommonEttCounterApplication(
     private val _ipSetupDismissed = MutableStateFlow(false)
     val ipSetupDismissed: StateFlow<Boolean> = _ipSetupDismissed.asStateFlow()
 
+    // Persisted flag tracking whether MetaQuest 15-second foreground auto-sync is enabled.
+    private val _autoSyncEnabled = MutableStateFlow(false)
+    val autoSyncEnabled: StateFlow<Boolean> = _autoSyncEnabled.asStateFlow()
+
     // Platform distribution target used to resolve the matching GitHub Release APK asset.
     val appPlatform: AppPlatform = if (requiresRemoteQuestHost) AppPlatform.ANDROID else AppPlatform.METAQUEST
 
@@ -86,6 +90,7 @@ open class CommonEttCounterApplication(
                 }
                 initialEndpointReady.complete(initial)
             } else {
+                _autoSyncEnabled.value = endpointStore.autoSyncEnabledFlow.first()
                 initialEndpointReady.complete("127.0.0.1")
             }
         }
@@ -133,5 +138,12 @@ open class CommonEttCounterApplication(
     suspend fun dismissIpSetupPanel() {
         _ipSetupDismissed.value = true
         endpointStore.setIpSetupDismissed(true)
+    }
+
+    // Updates and persists whether periodic 15-second foreground auto-sync is enabled (MetaQuest only).
+    suspend fun setAutoSyncEnabled(enabled: Boolean) {
+        if (requiresRemoteQuestHost) return
+        _autoSyncEnabled.value = enabled
+        endpointStore.setAutoSyncEnabled(enabled)
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
@@ -185,6 +186,27 @@ fun SyncPullToRefreshBox(
         },
         content = content
     )
+}
+
+// Wraps content in SyncPullToRefreshBox when pull-to-refresh is enabled, or a plain Box otherwise.
+@Composable
+private fun OptionalPullToRefreshContainer(
+    enabled: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    if (enabled) {
+        SyncPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = modifier,
+            content = content
+        )
+    } else {
+        Box(modifier = modifier, content = content)
+    }
 }
 
 // Renders setup diagnostics, Quest IP onboarding card, or sync progress banner.
@@ -2393,6 +2415,8 @@ fun FreePracticeDetailView(
     initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN,
     scrollFraction: Float = 0f,
     showBackButton: Boolean = true,
+    enablePullToRefresh: Boolean = true,
+    showSyncButton: Boolean = false,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -2437,12 +2461,22 @@ fun FreePracticeDetailView(
                             color = EttColors.TextSecondary
                         )
                     }
+                    if (showSyncButton) {
+                        QuestIconButton(
+                            icon = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.cd_sync),
+                            onClick = onSyncNow,
+                            enabled = !isSyncing,
+                            size = 36.dp
+                        )
+                    }
                 }
                 HorizontalDivider(thickness = 1.dp, color = EttColors.Border)
             }
         }
     ) { innerPadding ->
-        SyncPullToRefreshBox(
+        OptionalPullToRefreshContainer(
+            enabled = enablePullToRefresh,
             isRefreshing = isSyncing,
             onRefresh = onSyncNow,
             modifier = Modifier
@@ -3132,6 +3166,8 @@ fun MatchDetailView(
     initialMatchPov: MatchPov = MatchPov.YOU,
     scrollFraction: Float = 0f,
     showBackButton: Boolean = true,
+    enablePullToRefresh: Boolean = true,
+    showSyncButton: Boolean = false,
     onBack: () -> Unit,
     onShowWinRateHelp: () -> Unit,
     onToggleCollection: (() -> Unit)? = null
@@ -3199,28 +3235,39 @@ fun MatchDetailView(
                             }
                         }
                     }
-                    if (match != null) {
+                    if (match != null || showSyncButton) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            MatchResultCapsule(
-                                match = match,
-                                onClick = { showScoreDialog = true }
-                            )
-                            if (onToggleCollection != null) {
+                            if (match != null) {
+                                MatchResultCapsule(
+                                    match = match,
+                                    onClick = { showScoreDialog = true }
+                                )
+                                if (onToggleCollection != null) {
+                                    QuestIconButton(
+                                        icon = if (match.isCollected) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                        contentDescription = stringResource(
+                                            if (match.isCollected) {
+                                                R.string.cd_remove_from_collection
+                                            } else {
+                                                R.string.cd_add_to_collection
+                                            }
+                                        ),
+                                        onClick = onToggleCollection,
+                                        size = 36.dp,
+                                        tint = if (match.isCollected) EttColors.Warning else EttColors.TextSecondary
+                                    )
+                                }
+                            }
+                            if (showSyncButton) {
                                 QuestIconButton(
-                                    icon = if (match.isCollected) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                    contentDescription = stringResource(
-                                        if (match.isCollected) {
-                                            R.string.cd_remove_from_collection
-                                        } else {
-                                            R.string.cd_add_to_collection
-                                        }
-                                    ),
-                                    onClick = onToggleCollection,
-                                    size = 36.dp,
-                                    tint = if (match.isCollected) EttColors.Warning else EttColors.TextSecondary
+                                    icon = Icons.Default.Refresh,
+                                    contentDescription = stringResource(R.string.cd_sync),
+                                    onClick = onSyncNow,
+                                    enabled = !isSyncing,
+                                    size = 36.dp
                                 )
                             }
                         }
@@ -3230,7 +3277,8 @@ fun MatchDetailView(
             }
         }
     ) { innerPadding ->
-        SyncPullToRefreshBox(
+        OptionalPullToRefreshContainer(
+            enabled = enablePullToRefresh,
             isRefreshing = isSyncing,
             onRefresh = onSyncNow,
             modifier = Modifier

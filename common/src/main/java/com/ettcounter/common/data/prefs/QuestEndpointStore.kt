@@ -17,6 +17,7 @@ class QuestEndpointStore(private val context: Context) {
     private val questHostKey = stringPreferencesKey("quest_host_input")
     private val diagnosticsDismissedKey = booleanPreferencesKey("diagnostics_dismissed")
     private val ipSetupDismissedKey = booleanPreferencesKey("ip_setup_dismissed")
+    private val autoSyncEnabledKey = booleanPreferencesKey("auto_sync_enabled")
     private val lastUpdateCheckMillisKey = longPreferencesKey("last_update_check_millis")
     private val skippedUpdateVersionKey = stringPreferencesKey("skipped_update_version")
 
@@ -33,6 +34,11 @@ class QuestEndpointStore(private val context: Context) {
     // Emits whether the user has permanently dismissed the Quest IP setup onboarding panel.
     val ipSetupDismissedFlow: Flow<Boolean> = context.questSettingsDataStore.data.map { prefs ->
         prefs[ipSetupDismissedKey] ?: false
+    }
+
+    // Emits whether periodic 15-second foreground auto-sync is enabled (default off).
+    val autoSyncEnabledFlow: Flow<Boolean> = context.questSettingsDataStore.data.map { prefs ->
+        prefs[autoSyncEnabledKey] ?: false
     }
 
     // Emits the epoch millis of the last successful GitHub Release check, or 0L if never checked.
@@ -68,6 +74,13 @@ class QuestEndpointStore(private val context: Context) {
     suspend fun setIpSetupDismissed(dismissed: Boolean) {
         context.questSettingsDataStore.edit { prefs ->
             prefs[ipSetupDismissedKey] = dismissed
+        }
+    }
+
+    // Persists whether periodic 15-second foreground auto-sync is enabled.
+    suspend fun setAutoSyncEnabled(enabled: Boolean) {
+        context.questSettingsDataStore.edit { prefs ->
+            prefs[autoSyncEnabledKey] = enabled
         }
     }
 

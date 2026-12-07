@@ -15,6 +15,7 @@
     <!-- Header & Connection Status -->
     <string name="action_syncing">同期中…</string>
     <string name="action_sync">同期</string>
+    <string name="cd_sync">同期</string>
     <string name="status_synced">同期済み</string>
     <string name="status_sync_progress">同期 %1$d/%2$d</string>
     <string name="status_port_empty">8090 ログなし</string>
@@ -84,6 +85,7 @@
     <string name="section_contact_zone">打球エリア</string>
     <string name="section_spin_profile">回転タイプ</string>
     <string name="empty_today_shots">今日の打球記録はまだありません。ETTをプレイしてから下にスワイプして同期してください。</string>
+    <string name="empty_today_shots_quest">今日の打球記録はまだありません。ETTをプレイしてから「同期」を押してください。</string>
     <string name="stats_speed_spin">平均/最高速度: %1$.1f / %2$.1f m/s · 最大回転(回転/秒): 上 %3$.1f / 下 %4$.1f / 横 %5$.1f</string>
     <string name="metric_speed_label">ラリー速度 (m/s)</string>
     <string name="metric_speed_value">平均 %1$.1f · 最高 %2$.1f</string>
@@ -316,8 +318,12 @@
     <string name="action_done">完了</string>
     <string name="cd_connection_help">接続ヘルプ</string>
     <string name="connection_help_title">接続方法</string>
-    <string name="connection_help_body_local">QuestでETTを開き、以下を有効にして下にスワイプすると同期します。</string>
+    <string name="connection_help_body_local">QuestでETTを開き、以下を有効にしてヘッダーの「同期」を押してください。</string>
     <string name="connection_help_body_remote">同じWi-FiでQuestのETTを開いた状態で以下を設定してください（接続先: %1$s）:</string>
+    <string name="settings_auto_sync_title">自動同期（15秒ごと）</string>
+    <string name="settings_auto_sync_desc">アプリ表示中は15秒ごとに自動でログを同期します</string>
+    <string name="settings_multitasking_tip_title">ヒント: ETTと同時に表示するには</string>
+    <string name="settings_multitasking_tip_body">システム設定 → 試験中 → シムレスマルチタスクをONに</string>
     <string name="settings_about_button">このアプリについて</string>
     <string name="settings_privacy_policy">プライバシーポリシー</string>
     <string name="privacy_policy_url">https://github.com/jinyongnan810/ETTCounter/blob/main/privacy-policy-jp.md</string>
