@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // Shared Application base initializing Room, DataStore endpoint config, and HTTP log sync dependencies.
 open class CommonEttCounterApplication(
@@ -27,6 +29,9 @@ open class CommonEttCounterApplication(
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initialEndpointReady = CompletableDeferred<String>()
+    private val autoSyncPersistMutex = Mutex()
+    @Volatile
+    private var autoSyncToggledLocally: Boolean = false
 
     // Backing state flow tracking the latest HTTP log sync status.
     private val _connectionState = MutableStateFlow<ServerConnectionState>(ServerConnectionState.Idle)
@@ -90,14 +95,19 @@ open class CommonEttCounterApplication(
                 }
                 initialEndpointReady.complete(initial)
             } else {
-                _autoSyncEnabled.value = endpointStore.autoSyncEnabledFlow.first()
+                val persistedAutoSync = endpointStore.autoSyncEnabledFlow.first()
+                autoSyncPersistMutex.withLock {
+                    if (!autoSyncToggledLocally) {
+                        _autoSyncEnabled.value = persistedAutoSync
+                    }
+                }
                 initialEndpointReady.complete("127.0.0.1")
             }
         }
     }
 
     // Resolves the HTTP base URL for sync requests, or null when a remote Quest IP is required but unconfigured.
-    fun resolveActiveBaseUrl(): String? {
+    open fun resolveActiveBaseUrl(): String? {
         if (!requiresRemoteQuestHost) {
             return HttpLogSyncManager.DEFAULT_BASE_URL
         }
@@ -140,10 +150,25 @@ open class CommonEttCounterApplication(
         endpointStore.setIpSetupDismissed(true)
     }
 
+    // Updates the in-memory MetaQuest 15-second foreground auto-sync flag synchronously.
+    fun updateAutoSyncEnabled(enabled: Boolean) {
+        if (requiresRemoteQuestHost) return
+        autoSyncToggledLocally = true
+        _autoSyncEnabled.value = enabled
+    }
+
+    // Serializes persisting the latest auto-sync preference to DataStore so rapid toggles never reorder.
+    suspend fun persistAutoSyncEnabled() {
+        if (requiresRemoteQuestHost) return
+        autoSyncPersistMutex.withLock {
+            endpointStore.setAutoSyncEnabled(_autoSyncEnabled.value)
+        }
+    }
+
     // Updates and persists whether periodic 15-second foreground auto-sync is enabled (MetaQuest only).
     suspend fun setAutoSyncEnabled(enabled: Boolean) {
         if (requiresRemoteQuestHost) return
-        _autoSyncEnabled.value = enabled
-        endpointStore.setAutoSyncEnabled(enabled)
+        updateAutoSyncEnabled(enabled)
+        persistAutoSyncEnabled()
     }
 }

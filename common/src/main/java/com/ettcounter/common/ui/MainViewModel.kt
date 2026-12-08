@@ -155,7 +155,10 @@ data class CollectionUiState(
 
 // AndroidViewModel exposing sync status, today/historical stats streams, and user actions.
 @OptIn(ExperimentalCoroutinesApi::class)
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel @JvmOverloads constructor(
+    application: Application,
+    private val autoSyncIntervalMs: Long = AUTO_SYNC_INTERVAL_MS
+) : AndroidViewModel(application) {
 
     // Typed reference to CommonEttCounterApplication for accessing shared singletons.
     private val app = application as CommonEttCounterApplication
@@ -583,11 +586,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runningSync?.cancel()
     }
 
-    // Persists whether periodic 15-second foreground auto-sync is enabled (MetaQuest only).
+    // Persists whether periodic 15-second foreground auto-sync is enabled and cancels any in-flight quiet sync when disabled.
     fun setAutoSyncEnabled(enabled: Boolean) {
         if (requiresRemoteQuestHost) return
+        app.updateAutoSyncEnabled(enabled)
+        if (!enabled) {
+            val quietSyncToCancel: Job?
+            synchronized(syncLock) {
+                if (activeSyncJob != null && activeSyncIsQuiet) {
+                    quietSyncToCancel = activeSyncJob
+                    syncGeneration++
+                    activeSyncJob = null
+                    activeSyncIsQuiet = false
+                    _isSyncing.value = false
+                } else {
+                    quietSyncToCancel = null
+                }
+            }
+            quietSyncToCancel?.cancel()
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            app.setAutoSyncEnabled(enabled)
+            app.persistAutoSyncEnabled()
         }
     }
 
@@ -599,7 +618,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.autoSyncEnabled.collectLatest { enabled ->
                 if (!enabled) return@collectLatest
                 while (isActive) {
-                    delay(AUTO_SYNC_INTERVAL_MS)
+                    delay(autoSyncIntervalMs)
                     syncQuietly()
                 }
             }
@@ -696,7 +715,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation: Long
         lateinit var job: Job
         synchronized(syncLock) {
-            if (!cancelExisting && activeSyncJob?.isActive == true) {
+            val existing = activeSyncJob
+            if (!cancelExisting && existing != null && !existing.isCompleted) {
                 if (!quiet && activeSyncIsQuiet) {
                     activeSyncIsQuiet = false
                     _isSyncing.value = true
