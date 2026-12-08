@@ -520,4 +520,7 @@ data class MatchEntity(
     @Embedded(prefix = "opp_") val opponentStats: SessionStatsEmbedded = SessionStatsEmbedded(),
     // Opponent's per-category decided/won shot counts.
     @Embedded(prefix = "opp_") val opponentShotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
-)
+) {
+    // True when zero sets were completed (user quit before or during the first set).
+    val isInvalid: Boolean get() = localSetsWon == 0 && opponentSetsWon == 0
+}

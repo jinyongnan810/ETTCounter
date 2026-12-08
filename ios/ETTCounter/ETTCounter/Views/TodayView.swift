@@ -32,8 +32,8 @@ struct TodayView: View {
                         let totalRally = ts?.totalRallyShots ?? 0
                         let serves = ts?.serveCount ?? 0
                         let matchesCount = ts?.matchCount ?? 0
-                        let wins = store.todayMatches.count { $0.isWinner == true }
-                        let losses = store.todayMatches.count { $0.isWinner == false }
+                        let wins = ts?.matchWins ?? store.todayMatches.count { !$0.isInvalid && $0.isWinner == true }
+                        let losses = ts?.matchLosses ?? store.todayMatches.count { !$0.isInvalid && $0.isWinner == false }
 
                         // Step 3: Render hero shot count, W/L record, and contact zone bar.
                         HeroZoneSummaryRow(

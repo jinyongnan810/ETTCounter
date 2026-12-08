@@ -272,6 +272,8 @@ data class MatchSummaryRow(
     val maxTopRevPerSec: Float get() = stats.maxTopRevPerSec
     val maxBackRevPerSec: Float get() = stats.maxBackRevPerSec
     val maxSideRevPerSec: Float get() = stats.maxSideRevPerSec
+    // True when zero sets were completed (user quit before or during the first set).
+    val isInvalid: Boolean get() = localSetsWon == 0 && opponentSetsWon == 0
 
     companion object {
         // Maps a persisted MatchEntity into a UI-ready MatchSummaryRow for both Local and Opponent POVs.

@@ -491,19 +491,7 @@ struct MatchScoreSheet: View {
                                 .foregroundStyle(EttColors.textSecondary)
                         }
                         Spacer()
-                        let hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
-                        let resultInfo: (String, Color) = switch match.isWinner {
-                        case true:
-                            (hasSets
-                                ? L10n.format("match_result_win_sets", Int64(match.localSetsWon), Int64(match.opponentSetsWon))
-                                : L10n.string("match_result_win"), EttColors.forehand)
-                        case false:
-                            (hasSets
-                                ? L10n.format("match_result_loss_sets", Int64(match.localSetsWon), Int64(match.opponentSetsWon))
-                                : L10n.string("match_result_loss"), EttColors.error)
-                        case nil:
-                            (L10n.string("match_result_incomplete"), EttColors.warning)
-                        }
+                        let resultInfo = match.resultBadgeInfo
                         Text(resultInfo.0)
                             .font(.caption.weight(.heavy))
                             .foregroundStyle(resultInfo.1)

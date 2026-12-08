@@ -1580,6 +1580,22 @@
         }
       }
     },
+    "match_result_invalid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INVALID"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無効"
+          }
+        }
+      }
+    },
     "match_result_loss" : {
       "localizations" : {
         "en" : {

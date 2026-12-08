@@ -225,4 +225,42 @@ struct ETTCounterTests {
         #expect(fp.totalRallies == 1)
         #expect(fp.within3Count == 1)
     }
+
+    /// Verifies matches with zero completed sets are marked invalid across persisted and summary models.
+    @Test func zeroSetMatchesReportIsInvalid() {
+        func makeRecord(matchId: String, isWinner: Bool?, localSets: Int, oppSets: Int) -> MatchRecord {
+            MatchRecord(
+                matchId: matchId,
+                localDate: "2026-12-08",
+                localWeek: "2026-W50",
+                localMonth: "2026-12",
+                opponentName: "Opp",
+                opponentElo: nil,
+                opponentHand: nil,
+                isRanked: true,
+                isWinner: isWinner,
+                localSetsWon: localSets,
+                opponentSetsWon: oppSets,
+                roundScores: nil,
+                startedAtMs: 1000,
+                endedAtMs: 2000,
+                stats: SessionStats(),
+                pointWins: PointWinStats(),
+                shotWins: ShotCategoryWinStats(),
+                opponentStats: SessionStats(),
+                opponentShotWins: ShotCategoryWinStats()
+            )
+        }
+
+        let zeroSet = makeRecord(matchId: "m-invalid-0", isWinner: nil, localSets: 0, oppSets: 0)
+        let zeroSetWinner = makeRecord(matchId: "m-invalid-win", isWinner: true, localSets: 0, oppSets: 0)
+        let validOneSet = makeRecord(matchId: "m-valid-1", isWinner: true, localSets: 1, oppSets: 0)
+
+        #expect(zeroSet.isInvalid)
+        #expect(zeroSet.toSummaryRow().isInvalid)
+        #expect(zeroSetWinner.isInvalid)
+        #expect(zeroSetWinner.toSummaryRow().isInvalid)
+        #expect(!validOneSet.isInvalid)
+        #expect(!validOneSet.toSummaryRow().isInvalid)
+    }
 }

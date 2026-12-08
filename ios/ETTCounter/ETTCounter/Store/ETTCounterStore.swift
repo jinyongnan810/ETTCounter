@@ -725,9 +725,11 @@ final class ETTCounterStore {
             let key = matchKeySelector(m)
             var acc = buckets[key] ?? MutablePeriodAcc()
             acc.stats = acc.stats.mergeWith(m.stats)
-            acc.matchCount += 1
-            if m.isWinner == true { acc.matchWins += 1 }
-            if m.isWinner == false { acc.matchLosses += 1 }
+            if !m.isInvalid {
+                acc.matchCount += 1
+                if m.isWinner == true { acc.matchWins += 1 }
+                if m.isWinner == false { acc.matchLosses += 1 }
+            }
             acc.activeDates.insert(m.localDate)
             buckets[key] = acc
         }
@@ -775,9 +777,11 @@ final class ETTCounterStore {
         // Step 2: Merge all matches played on the target date.
         for m in cachedMatchRecords where m.localDate == localDate {
             combined = combined.mergeWith(m.stats)
-            matchCount += 1
-            if m.isWinner == true { matchWins += 1 }
-            if m.isWinner == false { matchLosses += 1 }
+            if !m.isInvalid {
+                matchCount += 1
+                if m.isWinner == true { matchWins += 1 }
+                if m.isWinner == false { matchLosses += 1 }
+            }
             hasRows = true
         }
 
@@ -834,9 +838,11 @@ final class ETTCounterStore {
             guard matchesPeriod else { continue }
             var acc = buckets[m.localDate] ?? MutablePeriodAcc()
             acc.stats = acc.stats.mergeWith(m.stats)
-            acc.matchCount += 1
-            if m.isWinner == true { acc.matchWins += 1 }
-            if m.isWinner == false { acc.matchLosses += 1 }
+            if !m.isInvalid {
+                acc.matchCount += 1
+                if m.isWinner == true { acc.matchWins += 1 }
+                if m.isWinner == false { acc.matchLosses += 1 }
+            }
             acc.activeDates.insert(m.localDate)
             buckets[m.localDate] = acc
         }
@@ -881,7 +887,7 @@ final class ETTCounterStore {
             case .month: m.localMonth == periodKey
             case .year: String(m.localDate.prefix(4)) == periodKey
             }
-            guard matchesPeriod else { continue }
+            guard matchesPeriod, !m.isInvalid else { continue }
             totalStats = totalStats.mergeWith(m.stats)
             totalPointWins = totalPointWins.mergeWith(m.pointWins)
             totalShotWins = totalShotWins.mergeWith(m.shotWins)

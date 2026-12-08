@@ -295,6 +295,7 @@
     <string name="match_result_win_sets">%1$d–%2$d</string>
     <string name="match_result_loss_sets">%1$d–%2$d</string>
     <string name="match_result_incomplete">未完了</string>
+    <string name="match_result_invalid">無効</string>
     <string name="match_score_dialog_title">試合スコア</string>
     <string name="match_score_set_label">第%1$dセット</string>
     <string name="match_score_empty">この試合の各セットスコアは記録されていません。</string>

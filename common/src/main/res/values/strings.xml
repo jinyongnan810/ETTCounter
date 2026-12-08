@@ -295,6 +295,7 @@
     <string name="match_result_win_sets">%1$d–%2$d</string>
     <string name="match_result_loss_sets">%1$d–%2$d</string>
     <string name="match_result_incomplete">INCOMPLETE</string>
+    <string name="match_result_invalid">INVALID</string>
     <string name="match_score_dialog_title">Match Score</string>
     <string name="match_score_set_label">Set %1$d</string>
     <string name="match_score_empty">Detailed set scores were not recorded for this match.</string>

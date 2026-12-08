@@ -1336,6 +1336,8 @@ nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
     var maxBackRevPerSec: Float { stats.maxBackRevPerSec }
     /// Local peak sidespin rate (rev/s).
     var maxSideRevPerSec: Float { stats.maxSideRevPerSec }
+    /// True when zero sets were completed (user quit before or during the first set).
+    var isInvalid: Bool { localSetsWon == 0 && opponentSetsWon == 0 }
 }
 
 /// Incremental match metadata and stats delta emitted by EttLogParser for database upsert.

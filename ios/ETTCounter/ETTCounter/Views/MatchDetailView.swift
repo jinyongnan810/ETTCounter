@@ -209,21 +209,7 @@ private struct MatchResultCapsuleButton: View {
 
     /// Formatted result label and semantic accent color.
     private var resultInfo: (tag: String, color: Color) {
-        let hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
-        switch match.isWinner {
-        case true:
-            let tag = hasSets
-                ? L10n.format("match_result_win_sets", Int64(match.localSetsWon), Int64(match.opponentSetsWon))
-                : L10n.string("match_result_win")
-            return (tag, EttColors.forehand)
-        case false:
-            let tag = hasSets
-                ? L10n.format("match_result_loss_sets", Int64(match.localSetsWon), Int64(match.opponentSetsWon))
-                : L10n.string("match_result_loss")
-            return (tag, EttColors.error)
-        case nil:
-            return (L10n.string("match_result_incomplete"), EttColors.warning)
-        }
+        match.resultBadgeInfo
     }
 
     /// Styled capsule button rendering the match result badge.

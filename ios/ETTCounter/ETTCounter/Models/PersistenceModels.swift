@@ -160,6 +160,8 @@ final class MatchRecord {
     var localSetsWon: Int
     /// Number of sets won by the opponent.
     var opponentSetsWon: Int
+    /// True when zero sets were completed (user quit before or during the first set).
+    var isInvalid: Bool { localSetsWon == 0 && opponentSetsWon == 0 }
     /// Formatted per-set score string (e.g. "11-8, 9-11, 11-6").
     var roundScores: String?
     /// Match start time in epoch milliseconds.

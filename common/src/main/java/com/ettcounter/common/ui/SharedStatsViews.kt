@@ -2098,25 +2098,7 @@ fun MatchCardRow(
     val timePattern = stringResource(if (showDate) R.string.match_date_time_format else R.string.match_time_format)
     val locale = Locale.getDefault()
     val fmt = remember(timePattern, locale) { SimpleDateFormat(timePattern, locale) }
-    val hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
-    val resultTag = when (match.isWinner) {
-        true -> if (hasSets) {
-            stringResource(R.string.match_result_win_sets, match.localSetsWon, match.opponentSetsWon)
-        } else {
-            stringResource(R.string.match_result_win)
-        }
-        false -> if (hasSets) {
-            stringResource(R.string.match_result_loss_sets, match.localSetsWon, match.opponentSetsWon)
-        } else {
-            stringResource(R.string.match_result_loss)
-        }
-        null -> stringResource(R.string.match_result_incomplete)
-    }
-    val resultColor = when (match.isWinner) {
-        true -> EttColors.Forehand
-        false -> EttColors.Error
-        null -> EttColors.Warning
-    }
+    val (resultTag, resultColor) = resolveMatchResultBadge(match)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -3394,13 +3376,14 @@ fun MatchDetailView(
     }
 }
 
+// Resolves the localized result badge text and semantic accent color for a match row.
 @Composable
-private fun MatchResultCapsule(
-    match: MatchSummaryRow,
-    onClick: (() -> Unit)? = null
-) {
+private fun resolveMatchResultBadge(match: MatchSummaryRow): Pair<String, Color> {
+    if (match.isInvalid) {
+        return stringResource(R.string.match_result_invalid) to EttColors.TextSecondary
+    }
     val hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
-    val resultTag = when (match.isWinner) {
+    val tag = when (match.isWinner) {
         true -> if (hasSets) {
             stringResource(R.string.match_result_win_sets, match.localSetsWon, match.opponentSetsWon)
         } else {
@@ -3413,11 +3396,20 @@ private fun MatchResultCapsule(
         }
         null -> stringResource(R.string.match_result_incomplete)
     }
-    val resultColor = when (match.isWinner) {
+    val color = when (match.isWinner) {
         true -> EttColors.Forehand
         false -> EttColors.Error
         null -> EttColors.Warning
     }
+    return tag to color
+}
+
+@Composable
+private fun MatchResultCapsule(
+    match: MatchSummaryRow,
+    onClick: (() -> Unit)? = null
+) {
+    val (resultTag, resultColor) = resolveMatchResultBadge(match)
     Box(
         modifier = Modifier
             .clip(CircleShape)

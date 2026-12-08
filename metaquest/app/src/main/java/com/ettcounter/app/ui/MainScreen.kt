@@ -489,8 +489,8 @@ private fun TodayContent(
         val totalRally = ts?.totalRallyShots ?: 0
         val serves = ts?.serveCount ?: 0
         val matchesCount = ts?.matchCount ?: 0
-        val wins = today.matches.count { it.isWinner == true }
-        val losses = today.matches.count { it.isWinner == false }
+        val wins = ts?.matchWins ?: today.matches.count { !it.isInvalid && it.isWinner == true }
+        val losses = ts?.matchLosses ?: today.matches.count { !it.isInvalid && it.isWinner == false }
 
         HeroZoneSummaryRow(
             totalRally = totalRally,

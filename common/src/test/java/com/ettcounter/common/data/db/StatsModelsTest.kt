@@ -6,6 +6,8 @@ import com.ettcounter.common.model.SpinType
 import com.ettcounter.common.model.StrokeTier
 import com.ettcounter.common.model.Wing
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // Unit tests verifying MatchShotWinRateSummary (local & opponent POV) and SessionDistributionSummary aggregations.
@@ -232,5 +234,47 @@ class StatsModelsTest {
         assertEquals("0%", formatRatePctText(0, 10, 0f))
         assertEquals("<1%", formatRatePctText(1, 500, 0.2f))
         assertEquals("1%", formatRatePctText(3, 500, 0.6f))
+    }
+
+    // Verifies matches with zero completed sets are marked invalid regardless of raw isWinner state.
+    @Test
+    fun `zero-set matches report isInvalid true on entity and summary row`() {
+        val zeroSetUnfinished = MatchEntity(
+            matchId = "m-invalid-null",
+            localDate = "2026-12-08",
+            localWeek = "2026-W50",
+            localMonth = "2026-12",
+            opponentName = "Opp",
+            opponentElo = null,
+            isRanked = true,
+            isWinner = null,
+            localSetsWon = 0,
+            opponentSetsWon = 0,
+            startedAtMs = 1000L,
+            endedAtMs = 2000L
+        )
+        val zeroSetFlaggedWin = zeroSetUnfinished.copy(matchId = "m-invalid-win", isWinner = true)
+        val validOneSetWin = zeroSetUnfinished.copy(
+            matchId = "m-valid-win",
+            isWinner = true,
+            localSetsWon = 1,
+            opponentSetsWon = 0
+        )
+        val validLoss = zeroSetUnfinished.copy(
+            matchId = "m-valid-loss",
+            isWinner = false,
+            localSetsWon = 1,
+            opponentSetsWon = 2
+        )
+
+        assertTrue(zeroSetUnfinished.isInvalid)
+        assertTrue(MatchSummaryRow.fromEntity(zeroSetUnfinished).isInvalid)
+        assertTrue(zeroSetFlaggedWin.isInvalid)
+        assertTrue(MatchSummaryRow.fromEntity(zeroSetFlaggedWin).isInvalid)
+
+        assertFalse(validOneSetWin.isInvalid)
+        assertFalse(MatchSummaryRow.fromEntity(validOneSetWin).isInvalid)
+        assertFalse(validLoss.isInvalid)
+        assertFalse(MatchSummaryRow.fromEntity(validLoss).isInvalid)
     }
 }

@@ -113,23 +113,9 @@ struct MatchCardRow: View {
         L10n.format("match_vs_no_elo", match.opponentName)
     }
 
-    /// Formatted W/L or incomplete badge label and semantic accent color.
+    /// Formatted result badge label and semantic accent color.
     private var resultInfo: (tag: String, color: Color) {
-        let hasSets = match.localSetsWon > 0 || match.opponentSetsWon > 0
-        switch match.isWinner {
-        case true:
-            let tag = hasSets
-                ? L10n.format("match_result_win_sets", Int64(match.localSetsWon), Int64(match.opponentSetsWon))
-                : L10n.string("match_result_win")
-            return (tag, EttColors.forehand)
-        case false:
-            let tag = hasSets
-                ? L10n.format("match_result_loss_sets", Int64(match.localSetsWon), Int64(match.opponentSetsWon))
-                : L10n.string("match_result_loss")
-            return (tag, EttColors.error)
-        case nil:
-            return (L10n.string("match_result_incomplete"), EttColors.warning)
-        }
+        match.resultBadgeInfo
     }
 
     /// Row layout with match metadata on the left and mini zone bar + shot count on the right.
@@ -255,6 +241,30 @@ struct PeriodSummaryRow: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension MatchSummaryRow {
+    /// Formatted result badge text and semantic accent color shared across match views.
+    var resultBadgeInfo: (tag: String, color: Color) {
+        if isInvalid {
+            return (L10n.string("match_result_invalid"), EttColors.textSecondary)
+        }
+        let hasSets = localSetsWon > 0 || opponentSetsWon > 0
+        switch isWinner {
+        case true:
+            let tag = hasSets
+                ? L10n.format("match_result_win_sets", Int64(localSetsWon), Int64(opponentSetsWon))
+                : L10n.string("match_result_win")
+            return (tag, EttColors.forehand)
+        case false:
+            let tag = hasSets
+                ? L10n.format("match_result_loss_sets", Int64(localSetsWon), Int64(opponentSetsWon))
+                : L10n.string("match_result_loss")
+            return (tag, EttColors.error)
+        case nil:
+            return (L10n.string("match_result_incomplete"), EttColors.warning)
+        }
     }
 }
 
