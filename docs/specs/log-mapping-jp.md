@@ -26,8 +26,8 @@ flowchart LR
 | プラットフォーム | 接続先解決 | デフォルトポート |
 | --- | --- | --- |
 | **Meta Quest** | 固定 `http://127.0.0.1:8090`（`requiresRemoteQuestHost = false`） | `8090` |
-| **Android** | ユーザー入力ホストを `QuestEndpointStore` (DataStore) に保存し `QuestEndpointFormatter.parse()` で解決 | `8090` |
-| **iOS** | ユーザー入力ホストを `UserDefaults` (`quest_host_input`) に保存し `QuestEndpointFormatter.parse()` で解決 | `8090` |
+| **Android** | 手動 Wi-Fi LAN スキャン（[quest-lan-discovery-jp.md](quest-lan-discovery-jp.md)）で検出し `QuestEndpointStore` (DataStore) に保存、`QuestEndpointFormatter.parse()` で解決 | `8090` |
+| **iOS** | 手動 Wi-Fi LAN スキャン（[quest-lan-discovery-jp.md](quest-lan-discovery-jp.md)）で検出し `UserDefaults` (`quest_host_input`) に保存、`QuestEndpointFormatter.parse()` で解決 | `8090` |
 
 ---
 

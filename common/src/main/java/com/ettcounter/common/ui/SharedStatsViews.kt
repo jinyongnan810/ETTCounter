@@ -33,8 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -53,8 +51,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -81,8 +77,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -106,6 +100,7 @@ import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.model.SpinType
 import com.ettcounter.common.model.StrokeTier
 import com.ettcounter.common.model.Wing
+import com.ettcounter.common.sync.QuestDiscoveryState
 import com.ettcounter.common.sync.QuestEndpointFormatter
 import com.ettcounter.common.ui.components.ConnectionStepPills
 import com.ettcounter.common.ui.components.MiniZoneBar
@@ -126,7 +121,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 const val COLLAPSED_LIST_LIMIT = 8
-const val DEFAULT_QUEST_IP_PREFIX = "192.168."
 
 // Category tabs shown inside the expanded win-rate and practice breakdown panels.
 enum class WinRateDetailTab(@StringRes val labelRes: Int) {
@@ -209,27 +203,48 @@ private fun OptionalPullToRefreshContainer(
     }
 }
 
-// Renders setup diagnostics, Quest IP onboarding card, or sync progress banner.
+// Renders setup diagnostics, Quest LAN discovery onboarding card, or scan/sync progress banner.
 @Composable
 fun ConnectionStatusBanner(
     connectionState: ServerConnectionState,
     onRetry: () -> Unit,
     isSyncing: Boolean = false,
     remoteEndpointDisplay: String? = null,
-    savedHostInput: String = "",
-    onSaveHost: ((String) -> Boolean)? = null,
-    onEditIp: (() -> Unit)? = null,
+    discoveryState: QuestDiscoveryState = QuestDiscoveryState.Idle,
+    onScanForQuest: (() -> Unit)? = null,
     diagnosticsDismissed: Boolean = false,
     onDismissDiagnostics: (() -> Unit)? = null,
     ipSetupDismissed: Boolean = false,
     onDismissIpSetup: (() -> Unit)? = null
 ) {
+    if (discoveryState is QuestDiscoveryState.Scanning &&
+        connectionState !is ServerConnectionState.HostNotConfigured
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(EttColors.Middle.copy(alpha = 0.14f))
+                .border(1.dp, EttColors.Middle.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.banner_scanning_quest),
+                style = MaterialTheme.typography.labelLarge,
+                color = EttColors.Middle,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        return
+    }
     when (connectionState) {
         ServerConnectionState.HostNotConfigured -> {
-            if (onSaveHost != null && !ipSetupDismissed) {
-                QuestIpSetupCard(
-                    initialHostInput = savedHostInput,
-                    onSubmitHost = onSaveHost,
+            if (onScanForQuest != null && !ipSetupDismissed) {
+                QuestDiscoverySetupCard(
+                    discoveryState = discoveryState,
+                    onScanForQuest = onScanForQuest,
                     onDismiss = onDismissIpSetup
                 )
             }
@@ -241,7 +256,8 @@ fun ConnectionStatusBanner(
                     connectionState = connectionState,
                     onRetry = onRetry,
                     remoteEndpoint = remoteEndpointDisplay,
-                    onEditIp = onEditIp,
+                    discoveryState = discoveryState,
+                    onRescan = onScanForQuest,
                     onDismiss = onDismissDiagnostics
                 )
             }
@@ -278,82 +294,25 @@ fun ConnectionStatusBanner(
     }
 }
 
-// Shared Quest IP/hostname input field with live error border/tint and endpoint preview.
+// Onboarding card guiding Android users to enable ETT settings and scan Wi-Fi for Meta Quest.
 @Composable
-fun QuestIpTextField(
-    value: String,
-    isError: Boolean,
-    onValueChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val parsed = QuestEndpointFormatter.parse(value)
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(stringResource(R.string.ip_input_label)) },
-        placeholder = { Text(stringResource(R.string.ip_input_placeholder)) },
-        supportingText = {
-            Text(
-                text = when {
-                    isError -> stringResource(R.string.ip_input_error)
-                    parsed is QuestEndpointFormatter.EndpointParseResult.Valid ->
-                        stringResource(R.string.settings_quest_endpoint_preview, parsed.baseUrl)
-                    else -> stringResource(R.string.ip_input_helper)
-                },
-                color = if (isError) EttColors.Error else EttColors.TextSecondary
-            )
-        },
-        isError = isError,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Uri,
-            imeAction = ImeAction.Done
-        ),
-        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = EttColors.Middle,
-            unfocusedBorderColor = EttColors.Border,
-            errorBorderColor = EttColors.Error,
-            errorContainerColor = EttColors.Error.copy(alpha = 0.08f),
-            focusedLabelColor = EttColors.Middle,
-            unfocusedLabelColor = EttColors.TextSecondary,
-            errorLabelColor = EttColors.Error,
-            focusedTextColor = EttColors.TextPrimary,
-            unfocusedTextColor = EttColors.TextPrimary,
-            errorTextColor = EttColors.TextPrimary,
-            cursorColor = EttColors.Middle,
-            errorCursorColor = EttColors.Error
-        ),
-        modifier = modifier.fillMaxWidth()
-    )
-}
-
-// Onboarding card allowing Android users to enter their Meta Quest LAN IP and sync immediately.
-@Composable
-fun QuestIpSetupCard(
-    initialHostInput: String,
-    onSubmitHost: (String) -> Boolean,
+fun QuestDiscoverySetupCard(
+    discoveryState: QuestDiscoveryState,
+    onScanForQuest: () -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null
 ) {
-    var hostInput by remember(initialHostInput) {
-        mutableStateOf(initialHostInput.ifBlank { DEFAULT_QUEST_IP_PREFIX })
+    val isScanning = discoveryState is QuestDiscoveryState.Scanning
+    val feedbackText = when (discoveryState) {
+        QuestDiscoveryState.NotFound -> stringResource(R.string.discovery_not_found)
+        QuestDiscoveryState.NoWifiNetwork -> stringResource(R.string.discovery_no_wifi)
+        else -> null
     }
-    var hasEdited by remember(initialHostInput) { mutableStateOf(false) }
-    var submitFailed by remember(initialHostInput) { mutableStateOf(false) }
-
-    val isValid = QuestEndpointFormatter.parse(hostInput) is QuestEndpointFormatter.EndpointParseResult.Valid
-    val showError = submitFailed || (hasEdited && !isValid)
-
-    val submit = {
-        if (isValid) {
-            val ok = onSubmitHost(hostInput)
-            submitFailed = !ok
-        } else {
-            hasEdited = true
-            submitFailed = true
-        }
+    val buttonLabel = when (discoveryState) {
+        QuestDiscoveryState.Scanning -> stringResource(R.string.action_scanning_quest)
+        QuestDiscoveryState.NotFound,
+        QuestDiscoveryState.NoWifiNetwork -> stringResource(R.string.action_rescan)
+        else -> stringResource(R.string.action_find_quest)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -388,7 +347,7 @@ fun QuestIpSetupCard(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.ip_setup_title),
+                    text = stringResource(R.string.quest_setup_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = EttColors.TextPrimary,
@@ -404,32 +363,29 @@ fun QuestIpSetupCard(
                 }
             }
             Text(
-                text = stringResource(R.string.ip_setup_desc),
+                text = stringResource(R.string.quest_setup_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = EttColors.TextSecondary
             )
 
             ConnectionStepPills(
-                includeIpStep = true,
+                includeNetworkStep = true,
                 isCompact = isCompact,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            QuestIpTextField(
-                value = hostInput,
-                isError = showError,
-                onValueChange = {
-                    hostInput = it
-                    hasEdited = true
-                    if (submitFailed) submitFailed = false
-                },
-                onSubmit = submit
-            )
+            if (feedbackText != null) {
+                Text(
+                    text = feedbackText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.Error
+                )
+            }
 
             QuestPillButton(
-                text = stringResource(R.string.action_connect_sync),
-                onClick = submit,
-                enabled = isValid,
+                text = buttonLabel,
+                onClick = onScanForQuest,
+                enabled = !isScanning,
                 variant = QuestButtonVariant.Primary,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -476,7 +432,7 @@ fun ConnectionStatusPill(
             }
         }
         ServerConnectionState.HostNotConfigured ->
-            stringResource(R.string.status_set_ip) to EttColors.Warning
+            stringResource(R.string.status_quest_not_connected) to EttColors.Warning
         ServerConnectionState.Idle ->
             stringResource(R.string.status_idle) to EttColors.TextSecondary
     }
@@ -1631,8 +1587,11 @@ fun ConnectionHelpDialog(
     onDismiss: () -> Unit
 ) {
     val bodyText = if (isRemoteQuest) {
-        val target = remoteEndpoint ?: stringResource(R.string.ip_input_placeholder)
-        stringResource(R.string.connection_help_body_remote, target)
+        if (remoteEndpoint != null) {
+            stringResource(R.string.connection_help_body_remote, remoteEndpoint)
+        } else {
+            stringResource(R.string.connection_help_body_remote_unconfigured)
+        }
     } else {
         stringResource(R.string.connection_help_body_local)
     }
@@ -1653,7 +1612,7 @@ fun ConnectionHelpDialog(
                 color = EttColors.TextPrimary
             )
             ConnectionStepPills(
-                includeIpStep = isRemoteQuest,
+                includeNetworkStep = isRemoteQuest,
                 isCompact = true,
                 modifier = Modifier.fillMaxWidth()
             )

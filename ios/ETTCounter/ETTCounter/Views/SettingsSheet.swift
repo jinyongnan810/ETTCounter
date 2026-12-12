@@ -3,7 +3,7 @@ import SwiftUI
     import UIKit
 #endif
 
-/// Modal sheet for configuring the Quest IP, clearing stored history, and opening help/about pages.
+/// Modal sheet for scanning Wi-Fi for Meta Quest, clearing stored history, and opening help/about pages.
 struct SettingsSheet: View {
     /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
@@ -12,14 +12,6 @@ struct SettingsSheet: View {
     /// Environment action to open iOS Settings or external URLs.
     @Environment(\.openURL) private var openURL
 
-    /// Editable Quest host/IP string in the text field.
-    @State private var hostInput: String = ""
-    /// Initial host value loaded on appear to track edits.
-    @State private var baselineInput: String = ""
-    /// True once the user has modified `hostInput` away from `baselineInput`.
-    @State private var hasEdited: Bool = false
-    /// True after a save attempt fails validation.
-    @State private var submitFailed: Bool = false
     /// Toggles inline two-step confirmation for clearing all persisted data.
     @State private var confirmClear: Bool = false
     /// Controls presentation of ConnectionHelpSheet.
@@ -32,17 +24,41 @@ struct SettingsSheet: View {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
     }
 
-    /// True when `hostInput` parses as a valid host/IPv4/IPv6 endpoint.
-    private var isValidHost: Bool {
-        if case .valid = QuestEndpointFormatter.parse(hostInput) {
-            return true
-        }
-        return false
+    /// True while a manual Wi-Fi subnet scan is running.
+    private var isScanning: Bool {
+        store.questDiscoveryState == .scanning
     }
 
-    /// True when validation error styling should be shown on the host field.
-    private var hostError: Bool {
-        submitFailed || (hasEdited && !isValidHost)
+    /// Read-only status string displaying the currently saved Quest endpoint, if any.
+    private var savedEndpointLabel: String {
+        if let endpoint = store.resolvedEndpointDisplay {
+            return L10n.format("settings_quest_target_label", endpoint)
+        }
+        return L10n.string("settings_quest_target_none")
+    }
+
+    /// Optional status feedback line reflecting the latest manual Wi-Fi scan outcome.
+    private var scanFeedback: (text: String, color: Color)? {
+        switch store.questDiscoveryState {
+        case .scanning:
+            (L10n.string("banner_scanning_quest"), EttColors.middle)
+        case .notFound:
+            (L10n.string("discovery_not_found"), EttColors.error)
+        case .noWifiNetwork:
+            (L10n.string("discovery_no_wifi"), EttColors.error)
+        case let .found(endpointDisplay):
+            (L10n.format("settings_quest_found_status", endpointDisplay), EttColors.forehand)
+        case .idle, .localNetworkDenied:
+            nil
+        }
+    }
+
+    /// Primary button label for initiating or repeating a manual Wi-Fi scan.
+    private var scanButtonTitle: String {
+        if isScanning {
+            return L10n.string("action_scanning_quest")
+        }
+        return L10n.string(store.resolvedEndpointDisplay != nil ? "action_rescan_wifi" : "action_find_quest")
     }
 
     /// Settings form layout with LAN permission alert, Quest IP card, clear data card, and info links.
@@ -93,38 +109,48 @@ struct SettingsSheet: View {
                         )
                     }
 
-                    // Step 2: Render Meta Quest IP/host input and Save & Sync action.
+                    // Step 2: Render Meta Quest Wi-Fi discovery card (replaces manual IP input).
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(L10n.string("settings_quest_ip_title"))
+                        Text(L10n.string("settings_quest_connection_title"))
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(EttColors.textPrimary)
 
-                        Text(L10n.string("settings_quest_ip_desc"))
+                        Text(L10n.string("settings_quest_connection_desc"))
                             .font(.caption)
                             .foregroundStyle(EttColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        QuestIpInputField(
-                            hostInput: $hostInput,
-                            isError: hostError,
-                            onUserEdit: {
-                                if hostInput != baselineInput {
-                                    hasEdited = true
-                                }
-                                if submitFailed { submitFailed = false }
-                            },
-                            onSubmit: submitHost
-                        )
+                        Text(savedEndpointLabel)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(store.resolvedEndpointDisplay != nil ? EttColors.middle : EttColors.textSecondary)
 
-                        Button(action: submitHost) {
-                            Text(L10n.string("action_save_sync"))
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color(hex: 0x052E16))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(Capsule().fill(EttColors.forehand))
+                        if let scanFeedback {
+                            Text(scanFeedback.text)
+                                .font(.caption)
+                                .foregroundStyle(scanFeedback.color)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .disabled(!isValidHost)
-                        .opacity(isValidHost ? 1.0 : 0.45)
+
+                        Button {
+                            store.scanForQuest {
+                                dismiss()
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isScanning {
+                                    ProgressView()
+                                        .tint(Color(hex: 0x052E16))
+                                }
+                                Text(scanButtonTitle)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(Color(hex: 0x052E16))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Capsule().fill(EttColors.forehand))
+                        }
+                        .disabled(isScanning)
+                        .opacity(isScanning ? 0.65 : 1.0)
                     }
                     .padding(16)
                     .background(
@@ -258,33 +284,12 @@ struct SettingsSheet: View {
                     .foregroundStyle(EttColors.middle)
                 }
             }
-            .onAppear {
-                let initial = store.questHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : store.questHostInput
-                baselineInput = initial
-                hostInput = initial
-                hasEdited = false
-                submitFailed = false
-            }
             .sheet(isPresented: $showConnectionHelp) {
                 ConnectionHelpSheet(remoteEndpoint: store.resolvedEndpointDisplay)
             }
             .sheet(isPresented: $showAboutApp) {
                 AboutAppSheet(versionName: versionName)
             }
-        }
-    }
-
-    /// Validates and saves the entered Quest host/IP, dismissing the sheet on success.
-    private func submitHost() {
-        guard isValidHost else {
-            hasEdited = true
-            submitFailed = true
-            return
-        }
-        let ok = store.saveQuestHost(hostInput)
-        submitFailed = !ok
-        if ok {
-            dismiss()
         }
     }
 }
@@ -301,14 +306,20 @@ struct ConnectionHelpSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    let target = remoteEndpoint ?? L10n.string("ip_input_placeholder")
-                    Text(L10n.format("connection_help_body_remote", target))
-                        .font(.subheadline)
-                        .foregroundStyle(EttColors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let remoteEndpoint {
+                        Text(L10n.format("connection_help_body_remote", remoteEndpoint))
+                            .font(.subheadline)
+                            .foregroundStyle(EttColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(L10n.string("connection_help_body_remote_unconfigured"))
+                            .font(.subheadline)
+                            .foregroundStyle(EttColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     ConnectionStepPills(
-                        includeIpStep: true,
+                        includeNetworkStep: true,
                         isCompact: true
                     )
                 }

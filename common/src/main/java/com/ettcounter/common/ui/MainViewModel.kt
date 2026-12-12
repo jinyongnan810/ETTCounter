@@ -12,6 +12,8 @@ import com.ettcounter.common.data.db.MatchSummaryRow
 import com.ettcounter.common.data.db.PeriodCountStats
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
+import com.ettcounter.common.sync.QuestDiscoveryResult
+import com.ettcounter.common.sync.QuestDiscoveryState
 import com.ettcounter.common.sync.QuestEndpointFormatter
 import com.ettcounter.common.update.AppUpdateCheckResult
 import com.ettcounter.common.update.AppUpdateRelease
@@ -176,6 +178,8 @@ class MainViewModel @JvmOverloads constructor(
 
     // Current HTTP log sync connection status.
     val connectionState: StateFlow<ServerConnectionState> = app.connectionState
+    // Current manual LAN Quest discovery status for Android onboarding and Settings.
+    val questDiscoveryState: StateFlow<QuestDiscoveryState> = app.questDiscoveryState
     // Whether the user has permanently dismissed the connection-failed diagnostics panel.
     val diagnosticsDismissed: StateFlow<Boolean> = app.diagnosticsDismissed
 
@@ -289,6 +293,7 @@ class MainViewModel @JvmOverloads constructor(
     private var activePipelineJob: Job? = null
     private var foregroundWaitJob: Job? = null
     private var autoSyncLoopJob: Job? = null
+    private var activeScanJob: Job? = null
     private var syncGeneration: Long = 0L
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
@@ -568,12 +573,17 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    // Cancels any in-flight sync and auto-sync timer when leaving the foreground so stale sockets don't block resume.
+    // Cancels any in-flight sync, manual scan, and auto-sync timer when leaving the foreground.
     fun onBackground() {
         foregroundWaitJob?.cancel()
         foregroundWaitJob = null
         autoSyncLoopJob?.cancel()
         autoSyncLoopJob = null
+        activeScanJob?.cancel()
+        activeScanJob = null
+        if (app.questDiscoveryState.value is QuestDiscoveryState.Scanning) {
+            app.updateQuestDiscoveryState(QuestDiscoveryState.Idle)
+        }
         val runningSync: Job?
         synchronized(syncLock) {
             runningSync = activeSyncJob
@@ -637,6 +647,71 @@ class MainViewModel @JvmOverloads constructor(
         viewModelScope.launch(Dispatchers.IO) {
             app.dismissIpSetupPanel()
         }
+    }
+
+    // Manually scans the local Wi-Fi subnet on port 8090 for Meta Quest, persisting the first match.
+    fun scanForQuest(onFound: (() -> Unit)? = null) {
+        if (!requiresRemoteQuestHost) return
+        if (activeScanJob?.isActive == true) return
+
+        // Step 1: Cancel any active sync so scan + sync never race over endpoints, then show Scanning state.
+        val toCancelSync: Job?
+        synchronized(syncLock) {
+            toCancelSync = activeSyncJob
+            activeSyncJob = null
+            activeSyncIsQuiet = false
+            syncGeneration++
+            _isSyncing.value = false
+        }
+        toCancelSync?.cancel()
+        app.updateQuestDiscoveryState(QuestDiscoveryState.Scanning)
+
+        // Step 2: Run the bounded LAN probe on IO and persist + sync if an ETT FileShareManager responds.
+        lateinit var scanJob: Job
+        scanJob = viewModelScope.launch {
+            try {
+                val initialHost = app.awaitInitialEndpointLoaded()
+                val priorityHost = app.questHostInput.value.ifBlank { initialHost }
+                val result = withContext(Dispatchers.IO) {
+                    app.questLanScanner.discoverQuest(priorityHost = priorityHost)
+                }
+                when (result) {
+                    is QuestDiscoveryResult.Found -> {
+                        val parsed = QuestEndpointFormatter.parse(result.hostIp)
+                        if (parsed is QuestEndpointFormatter.EndpointParseResult.Valid) {
+                            app.updateQuestDiscoveryState(QuestDiscoveryState.Found(parsed.displayHostPort))
+                            launchSyncPipeline(
+                                cancelExisting = true,
+                                beforeSync = {
+                                    app.persistQuestHost(parsed.cleanedInput)
+                                    app.clearDiagnosticsAndSetupDismissals()
+                                    app.syncManager.onEndpointChanged()
+                                }
+                            )
+                            onFound?.invoke()
+                        } else {
+                            app.updateQuestDiscoveryState(QuestDiscoveryState.NotFound)
+                        }
+                    }
+                    QuestDiscoveryResult.NotFound -> {
+                        app.updateQuestDiscoveryState(QuestDiscoveryState.NotFound)
+                    }
+                    QuestDiscoveryResult.NoWifiNetwork -> {
+                        app.updateQuestDiscoveryState(QuestDiscoveryState.NoWifiNetwork)
+                    }
+                }
+            } catch (ce: CancellationException) {
+                if (app.questDiscoveryState.value is QuestDiscoveryState.Scanning) {
+                    app.updateQuestDiscoveryState(QuestDiscoveryState.Idle)
+                }
+                throw ce
+            } finally {
+                if (activeScanJob === scanJob) {
+                    activeScanJob = null
+                }
+            }
+        }
+        activeScanJob = scanJob
     }
 
     // Validates and persists a user-entered Quest IP/host, resetting volatile parser caches and syncing.
@@ -777,6 +852,11 @@ class MainViewModel @JvmOverloads constructor(
         _selectedPeriodKey.value = null
         _selectedActivity.value = null
         _collectionSelectedActivity.value = null
+        activeScanJob?.cancel()
+        activeScanJob = null
+        if (app.questDiscoveryState.value is QuestDiscoveryState.Scanning) {
+            app.updateQuestDiscoveryState(QuestDiscoveryState.Idle)
+        }
         val previousJob: Job?
         val toCancel: Job?
         val generation: Long

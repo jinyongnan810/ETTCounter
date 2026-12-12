@@ -70,7 +70,7 @@ import com.ettcounter.common.CommonEttCounterApplication
 import com.ettcounter.common.R
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
-import com.ettcounter.common.sync.QuestEndpointFormatter
+import com.ettcounter.common.sync.QuestDiscoveryState
 import com.ettcounter.common.ui.AboutAppDialog
 import com.ettcounter.common.ui.AppUpdateDialogHost
 import com.ettcounter.common.ui.AppUpdateUiState
@@ -82,7 +82,6 @@ import com.ettcounter.common.ui.CollectionUiState
 import com.ettcounter.common.ui.ConnectionHelpDialog
 import com.ettcounter.common.ui.ConnectionStatusBanner
 import com.ettcounter.common.ui.ConnectionStatusPill
-import com.ettcounter.common.ui.DEFAULT_QUEST_IP_PREFIX
 import com.ettcounter.common.ui.DayActivitySelection
 import com.ettcounter.common.ui.DayInPeriodCardRow
 import com.ettcounter.common.ui.FreePracticeCardRow
@@ -97,7 +96,6 @@ import com.ettcounter.common.ui.MatchPov
 import com.ettcounter.common.ui.MatchShotWinRatesCard
 import com.ettcounter.common.ui.PeriodSummaryCardContent
 import com.ettcounter.common.ui.PeriodSummaryRow
-import com.ettcounter.common.ui.QuestIpTextField
 import com.ettcounter.common.ui.SectionCard
 import com.ettcounter.common.ui.SettingsInfoSection
 import com.ettcounter.common.ui.ShotProfileContent
@@ -133,7 +131,7 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
     val history by viewModel.historyState.collectAsStateWithLifecycle()
     val collectionState by viewModel.collectionState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
-    val questHostInput by viewModel.questHostInput.collectAsStateWithLifecycle()
+    val questDiscoveryState by viewModel.questDiscoveryState.collectAsStateWithLifecycle()
     val resolvedEndpointDisplay by viewModel.resolvedEndpointDisplay.collectAsStateWithLifecycle()
     val diagnosticsDismissed by viewModel.diagnosticsDismissed.collectAsStateWithLifecycle()
     val ipSetupDismissed by viewModel.ipSetupDismissed.collectAsStateWithLifecycle()
@@ -147,14 +145,14 @@ fun AndroidMainScreen(viewModel: MainViewModel) {
         history = history,
         collectionState = collectionState,
         isSyncing = isSyncing,
-        questHostInput = questHostInput,
+        questDiscoveryState = questDiscoveryState,
         resolvedEndpointDisplay = resolvedEndpointDisplay,
         diagnosticsDismissed = diagnosticsDismissed,
         ipSetupDismissed = ipSetupDismissed,
         appUpdateState = appUpdateState,
         onSelectTab = viewModel::selectTab,
         onSyncNow = viewModel::syncNow,
-        onSaveQuestHost = viewModel::saveQuestHost,
+        onScanForQuest = viewModel::scanForQuest,
         onDismissDiagnostics = viewModel::dismissDiagnosticsPanel,
         onDismissIpSetup = viewModel::dismissIpSetupPanel,
         onSelectTodayActivity = viewModel::selectTodayActivity,
@@ -194,7 +192,7 @@ internal fun AndroidMainScreenContent(
     history: HistoryUiState,
     isSyncing: Boolean,
     collectionState: CollectionUiState = CollectionUiState(),
-    questHostInput: String = "",
+    questDiscoveryState: QuestDiscoveryState = QuestDiscoveryState.Idle,
     resolvedEndpointDisplay: String? = null,
     diagnosticsDismissed: Boolean = false,
     ipSetupDismissed: Boolean = false,
@@ -208,7 +206,7 @@ internal fun AndroidMainScreenContent(
     modalScrollFraction: Float = 0f,
     onSelectTab: (MainTab) -> Unit = {},
     onSyncNow: () -> Unit = {},
-    onSaveQuestHost: (String) -> Boolean = { true },
+    onScanForQuest: ((() -> Unit)?) -> Unit = {},
     onDismissDiagnostics: () -> Unit = {},
     onDismissIpSetup: () -> Unit = {},
     onSelectTodayActivity: (DayActivitySelection?) -> Unit = {},
@@ -258,9 +256,8 @@ internal fun AndroidMainScreenContent(
                 onRetry = onSyncNow,
                 isSyncing = isSyncing,
                 remoteEndpointDisplay = resolvedEndpointDisplay,
-                savedHostInput = questHostInput,
-                onSaveHost = onSaveQuestHost,
-                onEditIp = { showSettings = true },
+                discoveryState = questDiscoveryState,
+                onScanForQuest = { onScanForQuest(null) },
                 diagnosticsDismissed = diagnosticsDismissed,
                 onDismissDiagnostics = onDismissDiagnostics,
                 ipSetupDismissed = ipSetupDismissed,
@@ -438,7 +435,8 @@ internal fun AndroidMainScreenContent(
 
         if (showSettings) {
             AndroidSettingsDialog(
-                savedHostInput = questHostInput,
+                resolvedEndpointDisplay = resolvedEndpointDisplay,
+                discoveryState = questDiscoveryState,
                 versionName = BuildConfig.VERSION_NAME,
                 appUpdateState = appUpdateState,
                 initialConfirmClear = initialConfirmClear,
@@ -446,11 +444,7 @@ internal fun AndroidMainScreenContent(
                 onOpenConnectionHelp = { showConnectionHelp = true },
                 onOpenAbout = { showAboutApp = true },
                 onCheckForUpdates = onCheckForUpdates,
-                onSaveHost = { raw ->
-                    val ok = onSaveQuestHost(raw)
-                    if (ok) showSettings = false
-                    ok
-                },
+                onScanForQuest = { onScanForQuest { showSettings = false } },
                 onClearAll = {
                     onClearAllHistory()
                     showSettings = false
@@ -1114,10 +1108,11 @@ private fun ActivityDetailHost(
     }
 }
 
-// Android Settings modal allowing the user to update the Meta Quest IP or reset local history.
+// Android Settings modal allowing the user to manually re-scan Wi-Fi for Meta Quest or reset local history.
 @Composable
 private fun AndroidSettingsDialog(
-    savedHostInput: String,
+    resolvedEndpointDisplay: String?,
+    discoveryState: QuestDiscoveryState,
     versionName: String,
     appUpdateState: AppUpdateUiState,
     initialConfirmClear: Boolean = false,
@@ -1125,27 +1120,27 @@ private fun AndroidSettingsDialog(
     onOpenConnectionHelp: () -> Unit,
     onOpenAbout: () -> Unit,
     onCheckForUpdates: () -> Unit,
-    onSaveHost: (String) -> Boolean,
+    onScanForQuest: () -> Unit,
     onClearAll: () -> Unit
 ) {
-    var hostInput by remember(savedHostInput) {
-        mutableStateOf(savedHostInput.ifBlank { DEFAULT_QUEST_IP_PREFIX })
-    }
-    var hasEdited by remember(savedHostInput) { mutableStateOf(false) }
-    var submitFailed by remember(savedHostInput) { mutableStateOf(false) }
     var confirmClear by remember(initialConfirmClear) { mutableStateOf(initialConfirmClear) }
-
-    val isValidHost = QuestEndpointFormatter.parse(hostInput) is QuestEndpointFormatter.EndpointParseResult.Valid
-    val hostError = submitFailed || (hasEdited && !isValidHost)
-
-    val submitHost = {
-        if (isValidHost) {
-            val ok = onSaveHost(hostInput)
-            submitFailed = !ok
-        } else {
-            hasEdited = true
-            submitFailed = true
-        }
+    val isScanning = discoveryState is QuestDiscoveryState.Scanning
+    val endpointLabel = if (resolvedEndpointDisplay != null) {
+        stringResource(R.string.settings_quest_target_label, resolvedEndpointDisplay)
+    } else {
+        stringResource(R.string.settings_quest_target_none)
+    }
+    val scanFeedback: Pair<String, androidx.compose.ui.graphics.Color>? = when (discoveryState) {
+        QuestDiscoveryState.Scanning -> stringResource(R.string.banner_scanning_quest) to EttColors.Middle
+        QuestDiscoveryState.NotFound -> stringResource(R.string.discovery_not_found) to EttColors.Error
+        QuestDiscoveryState.NoWifiNetwork -> stringResource(R.string.discovery_no_wifi) to EttColors.Error
+        is QuestDiscoveryState.Found -> stringResource(R.string.settings_quest_found_status, discoveryState.endpointDisplay) to EttColors.Forehand
+        QuestDiscoveryState.Idle -> null
+    }
+    val scanButtonLabel = when {
+        isScanning -> stringResource(R.string.action_scanning_quest)
+        resolvedEndpointDisplay != null -> stringResource(R.string.action_rescan_wifi)
+        else -> stringResource(R.string.action_find_quest)
     }
 
     QuestModalDialog(
@@ -1168,7 +1163,7 @@ private fun AndroidSettingsDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Meta Quest IP configuration card
+            // Meta Quest Wi-Fi discovery card (replaces manual IP text input).
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1179,30 +1174,33 @@ private fun AndroidSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.settings_quest_ip_title),
+                    text = stringResource(R.string.settings_quest_connection_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = EttColors.TextPrimary
                 )
                 Text(
-                    text = stringResource(R.string.settings_quest_ip_desc),
+                    text = stringResource(R.string.settings_quest_connection_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = EttColors.TextSecondary
                 )
-                QuestIpTextField(
-                    value = hostInput,
-                    isError = hostError,
-                    onValueChange = {
-                        hostInput = it
-                        hasEdited = true
-                        if (submitFailed) submitFailed = false
-                    },
-                    onSubmit = submitHost
+                Text(
+                    text = endpointLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (resolvedEndpointDisplay != null) EttColors.Middle else EttColors.TextSecondary
                 )
+                if (scanFeedback != null) {
+                    Text(
+                        text = scanFeedback.first,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scanFeedback.second
+                    )
+                }
                 QuestPillButton(
-                    text = stringResource(R.string.action_save_sync),
-                    onClick = submitHost,
-                    enabled = isValidHost,
+                    text = scanButtonLabel,
+                    onClick = onScanForQuest,
+                    enabled = !isScanning,
                     variant = QuestButtonVariant.Primary,
                     modifier = Modifier.fillMaxWidth()
                 )

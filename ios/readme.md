@@ -70,7 +70,8 @@ ios/ETTCounter/
 | --- | --- |
 | `HttpLogSyncManager.swift` | `actor` managing serialized incremental syncs (`/getListing?path=logs` and HTTP `Range` requests to `/downloadFile`), parser reuse across chunks, carried player hand/side state, and watermark persistence. |
 | `HttpDirectoryParser.swift` | Parses `/getListing` JSON responses and extracts `ALL-*.log` start timestamps into sorted `RemoteLogFile` items. |
-| `QuestEndpointFormatter.swift` | Validates and normalizes user-entered IPv4, IPv6, or hostname strings (defaulting to port `8090`) into display strings and `http://` base URLs. |
+| `QuestLanScanner.swift` | Scans the local Wi-Fi IPv4 subnet on port `8090` (`LanSubnetCalculator` + `QuestLanScanner`) to manually discover ETT `FileShareManager` without requiring manual IP entry. |
+| `QuestEndpointFormatter.swift` | Validates and normalizes Quest host/IP strings (defaulting to port `8090`) into display strings and `http://` base URLs. |
 | `LocalNetworkAccessMonitor.swift` | `URLSessionTaskDelegate` (`ConnectivityWaitDelegate`) and `LocalNetworkDiagnostics` using `NWConnection` probes to distinguish iOS Local Network permission denials from general offline/unreachable errors. |
 
 ### `Views/` — Screens & Modal Sheets
@@ -81,13 +82,13 @@ ios/ETTCounter/
 | `HistoryView.swift` | History tab with `PeriodGranularity` picker (`Day`/`Week`/`Month`/`Year`), period stepper, `MonthCalendarChart` or `PeriodStackedBarChart`, period summary, `MatchShotWinRatesCard`, and collapsible period/day lists. |
 | `MatchDetailView.swift` | Single-match analytics screen featuring `You` / `Opponent` POV switching, hero zone row, shot profile, `MatchShotWinRatesCard`, and toolbar `MatchResultCapsuleButton` opening `MatchScoreSheet`. |
 | `FreePracticeDetailView.swift` | Single-day free-practice analytics screen displaying hero zone counts, `ShotProfileContent`, and `FreePracticeBreakdownCard`. |
-| `SettingsSheet.swift` | Settings modal (`SettingsSheet`) for Quest IP editing and clearing SwiftData history, plus `ConnectionHelpSheet`, `AboutAppSheet`, `WinRateHelpSheet`, and `MatchScoreSheet`. |
+| `SettingsSheet.swift` | Settings modal (`SettingsSheet`) for manual Wi-Fi Quest re-scanning and clearing SwiftData history, plus `ConnectionHelpSheet`, `AboutAppSheet`, `WinRateHelpSheet`, and `MatchScoreSheet`. |
 
 ### `Views/Components/` — Reusable UI Components
 
 | File | Purpose |
 | --- | --- |
-| `SharedComponents.swift` | Shared primitives and banners: `FlowLayout`, `SectionCard`, `StatTooltipWrapper`, `ConnectionStatusDot`, `ConnectionStatusBanner`, `StepPill`, `ConnectionStepPills`, `QuestIpInputField`, `QuestIpSetupCard`, `SetupDiagnosticsCard`, `LocalNetworkDeniedCard`, `StackedRatioBar`, `MiniZoneBar`, `StatCountChip`, and `CompactSegmentedControl`. |
+| `SharedComponents.swift` | Shared primitives and banners: `FlowLayout`, `SectionCard`, `StatTooltipWrapper`, `ConnectionStatusDot`, `ConnectionStatusBanner`, `StepPill`, `ConnectionStepPills`, `QuestDiscoverySetupCard`, `SetupDiagnosticsCard`, `LocalNetworkDeniedCard`, `StackedRatioBar`, `MiniZoneBar`, `StatCountChip`, and `CompactSegmentedControl`. |
 | `HeroAndProfileViews.swift` | Shot summary and profile cards: `HeroZoneSummaryRow`, `HeroCounterCard`, `PeriodSummaryCardContent`, `ShotProfileContent`, and `SpeedSpinMetricsRow`. |
 | `ChartsViews.swift` | History visualizations and helpers: `ChartHelpers`, `CalendarLegend`, `MonthCalendarChart`, and `PeriodStackedBarChart`. |
 | `BreakdownViews.swift` | Tabbed metric breakdown cards (`MatchShotWinRatesCard`, `FreePracticeBreakdownCard`) and internal bar/KPI tile views (`MetricBarGroupView`, `WinRateKpiTile`, `ZoneWinRateKpiTile`, `ShareKpiTile`, `ZoneShareKpiTile`). |
@@ -140,4 +141,5 @@ Open `ios/ETTCounter/ETTCounter.xcodeproj` in Xcode (scheme `ETTCounter`) to bui
 
 - [Root README (English)](../readme-en.md) / [日本語 README](../readme.md)
 - [Log Parsing Specification](../docs/specs/log-mapping.md)
+- [Quest LAN Discovery Specification](../docs/specs/quest-lan-discovery.md)
 - [ADR 0001: Pre-Aggregated Session Statistics](../docs/decisions/0001-pre-aggregated-session-statistics.md)

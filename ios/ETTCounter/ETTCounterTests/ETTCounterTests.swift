@@ -263,4 +263,37 @@ struct ETTCounterTests {
         #expect(!validOneSet.isInvalid)
         #expect(!validOneSet.toSummaryRow().isInvalid)
     }
+
+    /// Verifies LAN subnet candidate filtering, clamping, priority host placement, and ETT JSON validation.
+    @Test func lanSubnetCalculatorAndFingerprintValidation() async {
+        let interfaces = [
+            LanInterfaceAddress(interfaceName: "pdp_ip0", ipHostOrder: 0x0A14_1E28, prefixLength: 24),
+            LanInterfaceAddress(interfaceName: "utun0", ipHostOrder: 0x0A08_0002, prefixLength: 24),
+            LanInterfaceAddress(interfaceName: "en0", ipHostOrder: 0xC0A8_010A, prefixLength: 24),
+            LanInterfaceAddress(interfaceName: "bridge0", ipHostOrder: 0xAC10_2A07, prefixLength: 16),
+        ]
+
+        let candidates = LanSubnetCalculator.buildCandidateIps(
+            interfaces: interfaces,
+            priorityHost: "192.168.1.45"
+        )
+
+        #expect(candidates.first == "192.168.1.45")
+        #expect(!candidates.contains("192.168.1.10"))
+        #expect(!candidates.contains("192.168.1.0"))
+        #expect(!candidates.contains("192.168.1.255"))
+        #expect(!candidates.contains(where: { $0.hasPrefix("10.20.30.") }))
+        #expect(!candidates.contains(where: { $0.hasPrefix("10.8.0.") }))
+        #expect(candidates.contains("172.16.42.1"))
+        #expect(candidates.count == 253 + 253)
+
+        let validPayload = Data(#"{"output":[]}"#.utf8)
+        let invalidPayload = Data(#"{"hello":"world"}"#.utf8)
+        #expect(LanSubnetCalculator.isEttListingPayload(validPayload))
+        #expect(!LanSubnetCalculator.isEttListingPayload(invalidPayload))
+
+        let scanner = QuestLanScanner(interfacesProvider: { [] })
+        let noWifi = await scanner.discoverQuest()
+        #expect(noWifi == .noWifiNetwork)
+    }
 }

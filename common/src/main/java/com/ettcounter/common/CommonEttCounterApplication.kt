@@ -5,7 +5,9 @@ import com.ettcounter.common.data.db.EttCounterDatabase
 import com.ettcounter.common.data.prefs.QuestEndpointStore
 import com.ettcounter.common.model.ServerConnectionState
 import com.ettcounter.common.sync.HttpLogSyncManager
+import com.ettcounter.common.sync.QuestDiscoveryState
 import com.ettcounter.common.sync.QuestEndpointFormatter
+import com.ettcounter.common.sync.QuestLanScanner
 import com.ettcounter.common.update.ApkUpdateManager
 import com.ettcounter.common.update.AppPlatform
 import com.ettcounter.common.update.AppUpdateChecker
@@ -38,6 +40,11 @@ open class CommonEttCounterApplication(
     // Observable sync status displayed in the UI header and status banner.
     val connectionState: StateFlow<ServerConnectionState> = _connectionState.asStateFlow()
 
+    // Backing state flow tracking the latest manual LAN Quest discovery scan.
+    private val _questDiscoveryState = MutableStateFlow<QuestDiscoveryState>(QuestDiscoveryState.Idle)
+    // Observable manual Quest discovery state displayed in setup cards and Settings.
+    val questDiscoveryState: StateFlow<QuestDiscoveryState> = _questDiscoveryState.asStateFlow()
+
     // Persisted raw Quest IP/host input (used when requiresRemoteQuestHost is true).
     private val _questHostInput = MutableStateFlow("")
     val questHostInput: StateFlow<String> = _questHostInput.asStateFlow()
@@ -68,6 +75,9 @@ open class CommonEttCounterApplication(
 
     // Singleton Room database instance for persisted shots, matches, and sessions.
     val database: EttCounterDatabase by lazy { EttCounterDatabase.getInstance(this) }
+
+    // Manual Wi-Fi LAN scanner probing port 8090 for an active ETT FileShareManager server.
+    open val questLanScanner: QuestLanScanner by lazy { QuestLanScanner() }
 
     // Coordinator that fetches and ingests ETT log files from the configured HTTP server.
     val syncManager: HttpLogSyncManager by lazy {
@@ -138,6 +148,11 @@ open class CommonEttCounterApplication(
         _connectionState.value = state
     }
 
+    // Updates the shared manual LAN discovery state for setup and Settings UI.
+    fun updateQuestDiscoveryState(state: QuestDiscoveryState) {
+        _questDiscoveryState.value = state
+    }
+
     // Marks the connection diagnostics panel as permanently dismissed by the user.
     suspend fun dismissDiagnosticsPanel() {
         _diagnosticsDismissed.value = true
@@ -148,6 +163,14 @@ open class CommonEttCounterApplication(
     suspend fun dismissIpSetupPanel() {
         _ipSetupDismissed.value = true
         endpointStore.setIpSetupDismissed(true)
+    }
+
+    // Resets banner dismissals after a manual scan discovers a Quest endpoint.
+    suspend fun clearDiagnosticsAndSetupDismissals() {
+        _diagnosticsDismissed.value = false
+        _ipSetupDismissed.value = false
+        endpointStore.setDiagnosticsDismissed(false)
+        endpointStore.setIpSetupDismissed(false)
     }
 
     // Updates the in-memory MetaQuest 15-second foreground auto-sync flag synchronously.

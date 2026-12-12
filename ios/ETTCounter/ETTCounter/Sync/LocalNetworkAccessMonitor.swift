@@ -170,7 +170,10 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
                 guard !state.isFinished else { return false }
                 switch nwState {
                 case let .waiting(nwError):
-                    let reason = probeConnection.currentPath?.unsatisfiedReason
+                    let currentPath = probeConnection.currentPath
+                    let reason: NWPath.UnsatisfiedReason? = currentPath?.status == .satisfied
+                        ? nil
+                        : currentPath?.unsatisfiedReason
                     let resolvedReason: NWPath.UnsatisfiedReason? = if reason == .localNetworkDenied ||
                         LocalNetworkDiagnostics.isPolicyDeniedError(nwError)
                     {
@@ -187,10 +190,12 @@ final nonisolated class ConnectivityWaitDelegate: NSObject, URLSessionTaskDelega
                 case .preparing:
                     state.connectionLeftWaiting = true
                     state.latestUnsatisfiedReason = nil
+                    state.sawLocalNetworkDenied = false
                     return false
                 case .ready, .failed:
                     state.connectionLeftWaiting = true
                     state.latestUnsatisfiedReason = nil
+                    state.sawLocalNetworkDenied = false
                     return true
                 case .setup, .cancelled:
                     return false

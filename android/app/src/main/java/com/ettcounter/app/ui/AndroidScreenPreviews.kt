@@ -31,7 +31,6 @@ fun PhoneIpSetupPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "",
             resolvedEndpointDisplay = null
         )
     }
@@ -47,7 +46,6 @@ fun PhoneTodayDashboardPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090"
         )
     }
@@ -63,7 +61,6 @@ fun PhoneUnreachableDiagnosticsPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090"
         )
     }
@@ -79,7 +76,6 @@ fun PhoneHistoryDayPreview() {
             selectedTab = MainTab.HISTORY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090",
             scrollFraction = 0f
         )
@@ -96,7 +92,6 @@ fun PhoneMatchDetailPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090",
             initialWinRateTab = WinRateDetailTab.ZONE_SPIN,
             scrollFraction = 0.45f
@@ -114,7 +109,6 @@ fun PhoneSettingsModalPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090",
             initialShowSettings = true
         )
@@ -131,7 +125,6 @@ fun FoldableTodayDashboardPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090"
         )
     }
@@ -147,7 +140,6 @@ fun TabletMasterDetailMatchPreview() {
             selectedTab = MainTab.TODAY,
             history = PreviewSampleData.historyDayUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090",
             initialWinRateTab = WinRateDetailTab.ZONE_SPIN,
             scrollFraction = 0f
@@ -166,7 +158,6 @@ fun PhoneCollectionPreview() {
             history = PreviewSampleData.historyDayUiState,
             collectionState = PreviewSampleData.collectionUiState,
             isSyncing = false,
-            questHostInput = "192.168.1.45",
             resolvedEndpointDisplay = "192.168.1.45:8090"
         )
     }

@@ -21,7 +21,7 @@
     <string name="status_port_empty">8090 Empty</string>
     <string name="status_port_offline">8090 Offline</string>
     <string name="status_idle">Ready</string>
-    <string name="status_set_ip">Set Quest IP</string>
+    <string name="status_quest_not_connected">Quest Not Connected</string>
     <string name="status_host_synced">%1$s · Synced</string>
     <string name="status_host_offline">%1$s · Offline</string>
     <string name="status_host_empty">%1$s · No Logs</string>
@@ -321,6 +321,7 @@
     <string name="connection_help_title">How to Connect</string>
     <string name="connection_help_body_local">Open Eleven Table Tennis on Quest and enable both settings below. Tap Sync in the header to update.</string>
     <string name="connection_help_body_remote">On the same Wi-Fi with Eleven Table Tennis open on Quest (target: %1$s):</string>
+    <string name="connection_help_body_remote_unconfigured">On the same Wi-Fi with Eleven Table Tennis open on Quest, enable both settings below and scan:</string>
     <string name="settings_auto_sync_title">Auto Sync (15s)</string>
     <string name="settings_auto_sync_desc">Automatically sync logs every 15 seconds while open</string>
     <string name="settings_multitasking_tip_title">Tip: Display Alongside ETT</string>
@@ -369,22 +370,24 @@
     <string name="diag_step_logging_path">Settings → Advanced → Logging → Check \"Logging Enabled\"</string>
     <string name="diag_step_sharing_label">2. Enable File Sharing</string>
     <string name="diag_step_sharing_path">Settings → Advanced → Network → File Sharing → Start Sharing</string>
-    <string name="diag_step_ip_label">3. Enter IP Address</string>
-    <string name="diag_step_ip_path">Enter the displayed IP address (no :8090 needed)</string>
+    <string name="diag_step_wifi_label">3. Same Wi-Fi Network</string>
+    <string name="diag_step_wifi_path">Connect this device and Meta Quest to the same Wi-Fi</string>
 
-    <!-- Remote Meta Quest IP Configuration (Android) -->
-    <string name="ip_setup_title">Connect to Your Meta Quest</string>
-    <string name="ip_setup_desc">On the same Wi-Fi, follow these steps in ETT on Quest:</string>
-    <string name="ip_input_label">Meta Quest IP Address</string>
-    <string name="ip_input_placeholder">e.g. 192.168.1.45</string>
-    <string name="ip_input_helper">No :8090 needed (ip:port also supported)</string>
-    <string name="ip_input_error">Enter a valid IP address or hostname (e.g. 192.168.1.45)</string>
-    <string name="action_connect_sync">Connect &amp; Sync</string>
-    <string name="action_save_sync">Save &amp; Sync</string>
-    <string name="action_edit_ip">Change IP</string>
-    <string name="settings_quest_ip_title">Meta Quest Connection</string>
-    <string name="settings_quest_ip_desc">Quest IP on the same Wi-Fi (no :8090 needed)</string>
-    <string name="settings_quest_endpoint_preview">Endpoint: %1$s</string>
+    <!-- Remote Meta Quest LAN Discovery (Android) -->
+    <string name="quest_setup_title">Connect to Your Meta Quest</string>
+    <string name="quest_setup_desc">Enable both settings in ETT on your Quest, then scan on the same Wi-Fi:</string>
+    <string name="action_find_quest">Find Meta Quest</string>
+    <string name="action_rescan">Re-scan</string>
+    <string name="action_rescan_wifi">Re-scan Wi-Fi</string>
+    <string name="action_scanning_quest">Scanning Wi-Fi…</string>
+    <string name="banner_scanning_quest">Scanning Wi-Fi for Meta Quest…</string>
+    <string name="discovery_not_found">Meta Quest not found. Make sure ETT is open with File Sharing enabled on the same Wi-Fi.</string>
+    <string name="discovery_no_wifi">No Wi-Fi network detected. Connect to Wi-Fi and try again.</string>
+    <string name="settings_quest_connection_title">Meta Quest Connection</string>
+    <string name="settings_quest_connection_desc">Automatically finds your Meta Quest on the same Wi-Fi (port 8090). Re-scan only if your Quest\'s IP changed.</string>
+    <string name="settings_quest_target_label">Saved Endpoint: %1$s</string>
+    <string name="settings_quest_target_none">Saved Endpoint: Not connected yet</string>
+    <string name="settings_quest_found_status">Connected to %1$s</string>
     <string name="diag_title_remote_unreachable">Cannot Reach Meta Quest (%1$s)</string>
     <string name="diag_detail_remote_unreachable">Cannot reach %1$s. Ensure same Wi-Fi, ETT is open on Quest, and:</string>
     <string name="diag_title_remote_no_logs">Connected to %1$s — No ETT Logs Yet</string>

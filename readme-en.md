@@ -77,7 +77,7 @@ Open **Eleven Table Tennis** on your Meta Quest and turn on both of these settin
 2. **Enable File Sharing**
    **Settings → Advanced → Network → File Sharing → `Start Sharing`**
 
-> 💡 **Using a phone or tablet?** Note the **IP address** shown on the File Sharing screen (for example, `192.168.1.45`).
+> 💡 **Using a phone or tablet?** Make sure your phone/tablet and Meta Quest are on the **same Wi-Fi network**—ETTCounter will scan for your Quest automatically when you tap **Find Meta Quest**.
 > Also, if you have never played with logging on before, hit a few balls first so ETT creates a log file.
 
 ---
@@ -107,11 +107,10 @@ Open **Eleven Table Tennis** on your Meta Quest and turn on both of these settin
 
 #### If you use ETTCounter on Android / iPhone / iPad
 1. Make sure your phone/tablet and Meta Quest are on the **same Wi-Fi network**.
-2. Keep **Eleven Table Tennis** open on your Meta Quest.
-3. Open **ETTCounter** on your phone/tablet and type in your **Meta Quest IP address** (e.g., `192.168.1.45` — no need to add `:8090`).
-4. Tap **Connect & Sync**.
+2. Keep **Eleven Table Tennis** open on your Meta Quest with **Logging Enabled** and **File Sharing** active.
+3. Open **ETTCounter** on your phone/tablet and tap **Find Meta Quest** to automatically locate your Quest on Wi-Fi.
    - **On iPhone / iPad:** When iOS asks for **Local Network** access, tap **Allow** so the app can reach your Quest on your Wi-Fi.
-5. From then on, just open ETTCounter or **pull down on the screen** to sync your latest shots and matches.
+4. Once found, ETTCounter saves the address and reuses it on every sync—just open ETTCounter or **pull down on the screen** to sync your latest shots and matches. (If your Quest's IP ever changes, tap **Re-scan** or **Re-scan Wi-Fi** in **Settings**.)
 
 ---
 
@@ -127,7 +126,7 @@ Check these one by one:
 3. **Are both devices on the same Wi-Fi?** *(Android / iPhone / iPad)*
    Make sure your phone/tablet isn't on cellular data or a separate guest Wi-Fi network.
 4. **Did your Quest's IP address change?** *(Android / iPhone / iPad)*
-   Routers sometimes assign a new IP address after a restart. Check the IP in ETT's Network screen and update it in ETTCounter's **Settings** (gear icon).
+   Routers sometimes assign a new IP address after a restart. Tap **Re-scan** on the warning banner (or **Settings** → **Re-scan Wi-Fi**) while ETT is open on Quest.
 5. **Is Local Network permission enabled?** *(iPhone / iPad)*
    Open **iOS Settings → Privacy & Security → Local Network** and make sure **ETTCounter** is switched **ON**.
 
@@ -157,5 +156,6 @@ This comes from what Eleven Table Tennis writes into its log files (for example,
 - Meta Quest: [metaquest/readme.md](metaquest/readme.md)
 - iOS: [ios/](ios/)
 - Log Mapping Spec: [docs/specs/log-mapping.md](docs/specs/log-mapping.md)
+- Quest LAN Discovery Spec: [docs/specs/quest-lan-discovery.md](docs/specs/quest-lan-discovery.md)
 
 </details>

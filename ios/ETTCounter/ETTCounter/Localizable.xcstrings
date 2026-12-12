@@ -1,15 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
-    "%lld" : {
-
-    },
-    "%lld%%" : {
-
-    },
+    "" : {},
+    "%lld" : {},
+    "%lld%%" : {},
     "about_app_desc_body" : {
       "localizations" : {
         "en" : {
@@ -138,22 +132,6 @@
         }
       }
     },
-    "action_connect_sync" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect & Sync"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "接続して同期"
-          }
-        }
-      }
-    },
     "action_done" : {
       "localizations" : {
         "en" : {
@@ -170,18 +148,18 @@
         }
       }
     },
-    "action_edit_ip" : {
+    "action_find_quest" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change IP"
+            "value" : "Find Meta Quest"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IP変更"
+            "value" : "Meta Quest を検出"
           }
         }
       }
@@ -218,6 +196,38 @@
         }
       }
     },
+    "action_rescan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-scan"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再スキャン"
+          }
+        }
+      }
+    },
+    "action_rescan_wifi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-scan Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi を再スキャン"
+          }
+        }
+      }
+    },
     "action_retry" : {
       "localizations" : {
         "en" : {
@@ -234,18 +244,18 @@
         }
       }
     },
-    "action_save_sync" : {
+    "action_scanning_quest" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save & Sync"
+            "value" : "Scanning Wi-Fi…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存して同期"
+            "value" : "Wi-Fi をスキャン中…"
           }
         }
       }
@@ -343,6 +353,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ETTCounter"
+          }
+        }
+      }
+    },
+    "banner_scanning_quest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning Wi-Fi for Meta Quest…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 上の Meta Quest を検索中…"
           }
         }
       }
@@ -780,6 +806,22 @@
         }
       }
     },
+    "connection_help_body_remote_unconfigured" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the same Wi-Fi with Eleven Table Tennis open on Quest, enable both settings below and scan:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じWi-FiでQuestのETTを開いた状態で以下を有効にし、スキャンして接続してください:"
+          }
+        }
+      }
+    },
     "connection_help_title" : {
       "localizations" : {
         "en" : {
@@ -892,38 +934,6 @@
         }
       }
     },
-    "diag_step_ip_label" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3. Enter IP Address"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3. IPアドレスを入力"
-          }
-        }
-      }
-    },
-    "diag_step_ip_path" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter the displayed IP address (no :8090 needed)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現れたIPアドレスを入力(:8090の部分は不要)"
-          }
-        }
-      }
-    },
     "diag_step_local_network_label" : {
       "localizations" : {
         "en" : {
@@ -1020,6 +1030,38 @@
         }
       }
     },
+    "diag_step_wifi_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Same Wi-Fi Network"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. 同じ Wi-Fi に接続"
+          }
+        }
+      }
+    },
+    "diag_step_wifi_path" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect this device and Meta Quest to the same Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この端末と Meta Quest を同じ Wi-Fi に接続"
+          }
+        }
+      }
+    },
     "diag_title_local_network_denied" : {
       "localizations" : {
         "en" : {
@@ -1096,6 +1138,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ETTファイルサーバーに接続できません (ポート 8090)"
+          }
+        }
+      }
+    },
+    "discovery_no_wifi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Wi-Fi network detected. Connect to Wi-Fi and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi接続が検出されません。Wi-Fiに接続してからやり直してください。"
+          }
+        }
+      }
+    },
+    "discovery_not_found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest not found. Make sure ETT is open with File Sharing enabled on the same Wi-Fi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest が見つかりません。同じWi-FiでETTを起動し File Sharing がONか確認してください。"
           }
         }
       }
@@ -1336,102 +1410,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "右"
-          }
-        }
-      }
-    },
-    "ip_input_error" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter a valid IP address or hostname (e.g. 192.168.1.45)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有効なIPアドレスまたはホスト名を入力してください（例: 192.168.1.45）"
-          }
-        }
-      }
-    },
-    "ip_input_helper" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No :8090 needed (ip:port also supported)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ":8090は不要です（ip:port 形式も可）"
-          }
-        }
-      }
-    },
-    "ip_input_label" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meta Quest IP Address"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meta Quest の IPアドレス"
-          }
-        }
-      }
-    },
-    "ip_input_placeholder" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. 192.168.1.45"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例: 192.168.1.45"
-          }
-        }
-      }
-    },
-    "ip_setup_desc" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On the same Wi-Fi, follow these steps in ETT on Quest:"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同じWi-FiでQuestのETTを開き、以下の手順で接続してください。"
-          }
-        }
-      }
-    },
-    "ip_setup_title" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect to Your Meta Quest"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meta Quest に接続"
           }
         }
       }
@@ -2268,6 +2246,38 @@
         }
       }
     },
+    "quest_setup_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable both settings in ETT on your Quest, then scan on the same Wi-Fi:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じWi-FiでQuestのETTを開き、以下の2つを有効にしてスキャンしてください:"
+          }
+        }
+      }
+    },
+    "quest_setup_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to Your Meta Quest"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta Quest に接続"
+          }
+        }
+      }
+    },
     "ratio_segment_format" : {
       "localizations" : {
         "en" : {
@@ -2700,39 +2710,23 @@
         }
       }
     },
-    "settings_quest_endpoint_preview" : {
+    "settings_quest_connection_desc" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Endpoint: %1$@"
+            "value" : "Automatically finds your Meta Quest on the same Wi-Fi (port 8090). Re-scan only if your Quest's IP changed."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続先: %1$@"
+            "value" : "同じWi-Fi上の Meta Quest（ポート 8090）を自動検出します。IPが変わった場合のみ再スキャンしてください。"
           }
         }
       }
     },
-    "settings_quest_ip_desc" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quest IP on the same Wi-Fi (no :8090 needed)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同じWi-Fi上の Quest のIP（:8090の部分は不要）"
-          }
-        }
-      }
-    },
-    "settings_quest_ip_title" : {
+    "settings_quest_connection_title" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2744,6 +2738,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meta Quest 接続設定"
+          }
+        }
+      }
+    },
+    "settings_quest_found_status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected to %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ に接続しました"
+          }
+        }
+      }
+    },
+    "settings_quest_target_label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Endpoint: %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みの接続先: %1$@"
+          }
+        }
+      }
+    },
+    "settings_quest_target_none" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Endpoint: Not connected yet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みの接続先: 未検出"
           }
         }
       }
@@ -2989,18 +3031,18 @@
         }
       }
     },
-    "status_set_ip" : {
+    "status_quest_not_connected" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set Quest IP"
+            "value" : "Quest Not Connected"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quest IP未設定"
+            "value" : "Quest未接続"
           }
         }
       }
@@ -4830,12 +4872,8 @@
         }
       }
     },
-    "·" : {
-
-    },
-    "—" : {
-
-    }
+    "·" : {},
+    "—" : {}
   },
   "version" : "1.0"
 }

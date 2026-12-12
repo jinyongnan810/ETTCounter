@@ -67,6 +67,7 @@ import com.ettcounter.common.data.db.PeriodCountStats
 import com.ettcounter.common.data.db.computeNormalizedPercentages
 import com.ettcounter.common.model.PeriodGranularity
 import com.ettcounter.common.model.ServerConnectionState
+import com.ettcounter.common.sync.QuestDiscoveryState
 import com.ettcounter.common.ui.theme.EttColors
 import com.ettcounter.common.util.TimeBucketFormatter
 import java.time.LocalDate
@@ -74,7 +75,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Displays troubleshooting instructions and a retry action when the ETT HTTP server is offline or empty.
+// Displays troubleshooting instructions, a retry action, and an optional manual Wi-Fi re-scan button.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupDiagnosticsCard(
@@ -82,10 +83,16 @@ fun SetupDiagnosticsCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     remoteEndpoint: String? = null,
-    onEditIp: (() -> Unit)? = null,
+    discoveryState: QuestDiscoveryState = QuestDiscoveryState.Idle,
+    onRescan: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null
 ) {
     val isUnreachable = connectionState is ServerConnectionState.Unreachable
+    val scanFeedbackText = when (discoveryState) {
+        QuestDiscoveryState.NotFound -> stringResource(R.string.discovery_not_found)
+        QuestDiscoveryState.NoWifiNetwork -> stringResource(R.string.discovery_no_wifi)
+        else -> null
+    }
     val title = if (remoteEndpoint != null) {
         stringResource(
             if (isUnreachable) R.string.diag_title_remote_unreachable else R.string.diag_title_remote_no_logs,
@@ -176,10 +183,10 @@ fun SetupDiagnosticsCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (onEditIp != null) {
+                        if (isUnreachable && onRescan != null) {
                             QuestPillButton(
-                                text = stringResource(R.string.action_edit_ip),
-                                onClick = onEditIp,
+                                text = stringResource(R.string.action_rescan),
+                                onClick = onRescan,
                                 variant = QuestButtonVariant.Secondary
                             )
                         }
@@ -212,9 +219,17 @@ fun SetupDiagnosticsCard(
                 color = EttColors.TextPrimary
             )
 
+            if (scanFeedbackText != null) {
+                Text(
+                    text = scanFeedbackText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EttColors.Error
+                )
+            }
+
             if (isCompact) {
                 ConnectionStepPills(
-                    includeIpStep = remoteEndpoint != null,
+                    includeNetworkStep = remoteEndpoint != null,
                     isCompact = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -223,10 +238,10 @@ fun SetupDiagnosticsCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (onEditIp != null) {
+                    if (isUnreachable && onRescan != null) {
                         QuestPillButton(
-                            text = stringResource(R.string.action_edit_ip),
-                            onClick = onEditIp,
+                            text = stringResource(R.string.action_rescan),
+                            onClick = onRescan,
                             variant = QuestButtonVariant.Secondary
                         )
                     }
@@ -244,7 +259,7 @@ fun SetupDiagnosticsCard(
                 }
             } else {
                 ConnectionStepPills(
-                    includeIpStep = remoteEndpoint != null,
+                    includeNetworkStep = remoteEndpoint != null,
                     isCompact = false,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -256,7 +271,7 @@ fun SetupDiagnosticsCard(
 // Renders the concise 2-step (local Quest) or 3-step (remote phone/tablet) ETT connection checklist.
 @Composable
 fun ConnectionStepPills(
-    includeIpStep: Boolean,
+    includeNetworkStep: Boolean,
     isCompact: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -275,10 +290,10 @@ fun ConnectionStepPills(
                 path = stringResource(R.string.diag_step_sharing_path),
                 modifier = Modifier.fillMaxWidth()
             )
-            if (includeIpStep) {
+            if (includeNetworkStep) {
                 StepPill(
-                    label = stringResource(R.string.diag_step_ip_label),
-                    path = stringResource(R.string.diag_step_ip_path),
+                    label = stringResource(R.string.diag_step_wifi_label),
+                    path = stringResource(R.string.diag_step_wifi_path),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -298,10 +313,10 @@ fun ConnectionStepPills(
                 path = stringResource(R.string.diag_step_sharing_path),
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
-            if (includeIpStep) {
+            if (includeNetworkStep) {
                 StepPill(
-                    label = stringResource(R.string.diag_step_ip_label),
-                    path = stringResource(R.string.diag_step_ip_path),
+                    label = stringResource(R.string.diag_step_wifi_label),
+                    path = stringResource(R.string.diag_step_wifi_path),
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }

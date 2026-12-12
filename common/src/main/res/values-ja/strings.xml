@@ -21,7 +21,7 @@
     <string name="status_port_empty">8090 ログなし</string>
     <string name="status_port_offline">8090 未接続</string>
     <string name="status_idle">待機中</string>
-    <string name="status_set_ip">Quest IP未設定</string>
+    <string name="status_quest_not_connected">Quest未接続</string>
     <string name="status_host_synced">%1$s · 同期済み</string>
     <string name="status_host_offline">%1$s · 未接続</string>
     <string name="status_host_empty">%1$s · ログなし</string>
@@ -321,6 +321,7 @@
     <string name="connection_help_title">接続方法</string>
     <string name="connection_help_body_local">QuestでETTを開き、以下を有効にしてヘッダーの「同期」を押してください。</string>
     <string name="connection_help_body_remote">同じWi-FiでQuestのETTを開いた状態で以下を設定してください（接続先: %1$s）:</string>
+    <string name="connection_help_body_remote_unconfigured">同じWi-FiでQuestのETTを開き、以下の2つを有効にしてスキャンしてください:</string>
     <string name="settings_auto_sync_title">自動同期（15秒ごと）</string>
     <string name="settings_auto_sync_desc">アプリ表示中は15秒ごとに自動でログを同期します</string>
     <string name="settings_multitasking_tip_title">ヒント: ETTと同時に表示するには</string>
@@ -369,22 +370,24 @@
     <string name="diag_step_logging_path">設定→上級→Logging→Logging Enabledをチェック</string>
     <string name="diag_step_sharing_label">2. File Sharing を有効化</string>
     <string name="diag_step_sharing_path">設定→上級→Network→File Sharing→Start Sharing</string>
-    <string name="diag_step_ip_label">3. IPアドレスを入力</string>
-    <string name="diag_step_ip_path">現れたIPアドレスを入力(:8090の部分は不要)</string>
+    <string name="diag_step_wifi_label">3. 同じ Wi-Fi に接続</string>
+    <string name="diag_step_wifi_path">この端末と Meta Quest を同じ Wi-Fi に接続</string>
 
-    <!-- Remote Meta Quest IP Configuration (Android) -->
-    <string name="ip_setup_title">Meta Quest に接続</string>
-    <string name="ip_setup_desc">同じWi-FiでQuestのETTを開き、以下の手順で接続してください。</string>
-    <string name="ip_input_label">Meta Quest の IPアドレス</string>
-    <string name="ip_input_placeholder">例: 192.168.1.45</string>
-    <string name="ip_input_helper">:8090は不要です（ip:port 形式も可）</string>
-    <string name="ip_input_error">有効なIPアドレスまたはホスト名を入力してください（例: 192.168.1.45）</string>
-    <string name="action_connect_sync">接続して同期</string>
-    <string name="action_save_sync">保存して同期</string>
-    <string name="action_edit_ip">IP変更</string>
-    <string name="settings_quest_ip_title">Meta Quest 接続設定</string>
-    <string name="settings_quest_ip_desc">同じWi-Fi上の Quest のIP（:8090の部分は不要）</string>
-    <string name="settings_quest_endpoint_preview">接続先: %1$s</string>
+    <!-- Remote Meta Quest LAN Discovery (Android) -->
+    <string name="quest_setup_title">Meta Quest に接続</string>
+    <string name="quest_setup_desc">同じWi-FiでQuestのETTを開き、以下の2つを有効にしてスキャンしてください:</string>
+    <string name="action_find_quest">Meta Quest を検出</string>
+    <string name="action_rescan">再スキャン</string>
+    <string name="action_rescan_wifi">Wi-Fi を再スキャン</string>
+    <string name="action_scanning_quest">Wi-Fi をスキャン中…</string>
+    <string name="banner_scanning_quest">Wi-Fi 上の Meta Quest を検索中…</string>
+    <string name="discovery_not_found">Meta Quest が見つかりません。同じWi-FiでETTを起動し File Sharing がONか確認してください。</string>
+    <string name="discovery_no_wifi">Wi-Fi接続が検出されません。Wi-Fiに接続してからやり直してください。</string>
+    <string name="settings_quest_connection_title">Meta Quest 接続設定</string>
+    <string name="settings_quest_connection_desc">同じWi-Fi上の Meta Quest（ポート 8090）を自動検出します。IPが変わった場合のみ再スキャンしてください。</string>
+    <string name="settings_quest_target_label">保存済みの接続先: %1$s</string>
+    <string name="settings_quest_target_none">保存済みの接続先: 未検出</string>
+    <string name="settings_quest_found_status">%1$s に接続しました</string>
     <string name="diag_title_remote_unreachable">Meta Quest (%1$s) に接続できません</string>
     <string name="diag_detail_remote_unreachable">%1$s に接続できません。同じWi-Fi・ETT起動中を確認し、以下を設定してください:</string>
     <string name="diag_title_remote_no_logs">Quest (%1$s) に接続済み — ログファイルなし</string>

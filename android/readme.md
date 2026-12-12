@@ -12,8 +12,8 @@
 2. On your Meta Quest, open **Eleven Table Tennis** and enable:
    - **Settings → Advanced → Logging**
    - **Settings → Advanced → Network**
-3. Open **ETTCounter** on your phone/tablet and enter your **Meta Quest's Wi-Fi IP address** (e.g. `192.168.1.45` — port `8090` is used automatically, or you can specify `ip:port`).
-4. Tap **Connect & Sync**. You can change the Quest IP anytime in **Settings**.
+3. Open **ETTCounter** on your phone/tablet and tap **Find Meta Quest** to scan your Wi-Fi on port `8090`.
+4. Once detected, ETTCounter saves the Quest address and reuses it for every sync. You can tap **Re-scan Wi-Fi** anytime in **Settings** if your Quest's IP changes.
 
 ---
 

@@ -59,9 +59,9 @@
 
 ## どちらのデバイスで使うのがおすすめ？
 
-| 使うデバイス | 特徴 |
-| --- | --- |
-| **Meta Quest 単体** | ヘッドセット内でそのまま完結します。IP アドレスの入力は不要です。 |
+| 使うデバイス                | 特徴                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Meta Quest 単体**         | ヘッドセット内でそのまま完結します。IP アドレスの入力は不要です。                                                    |
 | **Android / iPhone / iPad** | Quest と**同じ Wi-Fi** につないでおけば、VR ゴーグルを外したあとにスマホやタブレットの大画面でゆっくり確認できます。 |
 
 ---
@@ -79,7 +79,7 @@ Meta Quest で **Eleven Table Tennis** を開き、ゲーム内の設定から�
    **設定 → 上級 → Network → File Sharing → `Start Sharing` を選択**
    （英語表示の場合：`Settings → Advanced → Network → File Sharing → Start Sharing`）
 
-> 💡 **スマホ・タブレットで使う場合：** `Start Sharing` を押した画面に表示される **IP アドレス**（例：`192.168.1.45`）をメモしておいてください。
+> 💡 **スマホ・タブレットで使う場合：** Quest と**同じ Wi-Fi** に接続していれば、ETTCounter 内の **「Meta Quest を検出」** ボタンで自動検出できます。
 > また、まだ一度もプレイしていない場合は、数球ボールを打つとログファイルが作られます。
 
 ---
@@ -109,12 +109,10 @@ Meta Quest で **Eleven Table Tennis** を開き、ゲーム内の設定から�
 
 #### Android / iPhone / iPad で使う場合
 1. スマホ・タブレットと Meta Quest が**同じ Wi-Fi** に接続されていることを確認します。
-2. Meta Quest 側で **Eleven Table Tennis** を起動しておきます。
-3. スマホ・タブレットで **ETTCounter** を開き、先ほど確認した **Meta Quest の IP アドレス**（例：`192.168.1.45`）を入力します。
-   - 末尾の `:8090` は入力不要です。
-4. **「接続して同期」** をタップします。
+2. Meta Quest 側で **Eleven Table Tennis** を起動し、**Logging Enabled** と **File Sharing** を有効にしておきます。
+3. スマホ・タブレットで **ETTCounter** を開き、**「Meta Quest を検出」** をタップして Wi-Fi 上の Quest を自動検出します。
    - **iPhone / iPad の場合：** 初回に「ローカルネットワークへのアクセス」を求める確認が表示されたら、**「許可」** をタップしてください。
-5. 以降は ETTCounter を開くか、画面を**下にスワイプ（引っ張る）**するだけで最新の記録が取り込まれます。
+4. 検出された接続先は保存され、以降の再試行や同期ではその接続先をそのまま使います（再スキャンは手動操作時のみ行います）。画面を**下にスワイプ（引っ張る）**すると最新の記録が取り込まれます。
 
 ---
 
@@ -130,7 +128,7 @@ Meta Quest で **Eleven Table Tennis** を開き、ゲーム内の設定から�
 3. **同じ Wi-Fi につながっていますか？**（スマホ・タブレット版）
    スマホがモバイル回線（4G/5G）やゲスト用 Wi-Fi になっていると接続できません。Quest と同じ自宅 Wi-Fi に接続してください。
 4. **Quest の IP アドレスが変わっていませんか？**（スマホ・タブレット版）
-   Wi-Fi をつなぎ直すと IP アドレスが変わることがあります。ETT の Network 画面で現在の IP を確認し、ETTCounter 右上の **設定（歯車アイコン）** から変更してください。
+   Wi-Fi をつなぎ直すと IP アドレスが変わることがあります。ETT を起動した状態で警告バナーの **「再スキャン」**（または右上の **設定 → Wi-Fi を再スキャン**）を実行してください。
 5. **iPhone / iPad でローカルネットワークがオフになっていませんか？**
    iOS の **設定 → プライバシーとセキュリティ → ローカルネットワーク → ETTCounter** がオンになっているか確認してください。
 
@@ -160,5 +158,6 @@ Eleven Table Tennis 側が出力するログ仕様によるものです（たと
 - Meta Quest 版：[metaquest/readme-jp.md](metaquest/readme-jp.md)
 - iOS 版：[ios/](ios/)
 - ログ解析仕様：[docs/specs/log-mapping-jp.md](docs/specs/log-mapping-jp.md)
+- Meta Quest LAN 自動検出仕様：[docs/specs/quest-lan-discovery-jp.md](docs/specs/quest-lan-discovery-jp.md)
 
 </details>

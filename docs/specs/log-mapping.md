@@ -26,8 +26,8 @@ flowchart LR
 | Platform | Base URL Resolution | Default Port |
 | --- | --- | --- |
 | **Meta Quest** | Fixed `http://127.0.0.1:8090` (`requiresRemoteQuestHost = false`) | `8090` |
-| **Android** | User-entered host saved in `QuestEndpointStore` (DataStore) and resolved via `QuestEndpointFormatter.parse()` | `8090` |
-| **iOS** | User-entered host saved in `UserDefaults` (`quest_host_input`) and resolved via `QuestEndpointFormatter.parse()` | `8090` |
+| **Android** | Discovered via manual Wi-Fi LAN scan ([quest-lan-discovery.md](quest-lan-discovery.md)), saved in `QuestEndpointStore` (DataStore), and resolved via `QuestEndpointFormatter.parse()` | `8090` |
+| **iOS** | Discovered via manual Wi-Fi LAN scan ([quest-lan-discovery.md](quest-lan-discovery.md)), saved in `UserDefaults` (`quest_host_input`), and resolved via `QuestEndpointFormatter.parse()` | `8090` |
 
 ---
 

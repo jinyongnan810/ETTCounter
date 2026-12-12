@@ -11,8 +11,6 @@ import SwiftData
 final class ETTCounterStore {
     /// Maximum number of daily/session rows shown before expanding.
     static let collapsedListLimit = 8
-    /// Prefilled LAN subnet prefix offered when configuring a Quest IP.
-    static let defaultQuestIpPrefix = "192.168."
 
     /// UserDefaults key constants for persisted app preferences.
     private enum PrefKeys {
@@ -24,6 +22,8 @@ final class ETTCounterStore {
         static let localNetworkDeniedDismissed = "local_network_denied_dismissed"
         /// Whether the initial IP setup banner was dismissed.
         static let ipSetupDismissed = "ip_setup_dismissed"
+        /// Whether the iOS Local Network permission prompt has been resolved at least once.
+        static let hasPromptedLocalNetwork = "has_prompted_local_network"
     }
 
     /// SwiftData context used to read and persist records.
@@ -32,6 +32,8 @@ final class ETTCounterStore {
     private let defaults: UserDefaults
     /// Incremental HTTP log sync coordinator.
     private let syncManager: HttpLogSyncManager
+    /// Manual Wi-Fi LAN scanner probing port 8090 for an active ETT FileShareManager server.
+    private let lanScanner: QuestLanScanner
     /// Handler toggling screen auto-lock while sync is active.
     private let onIdleTimerDisabledChanged: @MainActor (Bool) -> Void
 
@@ -64,11 +66,20 @@ final class ETTCounterStore {
         }
     }
 
+    /// Whether the iOS Local Network permission prompt has already been resolved.
+    var hasPromptedLocalNetwork: Bool {
+        didSet {
+            defaults.set(hasPromptedLocalNetwork, forKey: PrefKeys.hasPromptedLocalNetwork)
+        }
+    }
+
     // Navigation & Sync State
     /// Currently selected top-level tab (Today vs History).
     var selectedTab: MainTab = .today
     /// Current connection/sync status with the Quest HTTP log server.
     var connectionState: ServerConnectionState = .idle
+    /// Current manual Wi-Fi Quest discovery status for onboarding and Settings.
+    var questDiscoveryState: QuestDiscoveryState = .idle
     /// True while an active sync pipeline task is running; disables auto-lock while syncing.
     var isSyncing: Bool = false {
         didSet {
@@ -126,6 +137,8 @@ final class ETTCounterStore {
     // Serialized sync & maintenance task coordination
     /// Currently running foreground sync task, if any.
     private var activeSyncTask: Task<Void, Never>?
+    /// Currently running manual Wi-Fi scan task, if any.
+    private var activeScanTask: Task<Void, Never>?
     /// Latest serialized pipeline task (sync, endpoint reset, or clear history).
     private var activePipelineTask: Task<Void, Never>?
     /// Monotonic generation counter to ignore stale callbacks from cancelled tasks.
@@ -152,11 +165,13 @@ final class ETTCounterStore {
         modelContext: ModelContext,
         defaults: UserDefaults = .standard,
         syncManager: HttpLogSyncManager = HttpLogSyncManager(),
+        lanScanner: QuestLanScanner = QuestLanScanner(),
         onIdleTimerDisabledChanged: (@MainActor (Bool) -> Void)? = nil
     ) {
         self.modelContext = modelContext
         self.defaults = defaults
         self.syncManager = syncManager
+        self.lanScanner = lanScanner
         self.onIdleTimerDisabledChanged = onIdleTimerDisabledChanged ?? { disabled in
             #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = disabled
@@ -166,6 +181,7 @@ final class ETTCounterStore {
         diagnosticsDismissed = defaults.bool(forKey: PrefKeys.diagnosticsDismissed)
         localNetworkDeniedDismissed = defaults.bool(forKey: PrefKeys.localNetworkDeniedDismissed)
         ipSetupDismissed = defaults.bool(forKey: PrefKeys.ipSetupDismissed)
+        hasPromptedLocalNetwork = defaults.bool(forKey: PrefKeys.hasPromptedLocalNetwork)
         reloadFromDatabase()
     }
 
@@ -177,14 +193,26 @@ final class ETTCounterStore {
         recomputeProjections()
 
         guard case .valid = QuestEndpointFormatter.parse(questHostInput) else {
+            // Preserve an active scan or denied card across foreground transitions (e.g. closing the system prompt).
+            guard activeScanTask == nil else { return }
+            if case .localNetworkDenied = connectionState {
+                return
+            }
             connectionState = .hostNotConfigured
             return
         }
         syncNow()
     }
 
-    /// Cancels any active sync task when the app moves to the background.
+    /// Cancels any active sync or manual scan task when the app moves to the background.
     func onBackground() {
+        if let scanTask = activeScanTask {
+            activeScanTask = nil
+            scanTask.cancel()
+            if questDiscoveryState == .scanning {
+                questDiscoveryState = .idle
+            }
+        }
         guard let running = activeSyncTask else { return }
         syncGeneration &+= 1
         activeSyncTask = nil
@@ -293,6 +321,70 @@ final class ETTCounterStore {
         return task
     }
 
+    /// Manually scans the local Wi-Fi subnet on port 8090 for Meta Quest, persisting the first match.
+    func scanForQuest(onFound: (@MainActor () -> Void)? = nil) {
+        guard activeScanTask == nil else { return }
+
+        // Step 1: Cancel any active sync so scan and sync never race, then enter `.scanning`.
+        activeSyncTask?.cancel()
+        activeSyncTask = nil
+        syncGeneration &+= 1
+        isSyncing = false
+        questDiscoveryState = .scanning
+
+        let priorityHost = questHostInput
+        let expectSystemPrompt = !hasPromptedLocalNetwork
+        // Step 2: Run the bounded LAN scan and persist + sync only when a Quest responds.
+        activeScanTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await lanScanner.discoverQuest(
+                priorityHost: priorityHost,
+                expectSystemPrompt: expectSystemPrompt
+            )
+            activeScanTask = nil
+
+            guard !Task.isCancelled else {
+                if questDiscoveryState == .scanning {
+                    questDiscoveryState = .idle
+                }
+                return
+            }
+
+            switch result {
+            case let .found(hostIp):
+                hasPromptedLocalNetwork = true
+                if case let .valid(cleanedInput, displayHostPort, _) = QuestEndpointFormatter.parse(hostIp) {
+                    let changed = cleanedInput != questHostInput
+                    questHostInput = cleanedInput
+                    diagnosticsDismissed = false
+                    localNetworkDeniedDismissed = false
+                    ipSetupDismissed = false
+                    questDiscoveryState = .found(endpointDisplay: displayHostPort)
+                    onFound?()
+                    if changed {
+                        _ = startSyncPipeline(cancelExisting: true) { [weak self] in
+                            await self?.syncManager.onEndpointChanged()
+                        }
+                    } else {
+                        syncNow()
+                    }
+                } else {
+                    questDiscoveryState = .notFound
+                }
+            case .notFound:
+                hasPromptedLocalNetwork = true
+                questDiscoveryState = .notFound
+            case .noWifiNetwork:
+                questDiscoveryState = .noWifiNetwork
+            case .localNetworkDenied:
+                hasPromptedLocalNetwork = true
+                questDiscoveryState = .localNetworkDenied
+                localNetworkDeniedDismissed = false
+                connectionState = .localNetworkDenied(endpoint: resolvedEndpointDisplay ?? "")
+            }
+        }
+    }
+
     /// Validates, persists, and applies a new Quest host/IP input, returning false if malformed.
     func saveQuestHost(_ rawInput: String) -> Bool {
         // Step 1: Parse the raw input into invalid, empty, or valid normalized endpoint.
@@ -355,8 +447,13 @@ final class ETTCounterStore {
 
     /// Deletes all persisted matches, free-practice days, and file watermarks, then resets sync state.
     func clearAllHistory() {
-        // Step 1: Cancel any running sync and bump generation to drop stale updates.
+        // Step 1: Cancel any running scan or sync and bump generation to drop stale updates.
         selectedPeriodKey = nil
+        activeScanTask?.cancel()
+        activeScanTask = nil
+        if questDiscoveryState == .scanning {
+            questDiscoveryState = .idle
+        }
         let previousTask = activePipelineTask
         activeSyncTask?.cancel()
         activeSyncTask = nil

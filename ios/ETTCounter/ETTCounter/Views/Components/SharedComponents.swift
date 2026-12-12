@@ -197,7 +197,7 @@ struct ConnectionStatusDot: View {
             }
             return (L10n.string("status_local_network_denied"), EttColors.error)
         case .hostNotConfigured:
-            return (L10n.string("status_set_ip"), EttColors.warning)
+            return (L10n.string("status_quest_not_connected"), EttColors.warning)
         case .idle:
             return (L10n.string("status_idle"), EttColors.textSecondary)
         }
@@ -221,71 +221,41 @@ struct ConnectionStatusDot: View {
     }
 }
 
-/// Top-of-screen banner switching between IP setup, LAN permission warning, diagnostics, and sync progress.
+/// Top-of-screen banner switching between LAN discovery setup, LAN permission warning, diagnostics, and scan/sync progress.
 struct ConnectionStatusBanner: View {
     /// Shared app state store from the SwiftUI environment.
     @Environment(ETTCounterStore.self) private var store
     /// Container width forwarded to responsive diagnostic cards.
     let containerWidth: CGFloat
-    /// Callback opening Settings when the user taps Edit IP.
+    /// Callback opening Settings (retained for call-site consistency).
     let onOpenSettings: () -> Void
 
-    /// Returns true when a setup, diagnostic, or sync-progress banner should currently be rendered.
+    /// Returns true when a setup, diagnostic, or scan/sync-progress banner should currently be rendered.
     static func isVisible(for store: ETTCounterStore) -> Bool {
+        if store.questDiscoveryState == .scanning, store.connectionState != .hostNotConfigured {
+            return true
+        }
         switch store.connectionState {
         case .hostNotConfigured:
-            !store.ipSetupDismissed
+            return !store.ipSetupDismissed
         case .localNetworkDenied:
-            !store.isSyncing && !store.localNetworkDeniedDismissed
+            return !store.isSyncing && !store.localNetworkDeniedDismissed
         case .unreachable, .noLogsFound:
-            !store.isSyncing && !store.diagnosticsDismissed
+            return !store.isSyncing && !store.diagnosticsDismissed
         case .syncing:
-            true
+            return true
         case .idle, .synced:
-            false
+            return false
         }
     }
 
-    /// Renders the appropriate status card or progress pill for `store.connectionState`.
+    /// Renders the appropriate status card or progress pill for `store.connectionState` and `store.questDiscoveryState`.
     var body: some View {
-        switch store.connectionState {
-        case .hostNotConfigured:
-            if !store.ipSetupDismissed {
-                QuestIpSetupCard(
-                    initialHostInput: store.questHostInput,
-                    containerWidth: containerWidth,
-                    onSubmitHost: { store.saveQuestHost($0) },
-                    onDismiss: { store.dismissIpSetupPanel() }
-                )
-            }
-        case .localNetworkDenied:
-            if !store.isSyncing, !store.localNetworkDeniedDismissed {
-                LocalNetworkDeniedCard(
-                    remoteEndpoint: store.resolvedEndpointDisplay,
-                    containerWidth: containerWidth,
-                    onRetry: { store.syncNow() },
-                    onDismiss: { store.dismissLocalNetworkDeniedPanel() }
-                )
-            }
-        case .unreachable, .noLogsFound:
-            if !store.isSyncing, !store.diagnosticsDismissed {
-                SetupDiagnosticsCard(
-                    connectionState: store.connectionState,
-                    remoteEndpoint: store.resolvedEndpointDisplay,
-                    containerWidth: containerWidth,
-                    onRetry: { store.syncNow() },
-                    onEditIp: onOpenSettings,
-                    onDismiss: { store.dismissDiagnosticsPanel() }
-                )
-            }
-        case let .syncing(_, fileIndex, totalFiles):
-            let syncingText = totalFiles <= 1
-                ? L10n.string("action_syncing")
-                : L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles))
+        if store.questDiscoveryState == .scanning, store.connectionState != .hostNotConfigured {
             HStack(spacing: 10) {
                 ProgressView()
                     .tint(EttColors.middle)
-                Text(syncingText)
+                Text(L10n.string("banner_scanning_quest"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(EttColors.middle)
                     .lineLimit(2)
@@ -302,8 +272,71 @@ struct ConnectionStatusBanner: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(EttColors.middle.opacity(0.45), lineWidth: 1)
             )
-        case .idle, .synced:
-            EmptyView()
+        } else {
+            switch store.connectionState {
+            case .hostNotConfigured:
+                if !store.ipSetupDismissed {
+                    QuestDiscoverySetupCard(
+                        discoveryState: store.questDiscoveryState,
+                        containerWidth: containerWidth,
+                        onScanForQuest: { store.scanForQuest() },
+                        onDismiss: { store.dismissIpSetupPanel() }
+                    )
+                }
+            case .localNetworkDenied:
+                if !store.isSyncing, !store.localNetworkDeniedDismissed {
+                    LocalNetworkDeniedCard(
+                        remoteEndpoint: store.resolvedEndpointDisplay,
+                        containerWidth: containerWidth,
+                        onRetry: {
+                            if store.resolvedEndpointDisplay == nil {
+                                store.scanForQuest()
+                            } else {
+                                store.syncNow()
+                            }
+                        },
+                        onDismiss: { store.dismissLocalNetworkDeniedPanel() }
+                    )
+                }
+            case .unreachable, .noLogsFound:
+                if !store.isSyncing, !store.diagnosticsDismissed {
+                    SetupDiagnosticsCard(
+                        connectionState: store.connectionState,
+                        remoteEndpoint: store.resolvedEndpointDisplay,
+                        discoveryState: store.questDiscoveryState,
+                        containerWidth: containerWidth,
+                        onRetry: { store.syncNow() },
+                        onRescan: { store.scanForQuest() },
+                        onDismiss: { store.dismissDiagnosticsPanel() }
+                    )
+                }
+            case let .syncing(_, fileIndex, totalFiles):
+                let syncingText = totalFiles <= 1
+                    ? L10n.string("action_syncing")
+                    : L10n.format("banner_syncing", Int64(fileIndex), Int64(totalFiles))
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .tint(EttColors.middle)
+                    Text(syncingText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(EttColors.middle)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(EttColors.middle.opacity(0.14))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(EttColors.middle.opacity(0.45), lineWidth: 1)
+                )
+            case .idle, .synced:
+                EmptyView()
+            }
         }
     }
 }
@@ -340,10 +373,10 @@ struct StepPill: View {
     }
 }
 
-/// Responsive row or stack of StepPills guiding Quest logging and file-share setup.
+/// Responsive row or stack of StepPills guiding Quest logging, file sharing, and Wi-Fi setup.
 struct ConnectionStepPills: View {
-    /// Whether to include the IP discovery instruction step.
-    let includeIpStep: Bool
+    /// Whether to include the same-Wi-Fi network instruction step.
+    let includeNetworkStep: Bool
     /// Uses vertical stacking on compact screens and horizontal columns on wide screens.
     let isCompact: Bool
 
@@ -359,10 +392,10 @@ struct ConnectionStepPills: View {
                     label: L10n.string("diag_step_sharing_label"),
                     path: L10n.string("diag_step_sharing_path")
                 )
-                if includeIpStep {
+                if includeNetworkStep {
                     StepPill(
-                        label: L10n.string("diag_step_ip_label"),
-                        path: L10n.string("diag_step_ip_path")
+                        label: L10n.string("diag_step_wifi_label"),
+                        path: L10n.string("diag_step_wifi_path")
                     )
                 }
             }
@@ -378,10 +411,10 @@ struct ConnectionStepPills: View {
                     path: L10n.string("diag_step_sharing_path")
                 )
                 .frame(maxHeight: .infinity)
-                if includeIpStep {
+                if includeNetworkStep {
                     StepPill(
-                        label: L10n.string("diag_step_ip_label"),
-                        path: L10n.string("diag_step_ip_path")
+                        label: L10n.string("diag_step_wifi_label"),
+                        path: L10n.string("diag_step_wifi_path")
                     )
                     .frame(maxHeight: .infinity)
                 }
@@ -391,100 +424,48 @@ struct ConnectionStepPills: View {
     }
 }
 
-/// Validated text field for entering the Meta Quest IP address or hostname.
-struct QuestIpInputField: View {
-    /// Bound host/IP text value.
-    @Binding var hostInput: String
-    /// Highlights the border and helper text in red when invalid.
-    let isError: Bool
-    /// Callback fired whenever `hostInput` changes.
-    let onUserEdit: () -> Void
-    /// Callback fired when the user submits via the keyboard Done key.
-    let onSubmit: () -> Void
-
-    /// Dynamic helper text previewing the resolved HTTP URL or describing validation errors.
-    private var helperInfo: (text: String, isError: Bool) {
-        if isError {
-            return (L10n.string("ip_input_error"), true)
-        }
-        if case let .valid(_, _, baseUrl) = QuestEndpointFormatter.parse(hostInput) {
-            return (L10n.format("settings_quest_endpoint_preview", baseUrl), false)
-        }
-        return (L10n.string("ip_input_helper"), false)
-    }
-
-    /// Labeled URL-keyboard input field with live validation helper text.
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.string("ip_input_label"))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isError ? EttColors.error : EttColors.middle)
-
-            TextField(L10n.string("ip_input_placeholder"), text: $hostInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-                .submitLabel(.done)
-                .onSubmit(onSubmit)
-                .onChange(of: hostInput) { _, _ in
-                    onUserEdit()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 11)
-                .foregroundStyle(EttColors.textPrimary)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isError ? EttColors.error.opacity(0.10) : EttColors.background)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(isError ? EttColors.error : EttColors.border, lineWidth: isError ? 1.5 : 1)
-                )
-
-            Text(helperInfo.text)
-                .font(.caption2)
-                .foregroundStyle(helperInfo.isError ? EttColors.error : EttColors.textSecondary)
-        }
-    }
-}
-
-/// First-run onboarding card prompting the user to enter their Meta Quest IP and connect.
-struct QuestIpSetupCard: View {
-    /// Pre-existing host input or empty string on first launch.
-    let initialHostInput: String
+/// First-run onboarding card prompting the user to enable ETT settings and scan Wi-Fi for Meta Quest.
+struct QuestDiscoverySetupCard: View {
+    /// Current manual discovery state controlling feedback and button labels.
+    let discoveryState: QuestDiscoveryState
     /// Available container width for compact vs wide step pills.
     let containerWidth: CGFloat
-    /// Callback persisting the validated host and starting sync.
-    let onSubmitHost: (String) -> Bool
+    /// Callback initiating a manual local Wi-Fi scan.
+    let onScanForQuest: () -> Void
     /// Callback dismissing the onboarding setup card.
     let onDismiss: () -> Void
-
-    /// Editable host/IP string in the setup field.
-    @State private var hostInput: String = ""
-    /// Baseline host string used to detect user edits.
-    @State private var baselineInput: String = ""
-    /// True once the user modifies `hostInput`.
-    @State private var hasEdited: Bool = false
-    /// True when host submission failed validation.
-    @State private var submitFailed: Bool = false
 
     /// True on narrow screens requiring stacked step pills.
     private var isCompact: Bool { containerWidth < 520 }
 
-    /// True when `hostInput` parses as a valid Quest endpoint.
-    private var isValidInput: Bool {
-        if case .valid = QuestEndpointFormatter.parse(hostInput) {
-            return true
+    /// True while a Wi-Fi subnet scan is running.
+    private var isScanning: Bool { discoveryState == .scanning }
+
+    /// Optional error message shown after a manual scan fails to find Quest.
+    private var feedbackText: String? {
+        switch discoveryState {
+        case .notFound:
+            L10n.string("discovery_not_found")
+        case .noWifiNetwork:
+            L10n.string("discovery_no_wifi")
+        default:
+            nil
         }
-        return false
     }
 
-    /// True when validation error styling should appear.
-    private var showError: Bool {
-        submitFailed || (hasEdited && !isValidInput)
+    /// Primary button label reflecting initial scan, active scan, or retry-scan state.
+    private var buttonTitle: String {
+        switch discoveryState {
+        case .scanning:
+            L10n.string("action_scanning_quest")
+        case .notFound, .noWifiNetwork:
+            L10n.string("action_rescan")
+        default:
+            L10n.string("action_find_quest")
+        }
     }
 
-    /// Onboarding card with header, step instructions, IP input field, and Connect & Sync button.
+    /// Onboarding card with header, step instructions, scan feedback, and Find Meta Quest button.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
@@ -500,7 +481,7 @@ struct QuestIpSetupCard: View {
                         .foregroundStyle(EttColors.middle)
                 }
 
-                Text(L10n.string("ip_setup_title"))
+                Text(L10n.string("quest_setup_title"))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(EttColors.textPrimary)
 
@@ -516,38 +497,39 @@ struct QuestIpSetupCard: View {
                 .accessibilityLabel(L10n.string("cd_close"))
             }
 
-            Text(L10n.string("ip_setup_desc"))
+            Text(L10n.string("quest_setup_desc"))
                 .font(.caption)
                 .foregroundStyle(EttColors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             ConnectionStepPills(
-                includeIpStep: true,
+                includeNetworkStep: true,
                 isCompact: isCompact
             )
 
-            QuestIpInputField(
-                hostInput: $hostInput,
-                isError: showError,
-                onUserEdit: {
-                    if hostInput != baselineInput {
-                        hasEdited = true
-                    }
-                    if submitFailed { submitFailed = false }
-                },
-                onSubmit: submit
-            )
-
-            Button(action: submit) {
-                Text(L10n.string("action_connect_sync"))
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color(hex: 0x052E16))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Capsule().fill(EttColors.forehand))
+            if let feedbackText {
+                Text(feedbackText)
+                    .font(.caption)
+                    .foregroundStyle(EttColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .disabled(!isValidInput)
-            .opacity(isValidInput ? 1.0 : 0.45)
+
+            Button(action: onScanForQuest) {
+                HStack(spacing: 8) {
+                    if isScanning {
+                        ProgressView()
+                            .tint(Color(hex: 0x052E16))
+                    }
+                    Text(buttonTitle)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color(hex: 0x052E16))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Capsule().fill(EttColors.forehand))
+            }
+            .disabled(isScanning)
+            .opacity(isScanning ? 0.65 : 1.0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -559,31 +541,6 @@ struct QuestIpSetupCard: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(EttColors.middle.opacity(0.45), lineWidth: 1)
         )
-        .onAppear {
-            let initial = initialHostInput.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : initialHostInput
-            baselineInput = initial
-            hostInput = initial
-            hasEdited = false
-            submitFailed = false
-        }
-        .onChange(of: initialHostInput) { _, newValue in
-            let initial = newValue.isEmpty ? ETTCounterStore.defaultQuestIpPrefix : newValue
-            baselineInput = initial
-            hostInput = initial
-            hasEdited = false
-            submitFailed = false
-        }
-    }
-
-    /// Validates and forwards the entered host string to `onSubmitHost`.
-    private func submit() {
-        guard isValidInput else {
-            hasEdited = true
-            submitFailed = true
-            return
-        }
-        let ok = onSubmitHost(hostInput)
-        submitFailed = !ok
     }
 }
 
@@ -593,12 +550,14 @@ struct SetupDiagnosticsCard: View {
     let connectionState: ServerConnectionState
     /// Formatted `host:port` string for the configured endpoint.
     let remoteEndpoint: String?
+    /// Latest manual discovery state for displaying inline re-scan feedback.
+    let discoveryState: QuestDiscoveryState
     /// Available container width for responsive button and step placement.
     let containerWidth: CGFloat
-    /// Callback retrying the sync immediately.
+    /// Callback retrying the sync immediately against the saved endpoint.
     let onRetry: () -> Void
-    /// Callback opening Settings to edit the Quest IP.
-    let onEditIp: () -> Void
+    /// Callback triggering a manual local Wi-Fi re-scan.
+    let onRescan: () -> Void
     /// Callback dismissing this diagnostics banner.
     let onDismiss: () -> Void
 
@@ -610,6 +569,18 @@ struct SetupDiagnosticsCard: View {
 
     /// True when the container is too narrow for inline header action buttons.
     private var isCompact: Bool { containerWidth < 520 }
+
+    /// Optional error message shown if a manual re-scan failed.
+    private var scanFeedbackText: String? {
+        switch discoveryState {
+        case .notFound:
+            L10n.string("discovery_not_found")
+        case .noWifiNetwork:
+            L10n.string("discovery_no_wifi")
+        default:
+            nil
+        }
+    }
 
     /// Localized warning headline tailored to unreachable vs empty-logs state.
     private var titleText: String {
@@ -658,8 +629,15 @@ struct SetupDiagnosticsCard: View {
                 .foregroundStyle(EttColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let scanFeedbackText {
+                Text(scanFeedbackText)
+                    .font(.caption)
+                    .foregroundStyle(EttColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             ConnectionStepPills(
-                includeIpStep: remoteEndpoint != nil,
+                includeNetworkStep: remoteEndpoint != nil,
                 isCompact: isCompact
             )
             if isCompact {
@@ -678,17 +656,19 @@ struct SetupDiagnosticsCard: View {
         )
     }
 
-    /// Edit IP and Retry action buttons shared between compact and wide layouts.
+    /// Re-scan and Retry action buttons shared between compact and wide layouts.
     private var actionButtons: some View {
         HStack(spacing: 8) {
-            Button(action: onEditIp) {
-                Text(L10n.string("action_edit_ip"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(EttColors.textPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(EttColors.surfaceVariant))
-                    .overlay(Capsule().strokeBorder(EttColors.border, lineWidth: 1))
+            if isUnreachable {
+                Button(action: onRescan) {
+                    Text(L10n.string("action_rescan"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(EttColors.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(EttColors.surfaceVariant))
+                        .overlay(Capsule().strokeBorder(EttColors.border, lineWidth: 1))
+                }
             }
 
             Button(action: onRetry) {
