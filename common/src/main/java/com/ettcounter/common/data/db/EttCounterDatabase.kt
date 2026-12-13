@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FreePracticeDayEntity::class,
         MatchEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {
@@ -35,6 +35,15 @@ abstract class EttCounterDatabase : RoomDatabase() {
             }
         }
 
+        // Migrates schema v8 to v9 by adding individual ball machine return counters.
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE free_practice_days ADD COLUMN ballMachineCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE matches ADD COLUMN ballMachineCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE matches ADD COLUMN opp_ballMachineCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         // Returns the singleton EttCounterDatabase, building it lazily if needed.
         fun getInstance(context: Context): EttCounterDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -43,7 +52,7 @@ abstract class EttCounterDatabase : RoomDatabase() {
                     EttCounterDatabase::class.java,
                     "ettcounter.db"
                 )
-                    .addMigrations(MIGRATION_7_8)
+                    .addMigrations(MIGRATION_7_8, MIGRATION_8_9)
                     .fallbackToDestructiveMigration()
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

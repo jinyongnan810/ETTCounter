@@ -96,6 +96,8 @@ flowchart LR
 | `application version -- <ver>` | 先頭トークン | `ParserOutput.appVersion` | メモリ上の出力のみ（DB非保存） |
 | `"paddleHand"` | `"Right"` / `"Left"`（大小文字無視） | `detectedHand` (`DominantHand`) → `ingested_files.lastPaddleHand` | 未検出時は分類時に `RIGHT` を既定値として使用 |
 | `MoveUserIntoPosition(<arg>)` | `TableSideA` / `TableSideB` / その他 | `tableSide` (`SIDE_A` / `SIDE_B` / `SPECTATOR`) → `ingested_files.lastTableSide` | Side A = 負Z側、Side B = 正Z側 |
+| `GAME STATE PREV ... CURRENT <state>` | `<state>`（`ballMachine`, `FreeHit_MP`, `Match_MP`, `Match_SP`, `Home` 等） | `inSoloBallMachine`, `activeLocalLauncher` / `activeRemoteLaunchers` | `ballMachine` で `inSoloBallMachine = true` とし `inMirrorPractice` を解除。`Home` / `Match_*` / `LoadingMultiplayer` 遷移時にランチャー追跡をリセット |
+| `BallLauncherMesh` トラッカブル（`OnEnable Trackable Prefab:BallLauncherMesh*`, `in ReadInitBytes for trackable:BallLauncherMesh(...)`, `UnregisterTrackablePrefab called on BallLauncherMesh`, `Destroying prefab with id:... name:BallLauncherMesh`） | ローカル／リモート `<owner>` と初期 `pos` | `activeLocalLauncher`, `activeRemoteLaunchers`, `remoteLauncherPositions` | カスタムルーム (`FreeHit_MP`) での自前／他者 `BallLauncherMesh` を識別し `inMirrorPractice` を解除 |
 | `Model(` を含む行（例: `[Trackables-Info]OnEnable Trackable Prefab:Quest3TouchLeftModel(hihoney)`） | `LeftModel(<owner>)` → `RIGHT`<br>`RightModel(<owner>)` → `LEFT` | `opponentHandsByName[owner]`<br>`owner == currentOpponent` なら `currentOpponentHand` → `ingested_files.activeOpponentHand`, `matches.opponentHand` | 相手が片手でパドルを持つと、**非パドル側（空いている手）のコントローラーPrefab名**がログに出力されるため `LeftModel` = 右利き、`RightModel` = 左利きと逆転マッピングする。`owner` が空・`"Clone"`・`localPlayerName` は除外 |
 | `[TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]` + `"Authenticated"` | `data[0].user`（またはルート `user`）の `Id`/`id`, `UserName`/`userName` | `localPlayerId` → `ingested_files.lastLocalPlayerId`<br>`localPlayerName` → `ingested_files.lastLocalPlayerName` | `MatchCreated`/`MatchFinished`/`Snapshot` で自プレイヤーを特定する基準 |
 | `[Info]Closed file at` | — | 進行中のフリー練習ラリーを確定クローズし `closedFileSeen = true` | `ingested_files.isFinalized = true` |
@@ -118,7 +120,7 @@ flowchart LR
 | `[GameLogic]... : MyCollision:` + インデント行 (`position:`, `pongGameCollisionType:`) | `HitA`+`SIDE_A` または `HitB`+`SIDE_B` → **ローカル打球**<br>逆サイドの `HitA`/`HitB` → **相手打球** | ペアリング条件（`pendingPostFrame == myCollFrame` または `|pendingPostElapsedMs - myCollElapsedMs| <= 25ms`）成立時:<br>• ローカル打球: `StrokeClassifier.classify(...)` へ渡す。重複排除用に `(elapsedMs, frame, pos)` を記録。試合中で分類失敗（ネット下向きミス等）の場合は `recordUnclassifiedLocalMatchContact` で打数・`SERVE` 役割のみ記録<br>• 相手打球（フリー練習かつラリー中のみ）: `MPMatch Received` と重複せず `pos.y >= 0.20` かつ `|vel| >= 0.5` なら `freePracticeRallyShots += 1` |
 | `[MPMatch]Sending ball hit to opponent: p:(...) v:(...) r:(...)` | `p` (pos), `v` (vel), `r` (rRate) | `MyCollision` と重複チェック（同フレームかつ `±25ms`、または `±25ms` かつ `|dx|<0.05 && |dz|<0.05`）に引っかからなければローカル打球として `StrokeClassifier.classify(...)` へ渡す（マルチプレイ時や `MyCollision` 非出力時の補完）。試合中の未分類接触も追跡 |
 | `[MPMatch]Received ball hit from opponent: pos:(...) vel:(...) rrate:(...)`（`p:/v:/r:` も可） | `pos.y >= 0.20`、`\|vel\| >= 0.2`、かつ水平速度 `hypot(vel.x, vel.z) >= 0.10`（初期スポーン `pos:(0,-10,0)` や垂直落下パケットを除外） | • `lastHitter = OPPONENT`, `pointOpponentHitCount += 1`, `currentRallyStreak += 1`<br>• 自ショット未発生でサーブ前状態なら `currentPointRole = RECEIVE`<br>• **フリー練習:** `inFreePracticeRally && \|vel\| >= 0.5` なら `freePracticeRallyShots += 1`（分類・DB保存はしない）<br>• **試合中:** 相手側 `oppSide`（`SIDE_A↔SIDE_B`）と `oppHand`（既定 `RIGHT`）で `StrokeClassifier.classify(...)` を実行し、`matches.opp_*` 統計および `pointOpponentShots` へ蓄積 |
-| `[MPMatch]Sending ball toss to opponent:` | `v:(...)` または `vel:(...)` の `y > 0.5` | `pendingMpTossElapsedMs = elapsedMs`。フリー練習ならトス区切りラリー開始。試合中でまだ打球がなければ `currentPointRole = SERVE`, `lastHitter = LOCAL`（トス失敗・空振りフォルト検出用） |
+| `[MPMatch]Sending ball toss to opponent:` | `p:(...)`, `v:(...)`（または `pos:/vel:`） | • **ボールマシン球出し**（ソロ `ballMachine`、`BallLauncherMesh` 有効時の対岸/高速射出、または自陣向きの対岸高速射出）: `pendingMpTossElapsedMs` をクリアし進行中のフリー練習ラリーをクローズ。`tableSide != SPECTATOR` で自陣向きなら `pendingBallMachineFeedElapsedMs` をセット<br>• **通常のトス**（`y > 0.5`）: `pendingMpTossElapsedMs = elapsedMs`。フリー練習ならトス区切りラリー開始。試合中でまだ打球がなければ `currentPointRole = SERVE`, `lastHitter = LOCAL`（トス失敗・空振りフォルト検出用） |
 | `[MPMatch]Received ball toss from opponent:` | `vel:(...)` または `v:(...)` の `y > 0.5` | フリー練習ならトス区切りラリー開始。試合中でまだ打球がなければ `currentPointRole = RECEIVE`, `lastHitter = OPPONENT` |
 
 > **返球接触推定 (`MirrorSpace`) と推測的 `Local Response:` のバッファリング:**
@@ -137,8 +139,10 @@ flowchart LR
 | **サーブフォルト** | `ServiceFault*`（`TossLow` 除く、例: `ServiceFault_DidNotHitFarSide`, `ServiceFault_DidNotHitNearSide`） | ラリークローズ | `localWon`: `SERVE` なら `false`、`RECEIVE` なら `true`、不明時は `lastHitter == OPPONENT` |
 | **ポイント勝敗確定** | `SenderWin*` / `SenderLoss*` / `ReceiverWin*` / `ReceiverLoss*`（例: `SenderWin_OpponentDidNotHit`, `SenderLoss_DidNotHitFarSide`, `SenderWin_DoubleBounce`） | ラリークローズ | `SenderWin*`: `lastHitter == LOCAL` なら勝ち<br>`SenderLoss*`: `lastHitter == OPPONENT` なら勝ち<br>`ReceiverWin*`: `lastHitter == OPPONENT` なら勝ち<br>`ReceiverLoss*`: `lastHitter == LOCAL` なら勝ち |
 
-> **フリー練習ラリーの「トス間（Between Toss）」仕様:**
-> トスまたはサーブ（`Sending/Received ball toss`, `PostToss`, `PotentialStrictFaultHeight`, サーブ打球）で開始され、かつ自プレイヤーが観戦中（`SPECTATOR`）でなく少なくとも1球打球したラリー（`freePracticeHasLocalHit`）のみが `totalRallies`、ラリー長バケット、`bestRallyStreak` に計上される。進行中ラリーは **6秒間の無操作**、`SPECTATOR` 移動、またはフリー練習モード終了でもクローズされる。トスのない球出し練習（ボールマシンや多球練習）の打球は、`totalRallyShots` や球種・速度・回転数には加算されるが、`totalRallies` には含まれない。
+> **フリー練習ラリーの「トス間（Between Toss）」仕様とボールマシン分離:**
+> トスまたはサーブ（`Sending/Received ball toss`, `PostToss`, `PotentialStrictFaultHeight`, サーブ打球）で開始され、かつ自プレイヤーが観戦中（`SPECTATOR`）でなく少なくとも1球打球したラリー（`freePracticeHasLocalHit`）のみが `totalRallies`、ラリー長バケット、`bestRallyStreak` に計上される。進行中ラリーは **6秒間の無操作**、`SPECTATOR` 移動、またはフリー練習モード終了でもクローズされる。
+>
+> **ボールマシン返球（ソロ＆カスタムルーム）:** ソロ `ballMachine` モード中、または自陣（`tableSide`）へ向けて発射されたボールマシン球出し（自前 `BallLauncherMesh` の `Sending ball toss` または他者 `BallLauncherMesh(<owner>)` の `Received ball hit`）から `100–2500ms` 以内のローカル打球は `isBallMachine = true`（`ballMachineCount`）として分類される。1日の `totalShots`・打球エリア/回転/打法・速度/回転ピークには含まれるが、`serveCount`・`totalRallyShots`・`totalRallies` とは分離して集計される（他プレイヤーの `Received ball hit` は除外）。
 
 ---
 
@@ -219,7 +223,7 @@ flowchart LR
 
 ### 5.1 プラットフォーム間の永続化形式の違い
 
-| 項目 | Android / Meta Quest (`EttCounterDatabase` v7) | iOS (SwiftData) |
+| 項目 | Android / Meta Quest (`EttCounterDatabase` v9) | iOS (SwiftData) |
 | --- | --- | --- |
 | DB エンジン | SQLite via Room (`ettcounter.db`) | SwiftData (`ModelContainer`) |
 | 集計構造体の格納 | `@Embedded` により**ネイティブ `INTEGER`/`REAL` カラム**へフラット展開（SQL で直接 `SUM`/`MAX` 集計） | `SessionStats` / `PointWinStats` / `ShotCategoryWinStats` を `JSONEncoder` で `Data` 列へ保存し、`ETTCounterStore` がメモリ上で集計 |
@@ -241,10 +245,10 @@ flowchart LR
 #### `SessionStatsEmbedded` / `SessionStats`
 | カテゴリ | フィールド | 計算ルール |
 | --- | --- | --- |
-| 打球数 | `serveCount`, `totalRallyShots` | `isServe == true` なら `serveCount + 1`、それ以外は `totalRallyShots + 1` |
-| Wing / Spin / StrokeTier | `forehandCount`, `middleCount`, `backhandCount`, `topspinCount`, `chopCount`, `flatCount`, `heavyLoopCount`, `lightTopspinCount`, `fastDriveCount`, `flatBlockCount`, `pushLightChopCount`, `heavyChopCount` | **非サーブ（ラリー打球）のみ**加算 |
+| 打球数 | `serveCount`, `totalRallyShots`, `ballMachineCount` | `isServe == true` なら `serveCount + 1`、`isBallMachine == true` なら `ballMachineCount + 1`、それ以外は `totalRallyShots + 1`。`totalShots = serveCount + totalRallyShots + ballMachineCount` |
+| Wing / Spin / StrokeTier | `forehandCount`, `middleCount`, `backhandCount`, `topspinCount`, `chopCount`, `flatCount`, `heavyLoopCount`, `lightTopspinCount`, `fastDriveCount`, `flatBlockCount`, `pushLightChopCount`, `heavyChopCount` | **非サーブ打球（`totalRallyShots + ballMachineCount`）のみ**加算 |
 | ServeType / ServeSpinTier | サーブ9種カウンタ・サーブ強度3種カウンタ | **サーブ (`isServe == true`) のみ**加算 |
-| 速度・回転ピーク | `sumRallySpeedMps` (`Double`), `maxSpeedMps`, `maxTopRevPerSec`, `maxBackRevPerSec`, `maxSideRevPerSec` | `sumRallySpeedMps` と `maxSpeedMps` はラリー打球のみで更新。`maxTopRevPerSec`、`maxBackRevPerSec`（`-topRevPerSec`）、`maxSideRevPerSec`（`abs(sideRevPerSec)`）は**サーブとラリー打球の両方**を含む。`avgSpeedMps = sumRallySpeedMps / totalRallyShots` |
+| 速度・回転ピーク | `sumRallySpeedMps` (`Double`), `maxSpeedMps`, `maxTopRevPerSec`, `maxBackRevPerSec`, `maxSideRevPerSec` | `sumRallySpeedMps` と `maxSpeedMps` は非サーブ打球（`totalRallyShots + ballMachineCount`）で更新。`maxTopRevPerSec`、`maxBackRevPerSec`（`-topRevPerSec`）、`maxSideRevPerSec`（`abs(sideRevPerSec)`）は**全打球**を含む。`avgSpeedMps = sumRallySpeedMps / (totalRallyShots + ballMachineCount)` |
 | ラリー長分布 | `totalRallies`, `within3Count`, `within5Count`, `sixToNineCount`, `tenPlusCount` | 試合: 1ポイントの総打数（自+相手）<br>フリー練習: トス区切りラリーの総打数（自+相手）<br>※試合勝率では `within3Count` (`1..3`) と `within5Count` (`1..5`) が累積、`sixToNineCount` (`6..9`) と `tenPlusCount` (`10+`) が非重複。フリー練習内訳 (`SessionDistributionSummary`) では `fourToFiveRallies` (`within5Count - within3Count`) により `1..3`, `4..5`, `6..9`, `10+` の排他 4 区分で合計 100% となる |
 
 #### `PointWinStatsEmbedded` / `PointWinStats`（試合のみ）

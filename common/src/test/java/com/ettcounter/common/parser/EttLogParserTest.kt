@@ -756,4 +756,89 @@ class EttLogParserTest {
         assertEquals(1, fp.totalRallies)
         assertEquals(1, fp.within3Count)
     }
+
+    // Verifies solo ballMachine launches (including v.y > 0.5) count individually as ballMachineCount, not serves or rallies.
+    @Test
+    fun `solo ball machine returns are counted individually and excluded from serves and rallies`() {
+        val logLines = listOf(
+            """[12/13/2026 16:41:59][5157,139][Trackables-Info]OnEnable Trackable Prefab:MirrorPongManager(Clone)""",
+            """[12/13/2026 16:41:59][5186,139][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[12/13/2026 16:42:26][31956,3070][Info]GAME STATE PREV Home CURRENT ballMachine""",
+            """[12/13/2026 16:42:26][32037,3076][Trackables-Info]OnEnable Trackable Prefab:BallLauncherMesh""",
+            // Fast upward ball machine launch (previously triggered warmup serve override)
+            """[12/13/2026 16:43:35][101619,11384][MPMatch]Sending ball toss to opponent: p:(0.977,0.980,2.475)  v:(-5.901,2.400,-16.490)""",
+            // Unreturned feed (ignored)
+            """[12/13/2026 16:43:38][103820,11648][MPMatch]Sending ball toss to opponent: p:(0.977,0.980,2.475)  v:(-5.901,2.400,-16.490)""",
+            // Returned shot 311ms later -> ballMachineCount += 1
+            """[12/13/2026 16:43:38][104131,11685][MPMatch]Sending ball hit to opponent: p:(-0.374,0.978,-1.695)  v:(3.178,1.625,9.422)  r:(24007.9,13790.0,-7790.9)""",
+            // Low-angle ball machine launch (v.y <= 0.5) + returned shot -> ballMachineCount += 1
+            """[12/13/2026 16:43:40][106020,11912][MPMatch]Sending ball toss to opponent: p:(-0.343,1.072,1.869)  v:(0.623,0.329,-5.773)""",
+            """[12/13/2026 16:43:40][106330,11949][MPMatch]Sending ball hit to opponent: p:(0.250,0.980,-1.715)  v:(1.229,2.047,9.917)  r:(25666.3,-3466.3,-1762.8)""",
+            """[12/13/2026 17:29:55][Info]Closed file at 12/13/2026 17:29:55"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.13.2026.4.41.54.PM.log",
+            fileStartTimeMs = 1_797_147_714_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(2, out.newlyIngestedShotCount)
+        assertEquals(0, out.bestRallyStreak)
+        val fp = out.freePracticeDeltas.single().stats
+        assertEquals(0, fp.serveCount)
+        assertEquals(0, fp.totalRallyShots)
+        assertEquals(0, fp.totalRallies)
+        assertEquals(2, fp.ballMachineCount)
+        assertEquals(2, fp.totalShots)
+        assertEquals(1, fp.forehandCount)
+        assertEquals(1, fp.backhandCount)
+        assertEquals(2, fp.topspinCount)
+    }
+
+    // Verifies custom-room ball machine filtering: ignores remote players' hits on local/remote launchers,
+    // counts local returns against a remote launcher as ballMachineCount, and restores normal serves afterward.
+    @Test
+    fun `custom room ball machine filters remote players and tracks local machine returns`() {
+        val logLines = listOf(
+            """[12/12/2026 22:01:54][7877,286][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"304879","UserName":"kinn"}}]}""",
+            """[12/12/2026 22:02:06][19948,1630][Info]GAME STATE PREV LoadingMultiplayer CURRENT FreeHit_MP""",
+            """[12/12/2026 23:01:00][3550000,400000][RoomPosition]calling MoveUserIntoPosition(TableSideB)""",
+            // Local player spawns BallLauncherMesh for another player (snsn) -> snsn hits must be ignored
+            """[12/12/2026 23:01:29][3582777,403058][Trackables-Info]OnEnable Trackable Prefab:BallLauncherMesh""",
+            """[12/12/2026 23:07:23][3936287,445142][MPMatch]Sending ball toss to opponent: p:(0.977,0.980,2.475)  v:(-5.901,2.400,-16.490)""",
+            """[12/12/2026 23:07:23][3936638,445184][MPMatch]Received ball hit from opponent: pos:(-0.353,0.973,-1.626) vel:(1.237,1.330,10.086) rrate:(0,0,0)""",
+            """[12/12/2026 23:12:46][4259530,483575][Trackables-Info]UnregisterTrackablePrefab called on BallLauncherMesh""",
+            // Local player moves to TableSideA and hits against remote player's BallLauncherMesh(snsn)
+            """[12/12/2026 23:13:10][4283258,486363][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[12/12/2026 23:16:05][4458291,507222][Trackables-Info]in ReadInitBytes for trackable:BallLauncherMesh(snsn) with pos: (0,0.763,1.800) rot:(0,1,0,0)scale:(0.25,0.25,0.25) and heldInBody==null as:True""",
+            """[12/12/2026 23:16:05][4458291,507222][Trackables-Info]OnEnable Trackable Prefab:BallLauncherMesh(snsn)""",
+            // Remote launcher fires at TableSideA -> local player returns it -> counted as ballMachineCount
+            """[12/12/2026 23:16:07][4460200,507451][MPMatch]Received ball hit from opponent: pos:(0.0,0.931,1.681) vel:(0.0,2.453,-6.330) rrate:(0,0,0)""",
+            """[12/12/2026 23:16:07][4460620,507501][MPMatch]Sending ball hit to opponent: p:(0.250,0.980,-1.700)  v:(1.200,2.100,9.500)  r:(22000.0,0.0,0.0)""",
+            // Remote launcher removed, followed by a normal human serve toss
+            """[12/12/2026 23:17:04][4518027,514347][Trackables-Info]Destroying prefab with id:33,5620,140923 name:BallLauncherMesh and owner:snsn  connectionID:""",
+            """[12/12/2026 23:18:00][4574000,521000][MPMatch]Sending ball toss to opponent: p:(0.122,1.316,-1.564)  v:(0.304,2.090,-0.771)""",
+            """[12/12/2026 23:18:01][4574500,521060][MPMatch]Sending ball hit to opponent: p:(0.265,1.156,-1.926)  v:(-0.253,-0.530,4.819)  r:(11780.2,402.2,981.7)""",
+            """[12/12/2026 23:18:05][Info]Closed file at 12/12/2026 23:18:05"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.12.2026.10.01.46.PM.log",
+            fileStartTimeMs = 1_797_080_506_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(2, out.newlyIngestedShotCount)
+        val fp = out.freePracticeDeltas.single().stats
+        assertEquals(1, fp.ballMachineCount)
+        assertEquals(1, fp.serveCount)
+        assertEquals(0, fp.totalRallyShots)
+        assertEquals(1, fp.totalRallies)
+        assertEquals(2, fp.totalShots)
+    }
 }

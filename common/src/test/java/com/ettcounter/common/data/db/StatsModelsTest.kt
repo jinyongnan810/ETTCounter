@@ -277,4 +277,27 @@ class StatsModelsTest {
         assertFalse(validLoss.isInvalid)
         assertFalse(MatchSummaryRow.fromEntity(validLoss).isInvalid)
     }
+
+    // Verifies ball machine returns increment ballMachineCount and totalShots while keeping rally counts separate.
+    @Test
+    fun `ballMachineCount contributes to totalShots, avgSpeedMps, and distribution denominators`() {
+        val base = SessionStatsEmbedded(
+            totalRallyShots = 2,
+            serveCount = 1,
+            ballMachineCount = 2,
+            forehandCount = 3,
+            backhandCount = 1,
+            topspinCount = 4,
+            sumRallySpeedMps = 40.0
+        )
+        assertEquals(5, base.totalShots)
+        assertEquals(4, base.nonServeShotCount)
+        assertEquals(10.0f, base.avgSpeedMps, 0.01f)
+
+        val dist = SessionDistributionSummary.fromStats(base)
+        assertEquals(2, dist.ballMachineCount)
+        assertEquals(75f, dist.byWing.getValue(Wing.FOREHAND).sharePct, 0.01f)
+        assertEquals(25f, dist.byWing.getValue(Wing.BACKHAND).sharePct, 0.01f)
+        assertEquals(100f, dist.bySpin.getValue(SpinType.TOPSPIN).sharePct, 0.01f)
+    }
 }

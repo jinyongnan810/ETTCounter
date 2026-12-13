@@ -18,6 +18,8 @@ data class ClassifiedShot(
     val wing: Wing,
     // Whether the shot occurred during a serve.
     val isServe: Boolean,
+    // Whether the shot was a return against a ball machine feed.
+    val isBallMachine: Boolean = false,
     // Spin-based serve category when isServe is true, or null for rally shots.
     val serveType: ServeType?,
     // Per-axis serve spin intensity tier when isServe is true, or null for rally shots.
@@ -83,7 +85,8 @@ object StrokeClassifier {
         dominantHand: DominantHand,
         gameState: GameState,
         deadzoneMeters: Float = DEFAULT_DEADZONE_METERS,
-        isServeOverride: Boolean = false
+        isServeOverride: Boolean = false,
+        isBallMachineOverride: Boolean = false
     ): ClassifiedShot? {
         // Step 1: Height filter — discard low contacts (floor bounces, dropped balls, or spawns below table level).
         if (pos.y < MIN_CONTACT_Y) return null
@@ -129,10 +132,13 @@ object StrokeClassifier {
 
         // Step 7: Serve detection — identify serves from the GameLogic phase (ETT logs MyCollision
         // while still in PostToss / PotentialStrictFaultHeight right before transitioning to PostServiceHit).
-        val isServe = isServeOverride ||
-            gameState == GameState.POST_SERVICE_HIT ||
-            gameState == GameState.POST_TOSS ||
-            gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT
+        // Ball machine returns never count as serves.
+        val isServe = !isBallMachineOverride && (
+            isServeOverride ||
+                gameState == GameState.POST_SERVICE_HIT ||
+                gameState == GameState.POST_TOSS ||
+                gameState == GameState.POTENTIAL_STRICT_FAULT_HEIGHT
+            )
 
         // Step 8: Spin conversion & flight-aligned projection — project horizontal angular velocity onto the axis
         // perpendicular to horizontal flight so crosscourt loops/chops retain full spin magnitude, and normalize
@@ -174,6 +180,7 @@ object StrokeClassifier {
         return ClassifiedShot(
             wing = wing,
             isServe = isServe,
+            isBallMachine = isBallMachineOverride,
             serveType = serveType,
             serveSpinTier = serveSpinTier,
             spinType = spinType,

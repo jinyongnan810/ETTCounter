@@ -82,23 +82,29 @@ data class PeriodCountStats(
     // Number of completed matches won by the local player in this period.
     val matchWins: Int = 0,
     // Number of completed matches lost by the local player in this period.
-    val matchLosses: Int = 0
+    val matchLosses: Int = 0,
+    // Total returns against a ball machine recorded in this period.
+    val ballMachineCount: Int = 0
 ) {
-    // Combined total of serves and rally shots recorded in this period.
+    // Combined total of serves, rally shots, and ball machine returns recorded in this period.
     val totalShots: Int
-        get() = serveCount + totalRallyShots
+        get() = serveCount + totalRallyShots + ballMachineCount
 
-    // Percentage of rally shots struck on the forehand wing.
+    // Combined total of non-serve strokes (rally shots + ball machine returns).
+    val nonServeShotCount: Int
+        get() = totalRallyShots + ballMachineCount
+
+    // Percentage of non-serve shots struck on the forehand wing.
     val forehandPct: Float
-        get() = if (totalRallyShots > 0) forehandCount * 100f / totalRallyShots else 0f
+        get() = if (nonServeShotCount > 0) forehandCount * 100f / nonServeShotCount else 0f
 
-    // Percentage of rally shots struck on the backhand wing.
+    // Percentage of non-serve shots struck on the backhand wing.
     val backhandPct: Float
-        get() = if (totalRallyShots > 0) backhandCount * 100f / totalRallyShots else 0f
+        get() = if (nonServeShotCount > 0) backhandCount * 100f / nonServeShotCount else 0f
 
-    // Percentage of rally shots struck in the middle deadzone.
+    // Percentage of non-serve shots struck in the middle deadzone.
     val middlePct: Float
-        get() = if (totalRallyShots > 0) middleCount * 100f / totalRallyShots else 0f
+        get() = if (nonServeShotCount > 0) middleCount * 100f / nonServeShotCount else 0f
 }
 
 // Share percentage and numerator/denominator counts for a single category (e.g., Free Practice breakdown).
@@ -127,7 +133,8 @@ data class SessionDistributionSummary(
     val fourToFiveRallies: CategoryShareStat,
     val within5Rallies: CategoryShareStat,
     val sixToNineRallies: CategoryShareStat,
-    val tenPlusRallies: CategoryShareStat
+    val tenPlusRallies: CategoryShareStat,
+    val ballMachineCount: Int = 0
 ) {
     companion object {
         val EMPTY = fromStats(SessionStatsEmbedded())
@@ -135,7 +142,9 @@ data class SessionDistributionSummary(
         // Builds a SessionDistributionSummary from a SessionStatsEmbedded struct.
         fun fromStats(stats: SessionStatsEmbedded): SessionDistributionSummary {
             val rallyTotal = stats.totalRallyShots
+            val nonServeTotal = stats.nonServeShotCount
             val serveTotal = stats.serveCount
+            val ballMachineTotal = stats.ballMachineCount
             val ralliesTotal = stats.totalRallies
             val fourToFiveCount = (stats.within5Count - stats.within3Count).coerceAtLeast(0)
             return SessionDistributionSummary(
@@ -143,14 +152,14 @@ data class SessionDistributionSummary(
                 serveCount = serveTotal,
                 totalRallies = ralliesTotal,
                 byWing = mapOf(
-                    Wing.FOREHAND to CategoryShareStat(stats.forehandCount, rallyTotal),
-                    Wing.BACKHAND to CategoryShareStat(stats.backhandCount, rallyTotal),
-                    Wing.MIDDLE to CategoryShareStat(stats.middleCount, rallyTotal)
+                    Wing.FOREHAND to CategoryShareStat(stats.forehandCount, nonServeTotal),
+                    Wing.BACKHAND to CategoryShareStat(stats.backhandCount, nonServeTotal),
+                    Wing.MIDDLE to CategoryShareStat(stats.middleCount, nonServeTotal)
                 ),
                 bySpin = mapOf(
-                    SpinType.TOPSPIN to CategoryShareStat(stats.topspinCount, rallyTotal),
-                    SpinType.CHOP to CategoryShareStat(stats.chopCount, rallyTotal),
-                    SpinType.FLAT to CategoryShareStat(stats.flatCount, rallyTotal)
+                    SpinType.TOPSPIN to CategoryShareStat(stats.topspinCount, nonServeTotal),
+                    SpinType.CHOP to CategoryShareStat(stats.chopCount, nonServeTotal),
+                    SpinType.FLAT to CategoryShareStat(stats.flatCount, nonServeTotal)
                 ),
                 byServeType = mapOf(
                     ServeType.PENDULUM_TOPSPIN to CategoryShareStat(stats.pendulumTopspinCount, serveTotal),
@@ -169,18 +178,19 @@ data class SessionDistributionSummary(
                     ServeSpinTier.FLAT to CategoryShareStat(stats.serveFlatTierCount, serveTotal)
                 ),
                 byStrokeTier = mapOf(
-                    StrokeTier.HEAVY_LOOP to CategoryShareStat(stats.heavyLoopCount, rallyTotal),
-                    StrokeTier.LIGHT_TOPSPIN to CategoryShareStat(stats.lightTopspinCount, rallyTotal),
-                    StrokeTier.FAST_DRIVE to CategoryShareStat(stats.fastDriveCount, rallyTotal),
-                    StrokeTier.FLAT_BLOCK to CategoryShareStat(stats.flatBlockCount, rallyTotal),
-                    StrokeTier.PUSH_LIGHT_CHOP to CategoryShareStat(stats.pushLightChopCount, rallyTotal),
-                    StrokeTier.HEAVY_CHOP to CategoryShareStat(stats.heavyChopCount, rallyTotal)
+                    StrokeTier.HEAVY_LOOP to CategoryShareStat(stats.heavyLoopCount, nonServeTotal),
+                    StrokeTier.LIGHT_TOPSPIN to CategoryShareStat(stats.lightTopspinCount, nonServeTotal),
+                    StrokeTier.FAST_DRIVE to CategoryShareStat(stats.fastDriveCount, nonServeTotal),
+                    StrokeTier.FLAT_BLOCK to CategoryShareStat(stats.flatBlockCount, nonServeTotal),
+                    StrokeTier.PUSH_LIGHT_CHOP to CategoryShareStat(stats.pushLightChopCount, nonServeTotal),
+                    StrokeTier.HEAVY_CHOP to CategoryShareStat(stats.heavyChopCount, nonServeTotal)
                 ),
                 within3Rallies = CategoryShareStat(stats.within3Count, ralliesTotal),
                 fourToFiveRallies = CategoryShareStat(fourToFiveCount, ralliesTotal),
                 within5Rallies = CategoryShareStat(stats.within5Count, ralliesTotal),
                 sixToNineRallies = CategoryShareStat(stats.sixToNineCount, ralliesTotal),
-                tenPlusRallies = CategoryShareStat(stats.tenPlusCount, ralliesTotal)
+                tenPlusRallies = CategoryShareStat(stats.tenPlusCount, ralliesTotal),
+                ballMachineCount = ballMachineTotal
             )
         }
     }
@@ -195,6 +205,7 @@ data class FreePracticeSummaryRow(
 ) {
     val totalShots: Int get() = stats.totalShots
     val totalRallyShots: Int get() = stats.totalRallyShots
+    val ballMachineCount: Int get() = stats.ballMachineCount
     val forehandCount: Int get() = stats.forehandCount
     val backhandCount: Int get() = stats.backhandCount
     val middleCount: Int get() = stats.middleCount
@@ -260,6 +271,7 @@ data class MatchSummaryRow(
 ) {
     val totalShots: Int get() = stats.totalShots
     val totalRallyShots: Int get() = stats.totalRallyShots
+    val ballMachineCount: Int get() = stats.ballMachineCount
     val forehandCount: Int get() = stats.forehandCount
     val backhandCount: Int get() = stats.backhandCount
     val middleCount: Int get() = stats.middleCount

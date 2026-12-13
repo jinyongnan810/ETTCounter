@@ -6,6 +6,8 @@ nonisolated struct ClassifiedShot: Sendable, Equatable {
     let wing: Wing
     /// True if the shot occurred during a serve state.
     let isServe: Bool
+    /// True if the shot was a return against a ball machine feed.
+    let isBallMachine: Bool
     /// Nine-way serve classification when `isServe` is true.
     let serveType: ServeType?
     /// Serve spin intensity tier when `isServe` is true.
@@ -30,6 +32,7 @@ nonisolated struct ClassifiedShot: Sendable, Equatable {
         ClassifiedShot(
             wing: wing,
             isServe: true,
+            isBallMachine: false,
             serveType: ServeType.classify(topRevPerSec: topRevPerSec, sideRevPerSec: sideRevPerSec),
             serveSpinTier: ServeSpinTier.classify(topRevPerSec: topRevPerSec, sideRevPerSec: sideRevPerSec),
             spinType: spinType,
@@ -40,6 +43,35 @@ nonisolated struct ClassifiedShot: Sendable, Equatable {
             totalRevPerSec: totalRevPerSec,
             contactPos: contactPos
         )
+    }
+
+    /// Creates a classified shot with an optional ball machine flag.
+    init(
+        wing: Wing,
+        isServe: Bool,
+        isBallMachine: Bool = false,
+        serveType: ServeType?,
+        serveSpinTier: ServeSpinTier?,
+        spinType: SpinType,
+        strokeTier: StrokeTier,
+        speedMps: Float,
+        topRevPerSec: Float,
+        sideRevPerSec: Float,
+        totalRevPerSec: Float,
+        contactPos: Vec3
+    ) {
+        self.wing = wing
+        self.isServe = isServe
+        self.isBallMachine = isBallMachine
+        self.serveType = serveType
+        self.serveSpinTier = serveSpinTier
+        self.spinType = spinType
+        self.strokeTier = strokeTier
+        self.speedMps = speedMps
+        self.topRevPerSec = topRevPerSec
+        self.sideRevPerSec = sideRevPerSec
+        self.totalRevPerSec = totalRevPerSec
+        self.contactPos = contactPos
     }
 }
 
@@ -77,7 +109,8 @@ nonisolated enum StrokeClassifier {
         dominantHand: DominantHand,
         gameState: GameState,
         deadzoneMeters: Float = defaultDeadzoneMeters,
-        isServeOverride: BooleanCompat = false
+        isServeOverride: BooleanCompat = false,
+        isBallMachineOverride: BooleanCompat = false
     ) -> ClassifiedShot? {
         // Step 1: Reject contacts below table-height floor or outside arena bounds.
         if pos.y < minContactY { return nil }
@@ -119,11 +152,13 @@ nonisolated enum StrokeClassifier {
             .middle
         }
 
-        // Step 4: Determine whether this hit is a serve from override or current GameState.
-        let isServe = isServeOverride ||
-            gameState == .postServiceHit ||
-            gameState == .postToss ||
-            gameState == .potentialStrictFaultHeight
+        // Step 4: Determine whether this hit is a serve from override or current GameState (ball machine returns are never serves).
+        let isServe = !isBallMachineOverride && (
+            isServeOverride ||
+                gameState == .postServiceHit ||
+                gameState == .postToss ||
+                gameState == .potentialStrictFaultHeight
+        )
 
         // Step 5: Project angular velocity onto the horizontal shot trajectory to extract top/side rev/s.
         let horizSpeed = hypot(vel.x, vel.z)
@@ -169,6 +204,7 @@ nonisolated enum StrokeClassifier {
         return ClassifiedShot(
             wing: wing,
             isServe: isServe,
+            isBallMachine: isBallMachineOverride,
             serveType: serveType,
             serveSpinTier: serveSpinTier,
             spinType: spinType,

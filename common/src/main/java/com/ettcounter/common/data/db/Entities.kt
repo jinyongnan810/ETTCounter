@@ -54,6 +54,7 @@ data class IngestedFileEntity(
 data class SessionStatsEmbedded(
     val totalRallyShots: Int = 0,
     val serveCount: Int = 0,
+    val ballMachineCount: Int = 0,
     val forehandCount: Int = 0,
     val middleCount: Int = 0,
     val backhandCount: Int = 0,
@@ -93,30 +94,36 @@ data class SessionStatsEmbedded(
     val sixToNineCount: Int = 0,
     val tenPlusCount: Int = 0
 ) {
-    // Total strokes (serves + rally shots) recorded.
+    // Total strokes (serves + rally shots + ball machine returns) recorded.
     @get:Ignore
     val totalShots: Int
-        get() = serveCount + totalRallyShots
+        get() = serveCount + totalRallyShots + ballMachineCount
 
-    // Weighted mean rally speed in m/s derived from accumulated speed sum and rally shot count.
+    // Total non-serve strokes (rally shots + ball machine returns) used as breakdown/speed denominator.
+    @get:Ignore
+    val nonServeShotCount: Int
+        get() = totalRallyShots + ballMachineCount
+
+    // Weighted mean non-serve shot speed in m/s derived from accumulated speed sum and non-serve shot count.
     @get:Ignore
     val avgSpeedMps: Float
-        get() = if (totalRallyShots > 0) (sumRallySpeedMps / totalRallyShots).toFloat() else 0f
+        get() = if (nonServeShotCount > 0) (sumRallySpeedMps / nonServeShotCount).toFloat() else 0f
 
-    // True when at least one rally shot or serve was recorded.
+    // True when at least one rally shot, serve, or ball machine return was recorded.
     @get:Ignore
     val hasShots: Boolean
-        get() = totalRallyShots > 0 || serveCount > 0
+        get() = totalRallyShots > 0 || serveCount > 0 || ballMachineCount > 0
 
-    // True when any shot, serve, or rally length count is non-zero.
+    // True when any shot, serve, ball machine return, or rally length count is non-zero.
     @get:Ignore
     val isNonZero: Boolean
-        get() = totalRallyShots > 0 || serveCount > 0 || totalRallies > 0
+        get() = totalRallyShots > 0 || serveCount > 0 || ballMachineCount > 0 || totalRallies > 0
 
     // Adds delta counts and updates peak speed/spin maxima.
     fun mergeWith(delta: SessionStatsEmbedded): SessionStatsEmbedded = SessionStatsEmbedded(
         totalRallyShots = totalRallyShots + delta.totalRallyShots,
         serveCount = serveCount + delta.serveCount,
+        ballMachineCount = ballMachineCount + delta.ballMachineCount,
         forehandCount = forehandCount + delta.forehandCount,
         middleCount = middleCount + delta.middleCount,
         backhandCount = backhandCount + delta.backhandCount,
@@ -181,7 +188,8 @@ data class SessionStatsEmbedded(
             )
         }
         return copy(
-            totalRallyShots = totalRallyShots + 1,
+            totalRallyShots = totalRallyShots + if (shot.isBallMachine) 0 else 1,
+            ballMachineCount = ballMachineCount + if (shot.isBallMachine) 1 else 0,
             forehandCount = forehandCount + if (shot.wing == Wing.FOREHAND) 1 else 0,
             middleCount = middleCount + if (shot.wing == Wing.MIDDLE) 1 else 0,
             backhandCount = backhandCount + if (shot.wing == Wing.BACKHAND) 1 else 0,

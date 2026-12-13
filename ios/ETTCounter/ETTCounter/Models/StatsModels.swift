@@ -47,6 +47,8 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
     var totalRallyShots: Int = 0
     /// Total serves hit.
     var serveCount: Int = 0
+    /// Total valid returns against a ball machine feed.
+    var ballMachineCount: Int = 0
     /// Rally strokes hit from the forehand wing.
     var forehandCount: Int = 0
     /// Rally strokes hit from the middle crossover zone.
@@ -124,22 +126,146 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
     /// Rallies lasting 10 or more total shots.
     var tenPlusCount: Int = 0
 
-    /// Combined count of serves and rally strokes.
-    var totalShots: Int { serveCount + totalRallyShots }
+    /// Combined count of serves, rally strokes, and ball machine returns.
+    var totalShots: Int { serveCount + totalRallyShots + ballMachineCount }
 
-    /// Mean rally stroke speed in meters per second.
+    /// Total non-serve strokes (rally strokes plus ball machine returns) used for breakdown denominators.
+    var nonServeShotCount: Int { totalRallyShots + ballMachineCount }
+
+    /// Mean non-serve stroke speed in meters per second.
     var avgSpeedMps: Float {
-        totalRallyShots > 0 ? Float(sumRallySpeedMps / Double(totalRallyShots)) : 0
+        nonServeShotCount > 0 ? Float(sumRallySpeedMps / Double(nonServeShotCount)) : 0
     }
 
-    /// True if at least one serve or rally shot was recorded.
+    /// True if at least one serve, rally shot, or ball machine return was recorded.
     var hasShots: Bool {
-        totalRallyShots > 0 || serveCount > 0
+        totalRallyShots > 0 || serveCount > 0 || ballMachineCount > 0
     }
 
-    /// True if any shot or rally count is non-zero.
+    /// True if any shot, ball machine return, or rally count is non-zero.
     var isNonZero: Bool {
-        totalRallyShots > 0 || serveCount > 0 || totalRallies > 0
+        totalRallyShots > 0 || serveCount > 0 || ballMachineCount > 0 || totalRallies > 0
+    }
+
+    /// Creates a SessionStats value with optional counters defaulting to zero.
+    init(
+        totalRallyShots: Int = 0,
+        serveCount: Int = 0,
+        ballMachineCount: Int = 0,
+        forehandCount: Int = 0,
+        middleCount: Int = 0,
+        backhandCount: Int = 0,
+        topspinCount: Int = 0,
+        chopCount: Int = 0,
+        flatCount: Int = 0,
+        sumRallySpeedMps: Double = 0.0,
+        maxSpeedMps: Float = 0,
+        maxTopRevPerSec: Float = 0,
+        maxBackRevPerSec: Float = 0,
+        maxSideRevPerSec: Float = 0,
+        pendulumTopspinCount: Int = 0,
+        pendulumSidespinCount: Int = 0,
+        pendulumBackspinCount: Int = 0,
+        revPendulumTopspinCount: Int = 0,
+        revPendulumSidespinCount: Int = 0,
+        revPendulumBackspinCount: Int = 0,
+        straightTopspinServeCount: Int = 0,
+        straightBackspinServeCount: Int = 0,
+        flatServeCount: Int = 0,
+        serveHeavyCount: Int = 0,
+        serveLightCount: Int = 0,
+        serveFlatTierCount: Int = 0,
+        heavyLoopCount: Int = 0,
+        lightTopspinCount: Int = 0,
+        fastDriveCount: Int = 0,
+        flatBlockCount: Int = 0,
+        pushLightChopCount: Int = 0,
+        heavyChopCount: Int = 0,
+        totalRallies: Int = 0,
+        within3Count: Int = 0,
+        within5Count: Int = 0,
+        sixToNineCount: Int = 0,
+        tenPlusCount: Int = 0
+    ) {
+        self.totalRallyShots = totalRallyShots
+        self.serveCount = serveCount
+        self.ballMachineCount = ballMachineCount
+        self.forehandCount = forehandCount
+        self.middleCount = middleCount
+        self.backhandCount = backhandCount
+        self.topspinCount = topspinCount
+        self.chopCount = chopCount
+        self.flatCount = flatCount
+        self.sumRallySpeedMps = sumRallySpeedMps
+        self.maxSpeedMps = maxSpeedMps
+        self.maxTopRevPerSec = maxTopRevPerSec
+        self.maxBackRevPerSec = maxBackRevPerSec
+        self.maxSideRevPerSec = maxSideRevPerSec
+        self.pendulumTopspinCount = pendulumTopspinCount
+        self.pendulumSidespinCount = pendulumSidespinCount
+        self.pendulumBackspinCount = pendulumBackspinCount
+        self.revPendulumTopspinCount = revPendulumTopspinCount
+        self.revPendulumSidespinCount = revPendulumSidespinCount
+        self.revPendulumBackspinCount = revPendulumBackspinCount
+        self.straightTopspinServeCount = straightTopspinServeCount
+        self.straightBackspinServeCount = straightBackspinServeCount
+        self.flatServeCount = flatServeCount
+        self.serveHeavyCount = serveHeavyCount
+        self.serveLightCount = serveLightCount
+        self.serveFlatTierCount = serveFlatTierCount
+        self.heavyLoopCount = heavyLoopCount
+        self.lightTopspinCount = lightTopspinCount
+        self.fastDriveCount = fastDriveCount
+        self.flatBlockCount = flatBlockCount
+        self.pushLightChopCount = pushLightChopCount
+        self.heavyChopCount = heavyChopCount
+        self.totalRallies = totalRallies
+        self.within3Count = within3Count
+        self.within5Count = within5Count
+        self.sixToNineCount = sixToNineCount
+        self.tenPlusCount = tenPlusCount
+    }
+
+    /// Decodes persisted JSON blobs while defaulting newly added fields (such as `ballMachineCount`) to zero.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        totalRallyShots = try c.decodeIfPresent(Int.self, forKey: .totalRallyShots) ?? 0
+        serveCount = try c.decodeIfPresent(Int.self, forKey: .serveCount) ?? 0
+        ballMachineCount = try c.decodeIfPresent(Int.self, forKey: .ballMachineCount) ?? 0
+        forehandCount = try c.decodeIfPresent(Int.self, forKey: .forehandCount) ?? 0
+        middleCount = try c.decodeIfPresent(Int.self, forKey: .middleCount) ?? 0
+        backhandCount = try c.decodeIfPresent(Int.self, forKey: .backhandCount) ?? 0
+        topspinCount = try c.decodeIfPresent(Int.self, forKey: .topspinCount) ?? 0
+        chopCount = try c.decodeIfPresent(Int.self, forKey: .chopCount) ?? 0
+        flatCount = try c.decodeIfPresent(Int.self, forKey: .flatCount) ?? 0
+        sumRallySpeedMps = try c.decodeIfPresent(Double.self, forKey: .sumRallySpeedMps) ?? 0.0
+        maxSpeedMps = try c.decodeIfPresent(Float.self, forKey: .maxSpeedMps) ?? 0
+        maxTopRevPerSec = try c.decodeIfPresent(Float.self, forKey: .maxTopRevPerSec) ?? 0
+        maxBackRevPerSec = try c.decodeIfPresent(Float.self, forKey: .maxBackRevPerSec) ?? 0
+        maxSideRevPerSec = try c.decodeIfPresent(Float.self, forKey: .maxSideRevPerSec) ?? 0
+        pendulumTopspinCount = try c.decodeIfPresent(Int.self, forKey: .pendulumTopspinCount) ?? 0
+        pendulumSidespinCount = try c.decodeIfPresent(Int.self, forKey: .pendulumSidespinCount) ?? 0
+        pendulumBackspinCount = try c.decodeIfPresent(Int.self, forKey: .pendulumBackspinCount) ?? 0
+        revPendulumTopspinCount = try c.decodeIfPresent(Int.self, forKey: .revPendulumTopspinCount) ?? 0
+        revPendulumSidespinCount = try c.decodeIfPresent(Int.self, forKey: .revPendulumSidespinCount) ?? 0
+        revPendulumBackspinCount = try c.decodeIfPresent(Int.self, forKey: .revPendulumBackspinCount) ?? 0
+        straightTopspinServeCount = try c.decodeIfPresent(Int.self, forKey: .straightTopspinServeCount) ?? 0
+        straightBackspinServeCount = try c.decodeIfPresent(Int.self, forKey: .straightBackspinServeCount) ?? 0
+        flatServeCount = try c.decodeIfPresent(Int.self, forKey: .flatServeCount) ?? 0
+        serveHeavyCount = try c.decodeIfPresent(Int.self, forKey: .serveHeavyCount) ?? 0
+        serveLightCount = try c.decodeIfPresent(Int.self, forKey: .serveLightCount) ?? 0
+        serveFlatTierCount = try c.decodeIfPresent(Int.self, forKey: .serveFlatTierCount) ?? 0
+        heavyLoopCount = try c.decodeIfPresent(Int.self, forKey: .heavyLoopCount) ?? 0
+        lightTopspinCount = try c.decodeIfPresent(Int.self, forKey: .lightTopspinCount) ?? 0
+        fastDriveCount = try c.decodeIfPresent(Int.self, forKey: .fastDriveCount) ?? 0
+        flatBlockCount = try c.decodeIfPresent(Int.self, forKey: .flatBlockCount) ?? 0
+        pushLightChopCount = try c.decodeIfPresent(Int.self, forKey: .pushLightChopCount) ?? 0
+        heavyChopCount = try c.decodeIfPresent(Int.self, forKey: .heavyChopCount) ?? 0
+        totalRallies = try c.decodeIfPresent(Int.self, forKey: .totalRallies) ?? 0
+        within3Count = try c.decodeIfPresent(Int.self, forKey: .within3Count) ?? 0
+        within5Count = try c.decodeIfPresent(Int.self, forKey: .within5Count) ?? 0
+        sixToNineCount = try c.decodeIfPresent(Int.self, forKey: .sixToNineCount) ?? 0
+        tenPlusCount = try c.decodeIfPresent(Int.self, forKey: .tenPlusCount) ?? 0
     }
 
     /// Combines this stats snapshot with an incremental delta by summing counts and taking max peaks.
@@ -147,6 +273,7 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
         SessionStats(
             totalRallyShots: totalRallyShots + delta.totalRallyShots,
             serveCount: serveCount + delta.serveCount,
+            ballMachineCount: ballMachineCount + delta.ballMachineCount,
             forehandCount: forehandCount + delta.forehandCount,
             middleCount: middleCount + delta.middleCount,
             backhandCount: backhandCount + delta.backhandCount,
@@ -215,8 +342,12 @@ nonisolated struct SessionStats: Codable, Sendable, Equatable {
             return copy
         }
 
-        // Step 3: Increment rally wing, spin, speed, and stroke-tier counters.
-        copy.totalRallyShots += 1
+        // Step 3: Increment rally or ball machine counter plus shared wing, spin, speed, and stroke-tier counters.
+        if shot.isBallMachine {
+            copy.ballMachineCount += 1
+        } else {
+            copy.totalRallyShots += 1
+        }
         switch shot.wing {
         case .forehand: copy.forehandCount += 1
         case .middle: copy.middleCount += 1
@@ -633,9 +764,14 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
     let matchWins: Int
     /// Decided matches lost in this period.
     let matchLosses: Int
+    /// Total ball machine return shots in this period.
+    let ballMachineCount: Int
 
-    /// Combined serves and rally shots in this period.
-    var totalShots: Int { serveCount + totalRallyShots }
+    /// Combined serves, rally shots, and ball machine returns in this period.
+    var totalShots: Int { serveCount + totalRallyShots + ballMachineCount }
+
+    /// Combined non-serve strokes (rally shots plus ball machine returns).
+    var nonServeShotCount: Int { totalRallyShots + ballMachineCount }
 
     /// Initializes a period aggregate with all rolled-up counts and peaks.
     init(
@@ -656,7 +792,8 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
         maxBackRevPerSec: Float,
         maxSideRevPerSec: Float,
         matchWins: Int = 0,
-        matchLosses: Int = 0
+        matchLosses: Int = 0,
+        ballMachineCount: Int = 0
     ) {
         self.periodKey = periodKey
         self.totalRallyShots = totalRallyShots
@@ -676,21 +813,22 @@ nonisolated struct PeriodCountStats: Sendable, Equatable, Identifiable {
         self.maxSideRevPerSec = maxSideRevPerSec
         self.matchWins = matchWins
         self.matchLosses = matchLosses
+        self.ballMachineCount = ballMachineCount
     }
 
-    /// Percentage of rally shots hit from the forehand wing.
+    /// Percentage of non-serve shots hit from the forehand wing.
     var forehandPct: Float {
-        totalRallyShots > 0 ? Float(forehandCount) * 100 / Float(totalRallyShots) : 0
+        nonServeShotCount > 0 ? Float(forehandCount) * 100 / Float(nonServeShotCount) : 0
     }
 
-    /// Percentage of rally shots hit from the backhand wing.
+    /// Percentage of non-serve shots hit from the backhand wing.
     var backhandPct: Float {
-        totalRallyShots > 0 ? Float(backhandCount) * 100 / Float(totalRallyShots) : 0
+        nonServeShotCount > 0 ? Float(backhandCount) * 100 / Float(nonServeShotCount) : 0
     }
 
-    /// Percentage of rally shots hit from the middle zone.
+    /// Percentage of non-serve shots hit from the middle zone.
     var middlePct: Float {
-        totalRallyShots > 0 ? Float(middleCount) * 100 / Float(totalRallyShots) : 0
+        nonServeShotCount > 0 ? Float(middleCount) * 100 / Float(nonServeShotCount) : 0
     }
 
     /// Returns an empty zero-valued PeriodCountStats for the given period key.
@@ -759,6 +897,8 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
     let sixToNineRallies: CategoryShareStat
     /// Share of rallies lasting 10+ shots.
     let tenPlusRallies: CategoryShareStat
+    /// Total ball machine returns in the session.
+    let ballMachineCount: Int
 
     /// Empty distribution summary with zero totals.
     static let empty = fromStats(SessionStats())
@@ -766,6 +906,7 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
     /// Builds a SessionDistributionSummary from raw SessionStats counters.
     static func fromStats(_ stats: SessionStats) -> SessionDistributionSummary {
         let rallyTotal = stats.totalRallyShots
+        let nonServeTotal = stats.nonServeShotCount
         let serveTotal = stats.serveCount
         let ralliesTotal = stats.totalRallies
         return SessionDistributionSummary(
@@ -773,14 +914,14 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
             serveCount: serveTotal,
             totalRallies: ralliesTotal,
             byWing: [
-                .forehand: CategoryShareStat(count: stats.forehandCount, total: rallyTotal),
-                .backhand: CategoryShareStat(count: stats.backhandCount, total: rallyTotal),
-                .middle: CategoryShareStat(count: stats.middleCount, total: rallyTotal),
+                .forehand: CategoryShareStat(count: stats.forehandCount, total: nonServeTotal),
+                .backhand: CategoryShareStat(count: stats.backhandCount, total: nonServeTotal),
+                .middle: CategoryShareStat(count: stats.middleCount, total: nonServeTotal),
             ],
             bySpin: [
-                .topspin: CategoryShareStat(count: stats.topspinCount, total: rallyTotal),
-                .chop: CategoryShareStat(count: stats.chopCount, total: rallyTotal),
-                .flat: CategoryShareStat(count: stats.flatCount, total: rallyTotal),
+                .topspin: CategoryShareStat(count: stats.topspinCount, total: nonServeTotal),
+                .chop: CategoryShareStat(count: stats.chopCount, total: nonServeTotal),
+                .flat: CategoryShareStat(count: stats.flatCount, total: nonServeTotal),
             ],
             byServeType: [
                 .pendulumTopspin: CategoryShareStat(count: stats.pendulumTopspinCount, total: serveTotal),
@@ -799,18 +940,19 @@ nonisolated struct SessionDistributionSummary: Sendable, Equatable {
                 .flat: CategoryShareStat(count: stats.serveFlatTierCount, total: serveTotal),
             ],
             byStrokeTier: [
-                .heavyLoop: CategoryShareStat(count: stats.heavyLoopCount, total: rallyTotal),
-                .lightTopspin: CategoryShareStat(count: stats.lightTopspinCount, total: rallyTotal),
-                .fastDrive: CategoryShareStat(count: stats.fastDriveCount, total: rallyTotal),
-                .flatBlock: CategoryShareStat(count: stats.flatBlockCount, total: rallyTotal),
-                .pushLightChop: CategoryShareStat(count: stats.pushLightChopCount, total: rallyTotal),
-                .heavyChop: CategoryShareStat(count: stats.heavyChopCount, total: rallyTotal),
+                .heavyLoop: CategoryShareStat(count: stats.heavyLoopCount, total: nonServeTotal),
+                .lightTopspin: CategoryShareStat(count: stats.lightTopspinCount, total: nonServeTotal),
+                .fastDrive: CategoryShareStat(count: stats.fastDriveCount, total: nonServeTotal),
+                .flatBlock: CategoryShareStat(count: stats.flatBlockCount, total: nonServeTotal),
+                .pushLightChop: CategoryShareStat(count: stats.pushLightChopCount, total: nonServeTotal),
+                .heavyChop: CategoryShareStat(count: stats.heavyChopCount, total: nonServeTotal),
             ],
             within3Rallies: CategoryShareStat(count: stats.within3Count, total: ralliesTotal),
             fourToFiveRallies: CategoryShareStat(count: max(stats.within5Count - stats.within3Count, 0), total: ralliesTotal),
             within5Rallies: CategoryShareStat(count: stats.within5Count, total: ralliesTotal),
             sixToNineRallies: CategoryShareStat(count: stats.sixToNineCount, total: ralliesTotal),
-            tenPlusRallies: CategoryShareStat(count: stats.tenPlusCount, total: ralliesTotal)
+            tenPlusRallies: CategoryShareStat(count: stats.tenPlusCount, total: ralliesTotal),
+            ballMachineCount: stats.ballMachineCount
         )
     }
 }
@@ -822,10 +964,12 @@ nonisolated struct FreePracticeSummaryRow: Sendable, Equatable {
     /// Aggregated free-practice stats for that date.
     let stats: SessionStats
 
-    /// Combined serve and rally shot count.
+    /// Combined serve, rally, and ball machine shot count.
     var totalShots: Int { stats.totalShots }
-    /// Rally stroke count excluding serves.
+    /// Rally stroke count excluding serves and ball machine returns.
     var totalRallyShots: Int { stats.totalRallyShots }
+    /// Ball machine return shot count.
+    var ballMachineCount: Int { stats.ballMachineCount }
     /// Forehand rally shot count.
     var forehandCount: Int { stats.forehandCount }
     /// Backhand rally shot count.

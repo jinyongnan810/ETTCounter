@@ -852,7 +852,8 @@ final class ETTCounterStore {
                     maxBackRevPerSec: acc.stats.maxBackRevPerSec,
                     maxSideRevPerSec: acc.stats.maxSideRevPerSec,
                     matchWins: acc.matchWins,
-                    matchLosses: acc.matchLosses
+                    matchLosses: acc.matchLosses,
+                    ballMachineCount: acc.stats.ballMachineCount
                 )
             }
             .sorted { $0.periodKey > $1.periodKey }
@@ -901,7 +902,8 @@ final class ETTCounterStore {
             maxBackRevPerSec: combined.maxBackRevPerSec,
             maxSideRevPerSec: combined.maxSideRevPerSec,
             matchWins: matchWins,
-            matchLosses: matchLosses
+            matchLosses: matchLosses,
+            ballMachineCount: combined.ballMachineCount
         )
     }
 
@@ -965,7 +967,8 @@ final class ETTCounterStore {
                     maxBackRevPerSec: acc.stats.maxBackRevPerSec,
                     maxSideRevPerSec: acc.stats.maxSideRevPerSec,
                     matchWins: acc.matchWins,
-                    matchLosses: acc.matchLosses
+                    matchLosses: acc.matchLosses,
+                    ballMachineCount: acc.stats.ballMachineCount
                 )
             }
             .sorted { $0.periodKey > $1.periodKey }

@@ -194,6 +194,17 @@ final nonisolated class EttLogParser {
     /// Wall-clock time of the latest free-practice rally activity.
     private var lastFreePracticeActivityWallTimeMs: Int64 = 0
 
+    /// True while inside solo `ballMachine` game state.
+    private var inSoloBallMachine: Bool = false
+    /// True while a local player-owned `BallLauncherMesh` trackable is active.
+    private var activeLocalLauncher: Bool = false
+    /// Set of remote player usernames whose `BallLauncherMesh(<owner>)` is active.
+    private var activeRemoteLaunchers: Set<String> = []
+    /// Last known world positions for active remote `BallLauncherMesh(<owner>)` instances.
+    private var remoteLauncherPositions: [String: Vec3] = [:]
+    /// Elapsed ms of the latest incoming ball machine feed aimed at the local player.
+    private var pendingBallMachineFeedElapsedMs: Int64 = -1
+
     /// Idle timeout (ms) after which an inactive free-practice rally is closed.
     private static let freePracticeIdleTimeoutMs: Int64 = 6000
     /// Minimum elapsed time (ms) between local shots in mirror practice to count an implied mirror return.
@@ -417,17 +428,71 @@ final nonisolated class EttLogParser {
             closedFileSeen = true
         } else if line.contains("[Info][MIRROR]:") || line.contains("MirrorSpace") || line.contains("MirrorPongManager") {
             inMirrorPractice = true
+        } else if line.contains("GAME STATE PREV"), line.contains("CURRENT ") {
+            let tail = Self.substringAfter(line, "CURRENT ").trimmingCharacters(in: .whitespaces)
+            let currentState = tail.split(separator: " ").first.map(String.init) ?? ""
+            inSoloBallMachine = currentState == "ballMachine"
+            if inSoloBallMachine {
+                inMirrorPractice = false
+                pendingMpTossElapsedMs = -1
+                closeFreePracticeRally(afterWatermark: afterWatermark)
+            } else if currentState == "Home" ||
+                currentState == "Match_MP" ||
+                currentState == "Match_SP" ||
+                currentState == "LoadingMultiplayer"
+            {
+                resetBallLauncherTracking()
+            }
         } else if line.contains("OnEnable Trackable Prefab:") {
             if line.contains("SingleplayerMatchActivity") || line.contains("MultiplayerFreeHitActivity") {
                 inMirrorPractice = false
+                inSoloBallMachine = false
+            }
+            if line.contains("BallLauncherMesh") {
+                inMirrorPractice = false
+                if line.contains("BallLauncherMesh(") {
+                    let after = Self.substringAfter(line, "BallLauncherMesh(")
+                    let owner = Self.substringBefore(after, ")").trimmingCharacters(in: .whitespaces)
+                    if !owner.isEmpty {
+                        activeRemoteLaunchers.insert(owner)
+                    }
+                } else if Self.substringAfter(line, "OnEnable Trackable Prefab:").trimmingCharacters(in: .whitespaces) == "BallLauncherMesh" {
+                    activeLocalLauncher = true
+                }
             }
             if line.contains("Model(") {
                 detectOpponentHandFromTrackable(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            }
+        } else if line.contains("in ReadInitBytes for trackable:BallLauncherMesh(") {
+            let after = Self.substringAfter(line, "BallLauncherMesh(")
+            let owner = Self.substringBefore(after, ")").trimmingCharacters(in: .whitespaces)
+            let pos = Self.extractParenVec(line, marker: "with pos: (") ?? Self.extractParenVec(line, marker: "with pos:(")
+            if !owner.isEmpty {
+                activeRemoteLaunchers.insert(owner)
+                if let pos {
+                    remoteLauncherPositions[owner] = pos
+                }
+            }
+        } else if line.contains("UnregisterTrackablePrefab called on BallLauncherMesh") {
+            activeLocalLauncher = false
+            if !inSoloBallMachine, activeRemoteLaunchers.isEmpty {
+                pendingBallMachineFeedElapsedMs = -1
+            }
+        } else if line.contains("Destroying prefab with id:"), line.contains("name:BallLauncherMesh") {
+            let tail = Self.substringAfter(line, "and owner:").trimmingCharacters(in: .whitespaces)
+            let owner = tail.split(separator: " ").first.map(String.init) ?? ""
+            if !owner.isEmpty {
+                activeRemoteLaunchers.remove(owner)
+                remoteLauncherPositions.removeValue(forKey: owner)
+            }
+            if !inSoloBallMachine, !activeLocalLauncher, activeRemoteLaunchers.isEmpty {
+                pendingBallMachineFeedElapsedMs = -1
             }
         } else if line.contains("Disabling activity:") {
             if activeMatchId == nil, line.contains("MultiplayerFreeHitActivity") || line.contains("SingleplayerMatchActivity") {
                 confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
                 closeFreePracticeRally(afterWatermark: afterWatermark)
+                resetBallLauncherTracking()
             }
         } else if line.contains("MoveUserIntoPosition(") {
             let afterMarker = Self.substringAfter(line, "MoveUserIntoPosition(")
@@ -570,7 +635,10 @@ final nonisolated class EttLogParser {
             myCollPos = nil
             myCollType = nil
         } else if line.contains("[MPMatch]Sending ball toss to opponent:") {
-            if let tossVel = Self.extractParenVec(line, marker: "v:(") ?? Self.extractParenVec(line, marker: "vel:("),
+            let tossPos = Self.extractParenVec(line, marker: "p:(") ?? Self.extractParenVec(line, marker: "pos:(")
+            let tossVel = Self.extractParenVec(line, marker: "v:(") ?? Self.extractParenVec(line, marker: "vel:(")
+            if !handlePossibleBallMachineToss(pos: tossPos, vel: tossVel, elapsedMs: elapsedMs, afterWatermark: afterWatermark),
+               let tossVel,
                tossVel.y > 0.5
             {
                 confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: false)
@@ -1120,6 +1188,10 @@ final nonisolated class EttLogParser {
             if tableSide == .spectator {
                 return
             }
+            if isRemoteBallMachineFeed(pos: pos, vel: vel) {
+                pendingBallMachineFeedElapsedMs = elapsedMs
+                return
+            }
             if inFreePracticeRally, !freePracticeHasLocalHit, lastFreePracticeHitter == .opponent {
                 // Two remote players are rallying without local participation; discard and reset streak.
                 closeFreePracticeRally(afterWatermark: afterWatermark)
@@ -1174,9 +1246,17 @@ final nonisolated class EttLogParser {
         frame: Int64,
         afterWatermark: Bool
     ) -> Bool {
-        // Step 1: Detect warmup/free-hit serves following a recent upward toss and run StrokeClassifier.
+        // Step 1: Detect ball machine returns and warmup/free-hit serves before running StrokeClassifier.
         let effectiveHand = detectedHand ?? .right
-        let isWarmupServe = (gameState == .nullState || gameState == .prePoint) &&
+        let isRecentMachineFeed = pendingBallMachineFeedElapsedMs >= 0 &&
+            (100 ... 2500).contains(elapsedMs - pendingBallMachineFeedElapsedMs)
+        let isBallMachineShot = activeMatchId == nil && (
+            inSoloBallMachine ||
+                ((activeLocalLauncher || !activeRemoteLaunchers.isEmpty) && isRecentMachineFeed) ||
+                (isRecentMachineFeed && !inFreePracticeRally)
+        )
+        let isWarmupServe = !isBallMachineShot &&
+            (gameState == .nullState || gameState == .prePoint) &&
             pendingMpTossElapsedMs >= 0 &&
             (100 ... 2500).contains(elapsedMs - pendingMpTossElapsedMs)
 
@@ -1188,10 +1268,23 @@ final nonisolated class EttLogParser {
             dominantHand: effectiveHand,
             gameState: gameState,
             deadzoneMeters: StrokeClassifier.defaultDeadzoneMeters,
-            isServeOverride: isWarmupServe
+            isServeOverride: isWarmupServe,
+            isBallMachineOverride: isBallMachineShot
         ) else { return false }
 
         pendingMpTossElapsedMs = -1
+        pendingBallMachineFeedElapsedMs = -1
+
+        if classified.isBallMachine {
+            if inFreePracticeRally {
+                closeFreePracticeRally(afterWatermark: afterWatermark)
+            }
+            if afterWatermark {
+                currentRallyStreak = 0
+                batchShots.append(BatchShotRecord(matchId: nil, wallTimeMs: wallTimeMs, isLocal: true, shot: classified))
+            }
+            return true
+        }
 
         // Step 2: Update active-point shot buffers and hitter tracking (resetting buffers on serves).
         if classified.isServe {
@@ -1377,6 +1470,8 @@ final nonisolated class EttLogParser {
             confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
             closeFreePracticeRally(afterWatermark: afterWatermark)
             inMirrorPractice = false
+            inSoloBallMachine = false
+            resetBallLauncherTracking()
             let startedAt: Int64
             if let existingStart = matchStartTimes[matchId] {
                 startedAt = existingStart
@@ -1604,13 +1699,70 @@ final nonisolated class EttLogParser {
         return frame > watermarkFrame
     }
 
+    /// Clears active BallLauncherMesh and feed-arming state when leaving free-practice or entering a match.
+    private func resetBallLauncherTracking() {
+        activeLocalLauncher = false
+        activeRemoteLaunchers.removeAll()
+        remoteLauncherPositions.removeAll()
+        pendingBallMachineFeedElapsedMs = -1
+    }
+
+    /// Detects and arms local/solo ball machine launches from Sending ball toss so they never trigger serve overrides.
+    private func handlePossibleBallMachineToss(
+        pos: Vec3?,
+        vel: Vec3?,
+        elapsedMs: Int64,
+        afterWatermark: Bool
+    ) -> Bool {
+        if activeMatchId != nil { return false }
+        guard let pos, let vel, pos.y >= 0.20, vel.magnitude() >= 1.0 else {
+            return inSoloBallMachine
+        }
+        let isOppositeSide = (tableSide == .sideA && pos.z > 0.20) ||
+            (tableSide == .sideB && pos.z < -0.20)
+        let isDirectedAtLocal = (tableSide == .sideA && vel.z < -0.50) ||
+            (tableSide == .sideB && vel.z > 0.50)
+        let horizSpeed = hypot(vel.x, vel.z)
+        let isMachineLaunch = inSoloBallMachine ||
+            (activeLocalLauncher && (horizSpeed >= 2.0 || isOppositeSide)) ||
+            (isOppositeSide && isDirectedAtLocal && horizSpeed >= 2.0)
+        if !isMachineLaunch { return false }
+
+        pendingMpTossElapsedMs = -1
+        if inFreePracticeRally {
+            closeFreePracticeRally(afterWatermark: afterWatermark)
+        }
+        if tableSide != .spectator, isDirectedAtLocal || inSoloBallMachine {
+            pendingBallMachineFeedElapsedMs = elapsedMs
+        }
+        return true
+    }
+
+    /// Identifies incoming feeds from a remote `BallLauncherMesh(<owner>)` aimed at the local player's side.
+    private func isRemoteBallMachineFeed(pos: Vec3, vel: Vec3) -> Bool {
+        if activeRemoteLaunchers.isEmpty || tableSide == .spectator { return false }
+        let isOppositeSide = (tableSide == .sideA && pos.z > 0.50) ||
+            (tableSide == .sideB && pos.z < -0.50)
+        let isDirectedAtLocal = (tableSide == .sideA && vel.z < -0.50) ||
+            (tableSide == .sideB && vel.z > 0.50)
+        if !isOppositeSide || !isDirectedAtLocal { return false }
+        let nearLauncher = remoteLauncherPositions.values.contains { lp in
+            hypot(Double(pos.x - lp.x), Double(pos.z - lp.z)) <= 0.60
+        }
+        return nearLauncher || !inFreePracticeRally
+    }
+
     /// Fast pre-filter checking whether a log line contains any marker processed by the parser.
     private func isRelevantLine(_ line: String) -> Bool {
         line.contains("[MPMatch]") ||
             line.contains("[GameLogic]") ||
             line.contains("[Physics-BallCollisions]") ||
             line.contains("[RoomPosition]") ||
+            line.contains("GAME STATE PREV") ||
             line.contains("OnEnable Trackable Prefab:") ||
+            line.contains("UnregisterTrackablePrefab called on BallLauncherMesh") ||
+            line.contains("name:BallLauncherMesh") ||
+            line.contains("in ReadInitBytes for trackable:BallLauncherMesh(") ||
             line.contains("Disabling activity:") ||
             line.contains("[Info][MIRROR]:") ||
             line.contains("MirrorSpace") ||

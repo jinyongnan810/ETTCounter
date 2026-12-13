@@ -42,11 +42,16 @@ struct FreePracticeDetailView: View {
                             forehand: fp.forehandCount,
                             middle: fp.middleCount,
                             backhand: fp.backhandCount,
+                            ballMachine: fp.ballMachineCount,
                             containerWidth: contentWidth
                         )
 
+                        let breakdownTitle = fp.ballMachineCount > 0
+                            ? L10n.format("activity_breakdown_ball_machine_title", Int64(fp.totalRallyShots), Int64(fp.serveCount), Int64(fp.ballMachineCount))
+                            : L10n.format("activity_breakdown_title", Int64(fp.totalRallyShots), Int64(fp.serveCount))
+
                         SectionCard(
-                            title: L10n.format("activity_breakdown_title", Int64(fp.totalRallyShots), Int64(fp.serveCount))
+                            title: breakdownTitle
                         ) {
                             ShotProfileContent(
                                 forehandCount: fp.forehandCount,

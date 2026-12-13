@@ -18,13 +18,17 @@ struct HeroZoneSummaryRow: View {
     var wins: Int = 0
     /// Match losses displayed alongside `matchesCount`.
     var losses: Int = 0
+    /// Optional ball machine return count shown when positive.
+    var ballMachine: Int = 0
     /// Available container width driving 4-column vs 2x2 grid layout.
     let containerWidth: CGFloat
 
+    /// Total non-serve shots (rally shots plus ball machine returns).
+    private var nonServeTotal: Int { totalRally + ballMachine }
     /// Safe non-zero denominator for progress bar ratios.
-    private var denom: Int { max(totalRally, 1) }
-    /// Combined serves plus rally shots headline count.
-    private var totalShots: Int { serves + totalRally }
+    private var denom: Int { max(nonServeTotal, 1) }
+    /// Combined serves, rally shots, and ball machine returns headline count.
+    private var totalShots: Int { serves + nonServeTotal }
     /// True when the viewport is wide enough to fit all 4 hero cards in one row.
     private var isWide: Bool { containerWidth >= 560 }
 
@@ -76,6 +80,9 @@ struct HeroZoneSummaryRow: View {
             FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                 StatCountChip(label: L10n.string("period_badge_serves"), valueText: "\(serves)")
                 StatCountChip(label: L10n.string("period_badge_rallies"), valueText: "\(totalRally)")
+                if ballMachine > 0 {
+                    StatCountChip(label: L10n.string("period_badge_ball_machine"), valueText: "\(ballMachine)")
+                }
                 if let matchesCount {
                     let matchVal = (wins + losses > 0)
                         ? L10n.format("period_badge_matches_record_value", Int64(matchesCount), Int64(wins), Int64(losses))
@@ -99,7 +106,7 @@ struct HeroZoneSummaryRow: View {
             pct: Double(wingPcts[0]),
             accent: EttColors.forehand,
             tooltip: Wing.forehand.tooltip,
-            progress: totalRally > 0 ? Double(forehand) / Double(denom) : 0
+            progress: nonServeTotal > 0 ? Double(forehand) / Double(denom) : 0
         ) { EmptyView() }
     }
 
@@ -111,7 +118,7 @@ struct HeroZoneSummaryRow: View {
             pct: Double(wingPcts[1]),
             accent: EttColors.middle,
             tooltip: Wing.middle.tooltip,
-            progress: totalRally > 0 ? Double(middle) / Double(denom) : 0
+            progress: nonServeTotal > 0 ? Double(middle) / Double(denom) : 0
         ) { EmptyView() }
     }
 
@@ -123,7 +130,7 @@ struct HeroZoneSummaryRow: View {
             pct: Double(wingPcts[2]),
             accent: EttColors.backhand,
             tooltip: Wing.backhand.tooltip,
-            progress: totalRally > 0 ? Double(backhand) / Double(denom) : 0
+            progress: nonServeTotal > 0 ? Double(backhand) / Double(denom) : 0
         ) { EmptyView() }
     }
 }
@@ -217,13 +224,16 @@ struct PeriodSummaryCardContent: View {
     /// Vertical stack of headline count, stat chips, and ShotProfileContent.
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.format("period_summary_total_headline", Int64(stats.serveCount + stats.totalRallyShots)))
+            Text(L10n.format("period_summary_total_headline", Int64(stats.totalShots)))
                 .font(.headline.weight(.heavy))
                 .foregroundStyle(EttColors.textPrimary)
 
             FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                 StatCountChip(label: L10n.string("period_badge_serves"), valueText: "\(stats.serveCount)")
                 StatCountChip(label: L10n.string("period_badge_rallies"), valueText: "\(stats.totalRallyShots)")
+                if stats.ballMachineCount > 0 {
+                    StatCountChip(label: L10n.string("period_badge_ball_machine"), valueText: "\(stats.ballMachineCount)")
+                }
                 let matchesVal = (stats.matchWins + stats.matchLosses > 0)
                     ? L10n.format("period_badge_matches_record_value", Int64(stats.matchCount), Int64(stats.matchWins), Int64(stats.matchLosses))
                     : "\(stats.matchCount)"

@@ -31,6 +31,7 @@ struct TodayView: View {
                         let backhand = ts?.backhandCount ?? 0
                         let totalRally = ts?.totalRallyShots ?? 0
                         let serves = ts?.serveCount ?? 0
+                        let ballMachine = ts?.ballMachineCount ?? 0
                         let matchesCount = ts?.matchCount ?? 0
                         let wins = ts?.matchWins ?? store.todayMatches.count { !$0.isInvalid && $0.isWinner == true }
                         let losses = ts?.matchLosses ?? store.todayMatches.count { !$0.isInvalid && $0.isWinner == false }
@@ -45,12 +46,13 @@ struct TodayView: View {
                             matchesCount: matchesCount,
                             wins: wins,
                             losses: losses,
+                            ballMachine: ballMachine,
                             containerWidth: contentWidth
                         )
 
                         // Step 4: Build shot profile breakdown and today's session list cards.
                         let shotProfileCard = SectionCard(title: L10n.string("section_today_breakdown")) {
-                            if let ts, totalRally > 0 || serves > 0 {
+                            if let ts, totalRally > 0 || serves > 0 || ballMachine > 0 {
                                 ShotProfileContent(
                                     forehandCount: forehand,
                                     middleCount: middle,

@@ -190,6 +190,13 @@ class EttLogParser(
     private var lastFreePracticeActivityElapsedMs: Long = -1L
     private var lastFreePracticeActivityWallTimeMs: Long = 0L
 
+    // Ball machine state (solo ballMachine mode and custom-room BallLauncherMesh instances)
+    private var inSoloBallMachine: Boolean = false
+    private var activeLocalLauncher: Boolean = false
+    private val activeRemoteLaunchers = mutableSetOf<String>()
+    private val remoteLauncherPositions = mutableMapOf<String, Vec3>()
+    private var pendingBallMachineFeedElapsedMs: Long = -1L
+
     // Snapshot-parsed match set scores keyed by matchId
     private data class ParsedMatchScore(
         val localSetsWon: Int,
@@ -294,12 +301,69 @@ class EttLogParser(
                 inMirrorPractice = true
             }
 
+            line.contains("GAME STATE PREV") && line.contains("CURRENT ") -> {
+                val currentState = line.substringAfter("CURRENT ").trim().split(" ").firstOrNull().orEmpty()
+                inSoloBallMachine = currentState == "ballMachine"
+                if (inSoloBallMachine) {
+                    inMirrorPractice = false
+                    pendingMpTossElapsedMs = -1L
+                    closeFreePracticeRally(afterWatermark)
+                } else if (currentState == "Home" ||
+                    currentState == "Match_MP" ||
+                    currentState == "Match_SP" ||
+                    currentState == "LoadingMultiplayer"
+                ) {
+                    resetBallLauncherTracking()
+                }
+            }
+
             line.contains("OnEnable Trackable Prefab:") -> {
                 if (line.contains("SingleplayerMatchActivity") || line.contains("MultiplayerFreeHitActivity")) {
                     inMirrorPractice = false
+                    inSoloBallMachine = false
+                }
+                if (line.contains("BallLauncherMesh")) {
+                    inMirrorPractice = false
+                    if (line.contains("BallLauncherMesh(")) {
+                        val owner = line.substringAfter("BallLauncherMesh(").substringBefore(")").trim()
+                        if (owner.isNotEmpty()) {
+                            activeRemoteLaunchers.add(owner)
+                        }
+                    } else if (line.substringAfter("OnEnable Trackable Prefab:").trim() == "BallLauncherMesh") {
+                        activeLocalLauncher = true
+                    }
                 }
                 if (line.contains("Model(")) {
                     detectOpponentHandFromTrackable(line, wallTimeMs, afterWatermark)
+                }
+            }
+
+            line.contains("in ReadInitBytes for trackable:BallLauncherMesh(") -> {
+                val owner = line.substringAfter("BallLauncherMesh(").substringBefore(")").trim()
+                val pos = extractParenVec(line, "with pos: (") ?: extractParenVec(line, "with pos:(")
+                if (owner.isNotEmpty()) {
+                    activeRemoteLaunchers.add(owner)
+                    if (pos != null) {
+                        remoteLauncherPositions[owner] = pos
+                    }
+                }
+            }
+
+            line.contains("UnregisterTrackablePrefab called on BallLauncherMesh") -> {
+                activeLocalLauncher = false
+                if (!inSoloBallMachine && activeRemoteLaunchers.isEmpty()) {
+                    pendingBallMachineFeedElapsedMs = -1L
+                }
+            }
+
+            line.contains("Destroying prefab with id:") && line.contains("name:BallLauncherMesh") -> {
+                val owner = line.substringAfter("and owner:").trim().split(" ").firstOrNull().orEmpty()
+                if (owner.isNotEmpty()) {
+                    activeRemoteLaunchers.remove(owner)
+                    remoteLauncherPositions.remove(owner)
+                }
+                if (!inSoloBallMachine && !activeLocalLauncher && activeRemoteLaunchers.isEmpty()) {
+                    pendingBallMachineFeedElapsedMs = -1L
                 }
             }
 
@@ -307,6 +371,7 @@ class EttLogParser(
                 if (activeMatchId == null && (line.contains("MultiplayerFreeHitActivity") || line.contains("SingleplayerMatchActivity"))) {
                     confirmPendingLocalPointResponse(wallTimeMs, afterWatermark, force = true)
                     closeFreePracticeRally(afterWatermark)
+                    resetBallLauncherTracking()
                 }
             }
 
@@ -484,7 +549,11 @@ class EttLogParser(
             }
 
             line.contains("[MPMatch]Sending ball toss to opponent:") -> {
+                val tossPos = extractParenVec(line, "p:(") ?: extractParenVec(line, "pos:(")
                 val tossVel = extractParenVec(line, "v:(") ?: extractParenVec(line, "vel:(")
+                if (handlePossibleBallMachineToss(tossPos, tossVel, elapsedMs, afterWatermark)) {
+                    return
+                }
                 if (tossVel != null && tossVel.y > 0.5f) {
                     confirmPendingLocalPointResponse(wallTimeMs, afterWatermark, force = false)
                     pendingLocalPointResponse = null
@@ -1015,6 +1084,10 @@ class EttLogParser(
             if (tableSide == TableSide.SPECTATOR) {
                 return
             }
+            if (isRemoteBallMachineFeed(pos, vel)) {
+                pendingBallMachineFeedElapsedMs = elapsedMs
+                return
+            }
             if (inFreePracticeRally && !freePracticeHasLocalHit && lastFreePracticeHitter == Hitter.OPPONENT) {
                 // Two remote players are rallying without local participation; discard and reset streak.
                 closeFreePracticeRally(afterWatermark)
@@ -1082,7 +1155,15 @@ class EttLogParser(
         afterWatermark: Boolean
     ): Boolean {
         val effectiveHand = detectedHand ?: DominantHand.RIGHT
-        val isWarmupServe = (gameState == GameState.NULL_STATE || gameState == GameState.PRE_POINT) &&
+        val isRecentMachineFeed = pendingBallMachineFeedElapsedMs >= 0L &&
+            (elapsedMs - pendingBallMachineFeedElapsedMs) in 100L..2500L
+        val isBallMachineShot = activeMatchId == null && (
+            inSoloBallMachine ||
+                ((activeLocalLauncher || activeRemoteLaunchers.isNotEmpty()) && isRecentMachineFeed) ||
+                (isRecentMachineFeed && !inFreePracticeRally)
+            )
+        val isWarmupServe = !isBallMachineShot &&
+            (gameState == GameState.NULL_STATE || gameState == GameState.PRE_POINT) &&
             pendingMpTossElapsedMs >= 0L &&
             (elapsedMs - pendingMpTossElapsedMs) in 100L..2500L
 
@@ -1094,10 +1175,30 @@ class EttLogParser(
             dominantHand = effectiveHand,
             gameState = gameState,
             deadzoneMeters = StrokeClassifier.DEFAULT_DEADZONE_METERS,
-            isServeOverride = isWarmupServe
+            isServeOverride = isWarmupServe,
+            isBallMachineOverride = isBallMachineShot
         ) ?: return false
 
         pendingMpTossElapsedMs = -1L
+        pendingBallMachineFeedElapsedMs = -1L
+
+        if (classified.isBallMachine) {
+            if (inFreePracticeRally) {
+                closeFreePracticeRally(afterWatermark)
+            }
+            if (afterWatermark) {
+                currentRallyStreak = 0
+                batchShots.add(
+                    BatchShotRecord(
+                        matchId = null,
+                        wallTimeMs = wallTimeMs,
+                        isLocal = true,
+                        shot = classified
+                    )
+                )
+            }
+            return true
+        }
 
         if (classified.isServe) {
             pointLocalShots.clear()
@@ -1270,6 +1371,8 @@ class EttLogParser(
                 confirmPendingLocalPointResponse(wallTimeMs, afterWatermark, force = true)
                 closeFreePracticeRally(afterWatermark)
                 inMirrorPractice = false
+                inSoloBallMachine = false
+                resetBallLauncherTracking()
                 val startedAt = matchStartTimes.getOrPut(matchId) { wallTimeMs }
                 val existing = batchMatches[matchId]
                 val effectiveStartedAt = existing?.startedAtMs ?: startedAt
@@ -1488,12 +1591,69 @@ class EttLogParser(
         }
     }
 
+    // Clears active BallLauncherMesh and feed-arming state when leaving free-practice or entering a match.
+    private fun resetBallLauncherTracking() {
+        activeLocalLauncher = false
+        activeRemoteLaunchers.clear()
+        remoteLauncherPositions.clear()
+        pendingBallMachineFeedElapsedMs = -1L
+    }
+
+    // Detects and arms local/solo ball machine launches from Sending ball toss so they never trigger serve overrides.
+    private fun handlePossibleBallMachineToss(
+        pos: Vec3?,
+        vel: Vec3?,
+        elapsedMs: Long,
+        afterWatermark: Boolean
+    ): Boolean {
+        if (activeMatchId != null) return false
+        if (pos == null || vel == null || pos.y < 0.20f || vel.magnitude() < 1.0f) {
+            return inSoloBallMachine
+        }
+        val isOppositeSide = (tableSide == TableSide.SIDE_A && pos.z > 0.20f) ||
+            (tableSide == TableSide.SIDE_B && pos.z < -0.20f)
+        val isDirectedAtLocal = (tableSide == TableSide.SIDE_A && vel.z < -0.50f) ||
+            (tableSide == TableSide.SIDE_B && vel.z > 0.50f)
+        val horizSpeed = hypot(vel.x.toDouble(), vel.z.toDouble()).toFloat()
+        val isMachineLaunch = inSoloBallMachine ||
+            (activeLocalLauncher && (horizSpeed >= 2.0f || isOppositeSide)) ||
+            (isOppositeSide && isDirectedAtLocal && horizSpeed >= 2.0f)
+        if (!isMachineLaunch) return false
+
+        pendingMpTossElapsedMs = -1L
+        if (inFreePracticeRally) {
+            closeFreePracticeRally(afterWatermark)
+        }
+        if (tableSide != TableSide.SPECTATOR && (isDirectedAtLocal || inSoloBallMachine)) {
+            pendingBallMachineFeedElapsedMs = elapsedMs
+        }
+        return true
+    }
+
+    // Identifies incoming feeds from a remote BallLauncherMesh(<owner>) aimed at the local player's side.
+    private fun isRemoteBallMachineFeed(pos: Vec3, vel: Vec3): Boolean {
+        if (activeRemoteLaunchers.isEmpty() || tableSide == TableSide.SPECTATOR) return false
+        val isOppositeSide = (tableSide == TableSide.SIDE_A && pos.z > 0.50f) ||
+            (tableSide == TableSide.SIDE_B && pos.z < -0.50f)
+        val isDirectedAtLocal = (tableSide == TableSide.SIDE_A && vel.z < -0.50f) ||
+            (tableSide == TableSide.SIDE_B && vel.z > 0.50f)
+        if (!isOppositeSide || !isDirectedAtLocal) return false
+        val nearLauncher = remoteLauncherPositions.values.any { lp ->
+            hypot((pos.x - lp.x).toDouble(), (pos.z - lp.z).toDouble()) <= 0.60
+        }
+        return nearLauncher || !inFreePracticeRally
+    }
+
     private fun isRelevantLine(line: String): Boolean {
         return line.contains("[MPMatch]") ||
             line.contains("[GameLogic]") ||
             line.contains("[Physics-BallCollisions]") ||
             line.contains("[RoomPosition]") ||
+            line.contains("GAME STATE PREV") ||
             line.contains("OnEnable Trackable Prefab:") ||
+            line.contains("UnregisterTrackablePrefab called on BallLauncherMesh") ||
+            line.contains("name:BallLauncherMesh") ||
+            line.contains("in ReadInitBytes for trackable:BallLauncherMesh(") ||
             line.contains("Disabling activity:") ||
             line.contains("[Info][MIRROR]:") ||
             line.contains("MirrorSpace") ||

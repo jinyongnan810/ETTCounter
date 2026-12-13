@@ -515,10 +515,12 @@ fun HeroZoneSummaryRow(
     backhand: Int,
     matchesCount: Int? = null,
     wins: Int = 0,
-    losses: Int = 0
+    losses: Int = 0,
+    ballMachine: Int = 0
 ) {
-    val denom = totalRally.coerceAtLeast(1)
-    val totalShots = serves + totalRally
+    val nonServeTotal = totalRally + ballMachine
+    val denom = nonServeTotal.coerceAtLeast(1)
+    val totalShots = serves + nonServeTotal
     val servesRalliesCapsules: @Composable () -> Unit = {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -532,6 +534,12 @@ fun HeroZoneSummaryRow(
                 label = stringResource(R.string.period_badge_rallies),
                 valueText = totalRally.toString()
             )
+            if (ballMachine > 0) {
+                StatCountChip(
+                    label = stringResource(R.string.period_badge_ball_machine),
+                    valueText = ballMachine.toString()
+                )
+            }
             if (matchesCount != null) {
                 val matchValue = if (wins + losses > 0) {
                     stringResource(R.string.period_badge_matches_record_value, matchesCount, wins, losses)
@@ -565,7 +573,7 @@ fun HeroZoneSummaryRow(
             pct = wingPcts[0].toFloat(),
             accent = EttColors.Forehand,
             tooltip = stringResource(Wing.FOREHAND.tooltipRes),
-            progress = if (totalRally > 0) forehand.toFloat() / denom else 0f,
+            progress = if (nonServeTotal > 0) forehand.toFloat() / denom else 0f,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -576,7 +584,7 @@ fun HeroZoneSummaryRow(
             pct = wingPcts[1].toFloat(),
             accent = EttColors.Middle,
             tooltip = stringResource(Wing.MIDDLE.tooltipRes),
-            progress = if (totalRally > 0) middle.toFloat() / denom else 0f,
+            progress = if (nonServeTotal > 0) middle.toFloat() / denom else 0f,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -587,7 +595,7 @@ fun HeroZoneSummaryRow(
             pct = wingPcts[2].toFloat(),
             accent = EttColors.Backhand,
             tooltip = stringResource(Wing.BACKHAND.tooltipRes),
-            progress = if (totalRally > 0) backhand.toFloat() / denom else 0f,
+            progress = if (nonServeTotal > 0) backhand.toFloat() / denom else 0f,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -621,7 +629,7 @@ fun PeriodSummaryCardContent(stats: PeriodCountStats) {
         Text(
             text = stringResource(
                 R.string.period_summary_total_headline,
-                stats.serveCount + stats.totalRallyShots
+                stats.totalShots
             ),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
@@ -640,6 +648,12 @@ fun PeriodSummaryCardContent(stats: PeriodCountStats) {
                 label = stringResource(R.string.period_badge_rallies),
                 valueText = stats.totalRallyShots.toString()
             )
+            if (stats.ballMachineCount > 0) {
+                StatCountChip(
+                    label = stringResource(R.string.period_badge_ball_machine),
+                    valueText = stats.ballMachineCount.toString()
+                )
+            }
             StatCountChip(
                 label = stringResource(R.string.period_badge_matches),
                 valueText = if (stats.matchWins + stats.matchLosses > 0) {
@@ -2456,15 +2470,25 @@ fun FreePracticeDetailView(
                             serves = freePractice.serveCount,
                             forehand = freePractice.forehandCount,
                             middle = freePractice.middleCount,
-                            backhand = freePractice.backhandCount
+                            backhand = freePractice.backhandCount,
+                            ballMachine = freePractice.ballMachineCount
                         )
 
                         SectionCard(
-                            title = stringResource(
-                                R.string.activity_breakdown_title,
-                                freePractice.totalRallyShots,
-                                freePractice.serveCount
-                            ),
+                            title = if (freePractice.ballMachineCount > 0) {
+                                stringResource(
+                                    R.string.activity_breakdown_ball_machine_title,
+                                    freePractice.totalRallyShots,
+                                    freePractice.serveCount,
+                                    freePractice.ballMachineCount
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.activity_breakdown_title,
+                                    freePractice.totalRallyShots,
+                                    freePractice.serveCount
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             ShotProfileContent(
@@ -2660,7 +2684,7 @@ fun FreePracticeBreakdownCard(
     initialTab: WinRateDetailTab = WinRateDetailTab.ZONE_SPIN
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
-    val totalStrokes = distribution.totalRallyShots + distribution.serveCount
+    val totalStrokes = distribution.totalRallyShots + distribution.serveCount + distribution.ballMachineCount
     val heavyServeShare = distribution.byServeSpinTier.getValue(ServeSpinTier.HEAVY)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -3007,23 +3031,38 @@ fun FreePracticeBreakdownCard(
                             }
                         }
                         WinRateDetailTab.RALLY_LENGTH -> {
+                            val volumeRows = buildList {
+                                add(
+                                    ShareRateItem(
+                                        label = stringResource(R.string.winrate_label_serve),
+                                        accent = EttColors.Middle,
+                                        stats = CategoryShareStat(distribution.serveCount, totalStrokes),
+                                        tooltip = stringResource(R.string.tooltip_practice_serves)
+                                    )
+                                )
+                                add(
+                                    ShareRateItem(
+                                        label = stringResource(R.string.winrate_label_rally),
+                                        accent = EttColors.TextPrimary,
+                                        stats = CategoryShareStat(distribution.totalRallyShots, totalStrokes),
+                                        tooltip = stringResource(R.string.tooltip_rally)
+                                    )
+                                )
+                                if (distribution.ballMachineCount > 0) {
+                                    add(
+                                        ShareRateItem(
+                                            label = stringResource(R.string.practice_label_ball_machine),
+                                            accent = EttColors.Topspin,
+                                            stats = CategoryShareStat(distribution.ballMachineCount, totalStrokes),
+                                            tooltip = stringResource(R.string.tooltip_practice_ball_machine)
+                                        )
+                                    )
+                                }
+                            }
                             val volumeGroup: @Composable () -> Unit = {
                                 ShareRateGroup(
                                     title = stringResource(R.string.practice_group_volume),
-                                    rows = listOf(
-                                        ShareRateItem(
-                                            label = stringResource(R.string.winrate_label_serve),
-                                            accent = EttColors.Middle,
-                                            stats = CategoryShareStat(distribution.serveCount, totalStrokes),
-                                            tooltip = stringResource(R.string.tooltip_practice_serves)
-                                        ),
-                                        ShareRateItem(
-                                            label = stringResource(R.string.winrate_label_rally),
-                                            accent = EttColors.TextPrimary,
-                                            stats = CategoryShareStat(distribution.totalRallyShots, totalStrokes),
-                                            tooltip = stringResource(R.string.tooltip_rally)
-                                        )
-                                    )
+                                    rows = volumeRows
                                 )
                             }
                             val rallyLengthGroup: @Composable () -> Unit = {

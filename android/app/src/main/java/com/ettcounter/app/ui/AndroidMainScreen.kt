@@ -640,6 +640,7 @@ private fun AndroidTodayContent(
         val backhand = ts?.backhandCount ?: 0
         val totalRally = ts?.totalRallyShots ?: 0
         val serves = ts?.serveCount ?: 0
+        val ballMachine = ts?.ballMachineCount ?: 0
         val matchesCount = ts?.matchCount ?: 0
         val wins = ts?.matchWins ?: today.matches.count { !it.isInvalid && it.isWinner == true }
         val losses = ts?.matchLosses ?: today.matches.count { !it.isInvalid && it.isWinner == false }
@@ -652,7 +653,8 @@ private fun AndroidTodayContent(
             backhand = backhand,
             matchesCount = matchesCount,
             wins = wins,
-            losses = losses
+            losses = losses,
+            ballMachine = ballMachine
         )
 
         val shotProfileCard: @Composable (Modifier) -> Unit = { cardMod ->
@@ -660,7 +662,7 @@ private fun AndroidTodayContent(
                 title = stringResource(R.string.section_today_breakdown),
                 modifier = cardMod
             ) {
-                if (ts == null || (totalRally == 0 && serves == 0)) {
+                if (ts == null || (totalRally == 0 && serves == 0 && ballMachine == 0)) {
                     Text(
                         text = stringResource(R.string.empty_today_shots),
                         style = MaterialTheme.typography.bodySmall,

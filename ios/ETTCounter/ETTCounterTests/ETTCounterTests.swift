@@ -296,4 +296,45 @@ struct ETTCounterTests {
         let noWifi = await scanner.discoverQuest()
         #expect(noWifi == .noWifiNetwork)
     }
+
+    /// Verifies solo and custom-room ball machine returns are counted individually, added to totalShots, and excluded from serves/rallies.
+    @Test func ballMachineReturnsCountedIndividuallyAndFiltered() throws {
+        let logLines = [
+            "[12/13/2026 16:41:59][5157,139][Trackables-Info]OnEnable Trackable Prefab:MirrorPongManager(Clone)",
+            "[12/13/2026 16:41:59][5186,139][RoomPosition]calling MoveUserIntoPosition(TableSideA)",
+            "[12/13/2026 16:42:26][31956,3070][Info]GAME STATE PREV Home CURRENT ballMachine",
+            "[12/13/2026 16:42:26][32037,3076][Trackables-Info]OnEnable Trackable Prefab:BallLauncherMesh",
+            "[12/13/2026 16:43:35][101619,11384][MPMatch]Sending ball toss to opponent: p:(0.977,0.980,2.475)  v:(-5.901,2.400,-16.490)",
+            "[12/13/2026 16:43:38][104131,11685][MPMatch]Sending ball hit to opponent: p:(-0.374,0.978,-1.695)  v:(3.178,1.625,9.422)  r:(24007.9,13790.0,-7790.9)",
+            "[12/13/2026 17:29:55][Info]Closed file at 12/13/2026 17:29:55",
+        ]
+
+        let parser = EttLogParser(
+            fileName: "ALL-12.13.2026.4.41.54.PM.log",
+            fileStartTimeMs: 1_797_147_714_000,
+            timeZone: TimeZone(secondsFromGMT: 0)!
+        )
+        for line in logLines {
+            parser.processLine(line)
+        }
+        let out = parser.drainOutput()
+
+        #expect(out.newlyIngestedShotCount == 1)
+        let fp = try #require(out.freePracticeDeltas.first?.stats)
+        #expect(fp.serveCount == 0)
+        #expect(fp.totalRallyShots == 0)
+        #expect(fp.totalRallies == 0)
+        #expect(fp.ballMachineCount == 1)
+        #expect(fp.totalShots == 1)
+    }
+
+    /// Verifies legacy SessionStats JSON without `ballMachineCount` decodes cleanly with default zero.
+    @Test func legacySessionStatsDecodesWithoutBallMachineCount() throws {
+        let legacyJson = Data(#"{"totalRallyShots":5,"serveCount":2}"#.utf8)
+        let decoded = try JSONDecoder().decode(SessionStats.self, from: legacyJson)
+        #expect(decoded.totalRallyShots == 5)
+        #expect(decoded.serveCount == 2)
+        #expect(decoded.ballMachineCount == 0)
+        #expect(decoded.totalShots == 7)
+    }
 }

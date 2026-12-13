@@ -325,6 +325,22 @@
         }
       }
     },
+    "activity_breakdown_ball_machine_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shot Breakdown (%1$lld Rally · %2$lld Serves · %3$lld Machine)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ショット内訳（ラリー %1$lld · サーブ %2$lld · マシン %3$lld）"
+          }
+        }
+      }
+    },
     "activity_breakdown_title" : {
       "localizations" : {
         "en" : {
@@ -1846,6 +1862,22 @@
         }
       }
     },
+    "period_badge_ball_machine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Machine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マシン"
+          }
+        }
+      }
+    },
     "period_badge_matches" : {
       "localizations" : {
         "en" : {
@@ -2178,6 +2210,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "エリア比率"
+          }
+        }
+      }
+    },
+    "practice_label_ball_machine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ball Machine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボールマシン"
           }
         }
       }
@@ -3336,18 +3384,34 @@
         }
       }
     },
-    "tooltip_practice_rallies" : {
+    "tooltip_practice_ball_machine" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rallies started by a ball toss (counting both players' hits until the next toss or point end). Toss-less ball-machine feeds still count toward strokes, zones, and tiers, but not rally length."
+            "value" : "Valid forward returns struck against ball machine feeds (counted toward daily total shots, excluded from serves and rally length)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ボールトスから始まったラリーの回数です（次のトスまたは終了まで双方の打球数を計測）。トスなしの球出し練習はショット数・打法のみ集計され、ラリー長には含まれません。"
+            "value" : "ボールマシンの球出しに対する有効な返球数です（1日の合計ショット数には含まれますが、サーブ数やラリー長には含まれません）。"
+          }
+        }
+      }
+    },
+    "tooltip_practice_rallies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rallies started by a ball toss (counting both players' hits until the next toss or point end)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボールトスから始まったラリーの回数です（次のトスまたは終了まで双方の打球数を計測）。"
           }
         }
       }

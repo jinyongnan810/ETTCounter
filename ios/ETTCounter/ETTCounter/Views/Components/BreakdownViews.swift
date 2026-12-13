@@ -628,9 +628,9 @@ struct FreePracticeBreakdownCard: View {
     /// Currently active breakdown sub-tab.
     @State private var selectedTab: WinRateDetailTab = .zoneSpin
 
-    /// Combined count of serves and rally strokes.
+    /// Combined count of serves, rally strokes, and ball machine returns.
     private var totalStrokes: Int {
-        distribution.totalRallyShots + distribution.serveCount
+        distribution.totalRallyShots + distribution.serveCount + distribution.ballMachineCount
     }
 
     /// True on narrow screens requiring 2x2 KPI grid and stacked detail columns.
@@ -852,10 +852,9 @@ struct FreePracticeBreakdownCard: View {
             }
 
         case .rallyLength:
-            // Tab 4: Serve vs rally stroke volume and rally-length bucket distribution.
-            let volumeGroup = MetricBarGroupView(
-                title: L10n.string("practice_group_volume"),
-                rows: [
+            // Tab 4: Serve, rally, and ball machine stroke volume plus rally-length bucket distribution.
+            let volumeRows: [MetricBarItem] = {
+                var items: [MetricBarItem] = [
                     .shareRate(
                         label: L10n.string("winrate_label_serve"),
                         accent: EttColors.middle,
@@ -869,6 +868,21 @@ struct FreePracticeBreakdownCard: View {
                         tooltip: L10n.string("tooltip_rally")
                     ),
                 ]
+                if distribution.ballMachineCount > 0 {
+                    items.append(
+                        .shareRate(
+                            label: L10n.string("practice_label_ball_machine"),
+                            accent: EttColors.topspin,
+                            stats: CategoryShareStat(count: distribution.ballMachineCount, total: totalStrokes),
+                            tooltip: L10n.string("tooltip_practice_ball_machine")
+                        )
+                    )
+                }
+                return items
+            }()
+            let volumeGroup = MetricBarGroupView(
+                title: L10n.string("practice_group_volume"),
+                rows: volumeRows
             )
             let rallyLengthView = if distribution.totalRallies == 0 {
                 AnyView(
