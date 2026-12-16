@@ -12,8 +12,8 @@ android {
         applicationId = "com.ettcounter.app"
         minSdk = 32
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
 
         ndk {
             abiFilters += "arm64-v8a"
