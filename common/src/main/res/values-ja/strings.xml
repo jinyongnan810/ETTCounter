@@ -170,13 +170,13 @@
     <string name="practice_kpi_zones">エリア比率</string>
     <string name="practice_group_volume">打球・ラリー内訳</string>
     <string name="practice_group_rally_length">ラリー長（トス間合計打数）</string>
-    <string name="practice_label_ball_machine">ボールマシン</string>
+    <string name="practice_label_ball_machine">マシン</string>
     <string name="practice_label_1_to_3">1〜3打</string>
     <string name="practice_label_4_to_5">4〜5打</string>
     <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
     <string name="practice_empty_rallies">トス開始ラリーの記録なし</string>
     <string name="tooltip_practice_serves">フリー練習やウォームアップでトス直後に打たれたサーブ数です。</string>
-    <string name="tooltip_practice_ball_machine">ボールマシンの球出しに対する有効な返球数です（1日の合計ショット数には含まれますが、サーブ数やラリー長には含まれません）。</string>
+    <string name="tooltip_practice_ball_machine">ボールマシンやエコーモードの球出しに対する有効な返球数です（1日の合計ショット数には含まれますが、サーブ数やラリー長には含まれません）。</string>
     <string name="tooltip_practice_rallies">ボールトスから始まったラリーの回数です（次のトスまたは終了まで双方の打球数を計測）。</string>
     <string name="tooltip_practice_within_3">トス開始ラリーのうち、双方の合計 1〜3 打で終わったラリーの割合。</string>
     <string name="tooltip_practice_4_to_5">トス開始ラリーのうち、双方の合計 4〜5 打続いたラリーの割合。</string>

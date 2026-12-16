@@ -170,13 +170,13 @@
     <string name="practice_kpi_zones">Zone Share</string>
     <string name="practice_group_volume">Shot &amp; Rally Volume</string>
     <string name="practice_group_rally_length">Rally Length (Between Tosses)</string>
-    <string name="practice_label_ball_machine">Ball Machine</string>
+    <string name="practice_label_ball_machine">Machine</string>
     <string name="practice_label_1_to_3">1–3 Shots</string>
     <string name="practice_label_4_to_5">4–5 Shots</string>
     <string name="practice_value_share">%1$.0f%% (%2$d/%3$d)</string>
     <string name="practice_empty_rallies">No toss-started rallies recorded</string>
     <string name="tooltip_practice_serves">Serves struck right after a serve toss during free practice or warmup.</string>
-    <string name="tooltip_practice_ball_machine">Valid forward returns struck against ball machine feeds (counted toward daily total shots, excluded from serves and rally length).</string>
+    <string name="tooltip_practice_ball_machine">Valid forward returns struck against ball machine or echo mode feeds (counted toward daily total shots, excluded from serves and rally length).</string>
     <string name="tooltip_practice_rallies">Rallies started by a ball toss (counting both players\' hits until the next toss or point end).</string>
     <string name="tooltip_practice_within_3">Share of toss-started practice rallies ending within 1 to 3 total shots.</string>
     <string name="tooltip_practice_4_to_5">Share of toss-started practice rallies lasting 4 to 5 total shots.</string>

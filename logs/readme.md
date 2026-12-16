@@ -78,3 +78,22 @@ This excerpt reproduces multiplayer custom-room Ball Machine cases for self-filt
 2. **Remote `BallLauncherMesh(snsn)` trackable & feeds (`23:16` – `23:17`)**
    - `snsn` enables `BallLauncherMesh(snsn)` (`id:33,5620,140923`), whose launches appear as `[MPMatch]Received ball hit from opponent` originating at the launcher position (`(-0.0, 0.931, 1.681)`), followed by `Destroying prefab ... name:BallLauncherMesh and owner:snsn`.
 
+## `echo-mode-sample.log`
+
+- **Original filename:** `ALL-12.16.2026.5.55.50.PM.log` (excerpt: startup lines 1–3,900 + Echo Mode window lines 53,730–55,097 of 92,026)
+- **ETT version:** `0.467.0`
+- **Time span:** `2026-12-16 17:55:50` – `17:55:58` (startup) and `18:27:50` – `18:32:50` (Echo Mode + transition to Ball Machine)
+- **Local player:** `kinn` (`Id: "304879"`)
+- **Mode:** Echo Mode (`GAME STATE PREV Home CURRENT echoMachine`) followed by Ball Machine (`GAME STATE PREV echoMachine CURRENT ballMachine`)
+
+### Why This Sample Exists
+
+This excerpt captures Echo Mode behavior and how it differs from Ball Machine:
+
+1. **Echo Mode collision logging (`18:27:50` – `18:31:06`)**
+   - Enters `CURRENT echoMachine` and spawns `EchoMachineBall` (`Running collectListeners for EchoMachineBall` / `Actually destroying the fun ball component for game object: EchoMachineBall`) across two rounds.
+   - Unlike Ball Machine or regular play, Echo Mode emits `[Physics-BallCollisions]..postCollisionState:{pos:(...),vel:(...),rRate:(...)}` without `[GameLogic] ... MyCollision:` or `[MPMatch]Sending ball hit to opponent:`.
+   - Includes 45 `postCollisionState` collisions across the two rounds (44 valid forward returns and 1 backward mishit with `vel.z = -2.128` filtered out by `StrokeClassifier`).
+2. **Transition back to Ball Machine (`18:32:40` – `18:32:50`)**
+   - Switches from `echoMachine` to `ballMachine`, demonstrating the transition back to standard `Sending ball toss` + `postCollisionState` + `Sending ball hit` logging without double-counting.
+

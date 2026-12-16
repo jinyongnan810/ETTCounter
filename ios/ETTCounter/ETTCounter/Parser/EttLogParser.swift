@@ -196,6 +196,10 @@ final nonisolated class EttLogParser {
 
     /// True while inside solo `ballMachine` game state.
     private var inSoloBallMachine: Bool = false
+    /// True while inside solo `echoMachine` game state.
+    private var inEchoMachine: Bool = false
+    /// True while an `EchoMachineBall` physics object is active in Echo Mode.
+    private var echoMachineBallActive: Bool = false
     /// True while a local player-owned `BallLauncherMesh` trackable is active.
     private var activeLocalLauncher: Bool = false
     /// Set of remote player usernames whose `BallLauncherMesh(<owner>)` is active.
@@ -432,7 +436,11 @@ final nonisolated class EttLogParser {
             let tail = Self.substringAfter(line, "CURRENT ").trimmingCharacters(in: .whitespaces)
             let currentState = tail.split(separator: " ").first.map(String.init) ?? ""
             inSoloBallMachine = currentState == "ballMachine"
-            if inSoloBallMachine {
+            inEchoMachine = currentState == "echoMachine"
+            if !inEchoMachine {
+                echoMachineBallActive = false
+            }
+            if inSoloBallMachine || inEchoMachine {
                 inMirrorPractice = false
                 pendingMpTossElapsedMs = -1
                 closeFreePracticeRally(afterWatermark: afterWatermark)
@@ -443,10 +451,19 @@ final nonisolated class EttLogParser {
             {
                 resetBallLauncherTracking()
             }
+        } else if line.contains("Running collectListeners for EchoMachineBall") {
+            echoMachineBallActive = true
+            inMirrorPractice = false
+            pendingMpTossElapsedMs = -1
+            closeFreePracticeRally(afterWatermark: afterWatermark)
+        } else if line.contains("Actually destroying the fun ball component for game object: EchoMachineBall") {
+            echoMachineBallActive = false
         } else if line.contains("OnEnable Trackable Prefab:") {
             if line.contains("SingleplayerMatchActivity") || line.contains("MultiplayerFreeHitActivity") {
                 inMirrorPractice = false
                 inSoloBallMachine = false
+                inEchoMachine = false
+                echoMachineBallActive = false
             }
             if line.contains("BallLauncherMesh") {
                 inMirrorPractice = false
@@ -626,6 +643,23 @@ final nonisolated class EttLogParser {
                 pendingPostPos = vecs.0
                 pendingPostVel = vecs.1
                 pendingPostRRate = vecs.2
+                // Echo Mode omits MyCollision and MPMatch SendingHit; emit returns directly from postCollisionState.
+                if activeMatchId == nil, inEchoMachine || echoMachineBallActive {
+                    let emitted = emitClassifiedShot(
+                        pos: vecs.0,
+                        vel: vecs.1,
+                        rRate: vecs.2,
+                        wallTimeMs: wallTimeMs,
+                        elapsedMs: elapsedMs,
+                        frame: frame,
+                        afterWatermark: afterWatermark
+                    )
+                    if emitted {
+                        lastEmittedMyCollElapsedMs = elapsedMs
+                        lastEmittedMyCollFrame = frame
+                        lastEmittedMyCollPos = vecs.0
+                    }
+                }
             }
         } else if line.contains("[GameLogic]"), line.contains(": MyCollision:") {
             inMyCollision = true
@@ -1086,6 +1120,11 @@ final nonisolated class EttLogParser {
         // Step 3: Emit classified local shots (or record fallback contact) and track free-practice bot returns.
         if isLocalHit {
             if activeMatchId != nil && isMatchPointDead { return }
+            let alreadyEmittedInEcho = (inEchoMachine || echoMachineBallActive) &&
+                lastEmittedMyCollFrame == myCollFrame &&
+                myCollFrame >= 0 &&
+                abs(lastEmittedMyCollElapsedMs - myCollElapsedMs) <= 25
+            if alreadyEmittedInEcho { return }
             pendingLocalPointResponse = nil
             let emitted = emitClassifiedShot(
                 pos: pos,
@@ -1252,6 +1291,8 @@ final nonisolated class EttLogParser {
             (100 ... 2500).contains(elapsedMs - pendingBallMachineFeedElapsedMs)
         let isBallMachineShot = activeMatchId == nil && (
             inSoloBallMachine ||
+                inEchoMachine ||
+                echoMachineBallActive ||
                 ((activeLocalLauncher || !activeRemoteLaunchers.isEmpty) && isRecentMachineFeed) ||
                 (isRecentMachineFeed && !inFreePracticeRally)
         )
@@ -1471,6 +1512,8 @@ final nonisolated class EttLogParser {
             closeFreePracticeRally(afterWatermark: afterWatermark)
             inMirrorPractice = false
             inSoloBallMachine = false
+            inEchoMachine = false
+            echoMachineBallActive = false
             resetBallLauncherTracking()
             let startedAt: Int64
             if let existingStart = matchStartTimes[matchId] {
@@ -1759,6 +1802,7 @@ final nonisolated class EttLogParser {
             line.contains("[Physics-BallCollisions]") ||
             line.contains("[RoomPosition]") ||
             line.contains("GAME STATE PREV") ||
+            line.contains("EchoMachineBall") ||
             line.contains("OnEnable Trackable Prefab:") ||
             line.contains("UnregisterTrackablePrefab called on BallLauncherMesh") ||
             line.contains("name:BallLauncherMesh") ||

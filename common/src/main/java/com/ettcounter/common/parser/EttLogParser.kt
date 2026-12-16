@@ -190,8 +190,12 @@ class EttLogParser(
     private var lastFreePracticeActivityElapsedMs: Long = -1L
     private var lastFreePracticeActivityWallTimeMs: Long = 0L
 
-    // Ball machine state (solo ballMachine mode and custom-room BallLauncherMesh instances)
+    // Ball machine state (solo ballMachine mode, Echo Mode, and custom-room BallLauncherMesh instances)
     private var inSoloBallMachine: Boolean = false
+    // True while inside solo `echoMachine` game state.
+    private var inEchoMachine: Boolean = false
+    // True while an `EchoMachineBall` physics object is active in Echo Mode.
+    private var echoMachineBallActive: Boolean = false
     private var activeLocalLauncher: Boolean = false
     private val activeRemoteLaunchers = mutableSetOf<String>()
     private val remoteLauncherPositions = mutableMapOf<String, Vec3>()
@@ -304,7 +308,11 @@ class EttLogParser(
             line.contains("GAME STATE PREV") && line.contains("CURRENT ") -> {
                 val currentState = line.substringAfter("CURRENT ").trim().split(" ").firstOrNull().orEmpty()
                 inSoloBallMachine = currentState == "ballMachine"
-                if (inSoloBallMachine) {
+                inEchoMachine = currentState == "echoMachine"
+                if (!inEchoMachine) {
+                    echoMachineBallActive = false
+                }
+                if (inSoloBallMachine || inEchoMachine) {
                     inMirrorPractice = false
                     pendingMpTossElapsedMs = -1L
                     closeFreePracticeRally(afterWatermark)
@@ -317,10 +325,23 @@ class EttLogParser(
                 }
             }
 
+            line.contains("Running collectListeners for EchoMachineBall") -> {
+                echoMachineBallActive = true
+                inMirrorPractice = false
+                pendingMpTossElapsedMs = -1L
+                closeFreePracticeRally(afterWatermark)
+            }
+
+            line.contains("Actually destroying the fun ball component for game object: EchoMachineBall") -> {
+                echoMachineBallActive = false
+            }
+
             line.contains("OnEnable Trackable Prefab:") -> {
                 if (line.contains("SingleplayerMatchActivity") || line.contains("MultiplayerFreeHitActivity")) {
                     inMirrorPractice = false
                     inSoloBallMachine = false
+                    inEchoMachine = false
+                    echoMachineBallActive = false
                 }
                 if (line.contains("BallLauncherMesh")) {
                     inMirrorPractice = false
@@ -536,6 +557,23 @@ class EttLogParser(
                     pendingPostPos = vecs.first
                     pendingPostVel = vecs.second
                     pendingPostRRate = vecs.third
+                    // Echo Mode omits MyCollision and MPMatch SendingHit; emit returns directly from postCollisionState.
+                    if (activeMatchId == null && (inEchoMachine || echoMachineBallActive)) {
+                        val emitted = emitClassifiedShot(
+                            pos = vecs.first,
+                            vel = vecs.second,
+                            rRate = vecs.third,
+                            wallTimeMs = wallTimeMs,
+                            elapsedMs = elapsedMs,
+                            frame = frame,
+                            afterWatermark = afterWatermark
+                        )
+                        if (emitted) {
+                            lastEmittedMyCollElapsedMs = elapsedMs
+                            lastEmittedMyCollFrame = frame
+                            lastEmittedMyCollPos = vecs.first
+                        }
+                    }
                 }
             }
 
@@ -990,6 +1028,11 @@ class EttLogParser(
 
         if (isLocalHit) {
             if (activeMatchId != null && isMatchPointDead) return
+            val alreadyEmittedInEcho = (inEchoMachine || echoMachineBallActive) &&
+                lastEmittedMyCollFrame == myCollFrame &&
+                myCollFrame >= 0L &&
+                abs(lastEmittedMyCollElapsedMs - myCollElapsedMs) <= 25L
+            if (alreadyEmittedInEcho) return
             pendingLocalPointResponse = null
             val emitted = emitClassifiedShot(pos, vel, rRate, myCollWallTimeMs, myCollElapsedMs, myCollFrame, afterWatermark)
             val tracked = emitted || recordUnclassifiedLocalMatchContact(pos, vel, myCollElapsedMs, myCollFrame)
@@ -1159,6 +1202,8 @@ class EttLogParser(
             (elapsedMs - pendingBallMachineFeedElapsedMs) in 100L..2500L
         val isBallMachineShot = activeMatchId == null && (
             inSoloBallMachine ||
+                inEchoMachine ||
+                echoMachineBallActive ||
                 ((activeLocalLauncher || activeRemoteLaunchers.isNotEmpty()) && isRecentMachineFeed) ||
                 (isRecentMachineFeed && !inFreePracticeRally)
             )
@@ -1372,6 +1417,8 @@ class EttLogParser(
                 closeFreePracticeRally(afterWatermark)
                 inMirrorPractice = false
                 inSoloBallMachine = false
+                inEchoMachine = false
+                echoMachineBallActive = false
                 resetBallLauncherTracking()
                 val startedAt = matchStartTimes.getOrPut(matchId) { wallTimeMs }
                 val existing = batchMatches[matchId]
@@ -1650,6 +1697,7 @@ class EttLogParser(
             line.contains("[Physics-BallCollisions]") ||
             line.contains("[RoomPosition]") ||
             line.contains("GAME STATE PREV") ||
+            line.contains("EchoMachineBall") ||
             line.contains("OnEnable Trackable Prefab:") ||
             line.contains("UnregisterTrackablePrefab called on BallLauncherMesh") ||
             line.contains("name:BallLauncherMesh") ||

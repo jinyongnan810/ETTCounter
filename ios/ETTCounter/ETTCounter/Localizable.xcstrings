@@ -2219,13 +2219,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ball Machine"
+            "value" : "Machine"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ボールマシン"
+            "value" : "マシン"
           }
         }
       }
@@ -3389,13 +3389,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Valid forward returns struck against ball machine feeds (counted toward daily total shots, excluded from serves and rally length)."
+            "value" : "Valid forward returns struck against ball machine or echo mode feeds (counted toward daily total shots, excluded from serves and rally length)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ボールマシンの球出しに対する有効な返球数です（1日の合計ショット数には含まれますが、サーブ数やラリー長には含まれません）。"
+            "value" : "ボールマシンやエコーモードの球出しに対する有効な返球数です（1日の合計ショット数には含まれますが、サーブ数やラリー長には含まれません）。"
           }
         }
       }

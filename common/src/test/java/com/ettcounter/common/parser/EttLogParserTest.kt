@@ -841,4 +841,46 @@ class EttLogParserTest {
         assertEquals(1, fp.totalRallies)
         assertEquals(2, fp.totalShots)
     }
+
+    // Verifies Echo Mode (`echoMachine` / `EchoMachineBall`) returns count in `ballMachineCount`, reject backward mishits,
+    // and clear Echo Mode state cleanly when transitioning out to normal warmup/match play.
+    @Test
+    fun `echo mode returns are counted in machine category and reset on state exit`() {
+        val logLines = listOf(
+            """[12/16/2026 17:55:51][109,0][Info]Loading Settings JSON for object:ElevenSettings {"paddleHand":"Right"}""",
+            """[12/16/2026 17:56:57][66618,7018][Info]GAME STATE PREV Home CURRENT echoMachine""",
+            """[12/16/2026 17:56:57][66869,7025][RoomPosition]calling MoveUserIntoPosition(TableSideA)""",
+            """[12/16/2026 17:57:03][72703,7715][Physics-Info]Running collectListeners for EchoMachineBall""",
+            // Valid BH return (pos.x = -0.283 < -0.10)
+            """[12/16/2026 17:57:08][77897,8335][Physics-BallCollisions]..postCollisionState:{pos:(-0.283,1.044,-1.155),vel:(2.418,1.630,12.244),rRate:(14426.409,2341.586,-4151.224)}""",
+            // Valid FH return (pos.x = 0.669 > 0.10)
+            """[12/16/2026 17:57:18][87840,9528][Physics-BallCollisions]..postCollisionState:{pos:(0.669,1.094,-1.129),vel:(-4.190,0.774,10.001),rRate:(27473.932,-3689.537,11875.934)}""",
+            // Backward mishit (vel.z = -2.128 <= 0.5) -> ignored by StrokeClassifier
+            """[12/16/2026 17:57:22][91000,9900][Physics-BallCollisions]..postCollisionState:{pos:(0.554,1.010,-1.490),vel:(2.540,3.167,-2.128),rRate:(4000.0,1000.0,500.0)}""",
+            """[12/16/2026 17:57:40][109576,12133][Physics-Info]Actually destroying the fun ball component for game object: EchoMachineBall""",
+            // Exit to QuickMatchWarmup and hit a normal serve
+            """[12/16/2026 18:25:23][1772204,210898][Info]GAME STATE PREV echoMachine CURRENT QuickMatchWarmup""",
+            """[12/16/2026 18:25:25][1774000,211100][MPMatch]Sending ball toss to opponent: p:(0.122,1.316,-1.564)  v:(0.304,2.090,-0.771)""",
+            """[12/16/2026 18:25:26][1774500,211160][MPMatch]Sending ball hit to opponent: p:(0.265,1.156,-1.926)  v:(-0.253,-0.530,4.819)  r:(11780.2,402.2,981.7)""",
+            """[12/16/2026 18:25:30][Info]Closed file at 12/16/2026 18:25:30"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.16.2026.5.55.50.PM.log",
+            fileStartTimeMs = 1_797_411_350_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        assertEquals(3, out.newlyIngestedShotCount)
+        val fp = out.freePracticeDeltas.single().stats
+        assertEquals(2, fp.ballMachineCount)
+        assertEquals(1, fp.serveCount)
+        assertEquals(0, fp.totalRallyShots)
+        assertEquals(1, fp.totalRallies)
+        assertEquals(3, fp.totalShots)
+        assertEquals(1, fp.forehandCount)
+        assertEquals(1, fp.backhandCount)
+    }
 }
