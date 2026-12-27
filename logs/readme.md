@@ -97,3 +97,31 @@ This excerpt captures Echo Mode behavior and how it differs from Ball Machine:
 2. **Transition back to Ball Machine (`18:32:40` – `18:32:50`)**
    - Switches from `echoMachine` to `ballMachine`, demonstrating the transition back to standard `Sending ball toss` + `postCollisionState` + `Sending ball hit` logging without double-counting.
 
+## `custom-room-doubles-sample.log`
+
+- **Original filename:** `ALL-12.26.2026.10.01.12.PM.log` (excerpt: 56,914 of 188,782 lines)
+  - Startup: lines `1–4,150`
+  - Participated match #1 (forfeited/incomplete, Primary seat): lines `49,470–63,670`
+  - Spectated match #3 (Bo5, skipped): lines `85,680–94,655`
+  - Participated match #6 (complete, Secondary seat + deciding-game half-switch): lines `117,705–133,900`
+  - Participated match #7 (complete, Primary seat + pre-`Match_MP` initial snapshot): lines `142,530–155,920`
+- **ETT version:** `0.478.30`
+- **Local player:** `kinn` (`Id: "304879"`)
+- **Room:** Custom room `custom_ettjapan` (`IsDoubles: "true"`, `MatchId: "0"`)
+- **Other room participants:** `hanahana` (`123277`), `snsn` (`140923`), `Kaiha` (`1745`), `p_15369` (`1465878`)
+
+### Why This Sample Exists
+
+This excerpt captures custom-room doubles match logging and edge cases for regression testing:
+
+1. **No `MatchCreated`/`MatchFinished` envelopes & constant `MatchId: "0"`**
+   - Doubles match lifecycle is driven by `GAME STATE PREV ... CURRENT Match_MP`, `Snapshot reads` / `FullSnapshot reads` (`IsDoubles: "true"`), `Setting Doubles Server`, and `[Info]updating gameScore side`.
+2. **All 4 players separated via `MyCollision` / `YourCollision`**
+   - Includes both Primary-seat (`HitA`/`HitB`) and Secondary-seat (`HitA2`/`HitB2`, match #6) participation for `kinn`.
+3. **Forfeited/incomplete match detection (match #1)**
+   - Bo3 match ending at `0–1` (`6-11, 1-4`) with `recieved forfeit...` and `MatchWinner` set despite not clinching — must be persisted as `isIncomplete = true` (`INVALID`, `isWinner = null`).
+4. **Spectated doubles match filtering (match #3)**
+   - Complete Bo5 (`7-11, 8-11, 8-11`) with `MoveUserIntoPosition(Spectator)` and `kinn` absent from both `PlayerIds` and `SecondaryPlayerIds` — must be skipped completely.
+5. **Deciding-game 5-point half-switch & pre-`Match_MP` snapshot**
+   - Match #6 includes the deciding-set score/side swap (`side A: 4 -> 2`, `side B: 2 -> 5`), and match #7 emits its initial `IsDoubles` snapshot 2 ms before `CURRENT Match_MP`.
+
