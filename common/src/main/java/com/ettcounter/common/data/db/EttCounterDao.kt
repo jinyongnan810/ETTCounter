@@ -62,6 +62,20 @@ interface EttCounterDao {
                             delta.hasSnapshotRoundScores ||
                             (delta.localSetsWon + delta.opponentSetsWon) >= (existing.localSetsWon + existing.opponentSetsWon)
                         )
+                    val mergedDoublesPlayers = DoublesPlayerStatsCodec.mergeLists(
+                        existing = existing.doublesPlayers,
+                        delta = delta.doublesPlayersDelta
+                    )
+                    val resolvedBestOf = delta.bestOf ?: existing.bestOf
+                    val resolvedSetsLocal = if (preferDeltaScore) delta.localSetsWon else existing.localSetsWon
+                    val resolvedSetsOpp = if (preferDeltaScore) delta.opponentSetsWon else existing.opponentSetsWon
+                    val resolvedIsDoubles = existing.isDoubles || delta.isDoubles
+                    val resolvedIncomplete = if (resolvedIsDoubles) {
+                        val reqSets = if (resolvedBestOf != null && resolvedBestOf > 0) resolvedBestOf / 2 + 1 else 2
+                        delta.isIncomplete || maxOf(resolvedSetsLocal, resolvedSetsOpp) < reqSets
+                    } else {
+                        delta.isIncomplete
+                    }
                     MatchEntity(
                         matchId = delta.matchId,
                         localDate = if (useExistingStart) existing.localDate else delta.localDate,
@@ -72,12 +86,16 @@ interface EttCounterDao {
                         opponentHand = delta.opponentHand ?: existing.opponentHand,
                         isRanked = delta.isRanked ?: existing.isRanked,
                         isWinner = delta.isWinner ?: existing.isWinner,
-                        localSetsWon = if (preferDeltaScore) delta.localSetsWon else existing.localSetsWon,
-                        opponentSetsWon = if (preferDeltaScore) delta.opponentSetsWon else existing.opponentSetsWon,
+                        localSetsWon = resolvedSetsLocal,
+                        opponentSetsWon = resolvedSetsOpp,
                         roundScores = if (preferDeltaScore) delta.roundScores else existing.roundScores,
                         startedAtMs = if (useExistingStart) existing.startedAtMs else delta.startedAtMs,
                         endedAtMs = maxOf(existing.endedAtMs, delta.endedAtMs),
                         isCollected = existing.isCollected,
+                        isDoubles = resolvedIsDoubles,
+                        bestOf = resolvedBestOf,
+                        isIncomplete = resolvedIncomplete,
+                        doublesPlayersJson = DoublesPlayerStatsCodec.encode(mergedDoublesPlayers),
                         stats = existing.stats.mergeWith(delta.statsDelta),
                         pointWins = existing.pointWins.mergeWith(delta.pointWinsDelta),
                         shotWins = existing.shotWins.mergeWith(delta.shotWinsDelta),
@@ -100,6 +118,10 @@ interface EttCounterDao {
                         roundScores = delta.roundScores,
                         startedAtMs = delta.startedAtMs,
                         endedAtMs = delta.endedAtMs,
+                        isDoubles = delta.isDoubles,
+                        bestOf = delta.bestOf,
+                        isIncomplete = delta.isIncomplete,
+                        doublesPlayersJson = DoublesPlayerStatsCodec.encode(delta.doublesPlayersDelta),
                         stats = delta.statsDelta,
                         pointWins = delta.pointWinsDelta,
                         shotWins = delta.shotWinsDelta,
@@ -166,10 +188,10 @@ interface EttCounterDao {
                 localDate AS periodKey,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -217,10 +239,10 @@ interface EttCounterDao {
                 localWeek AS periodKey, localDate,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -268,10 +290,10 @@ interface EttCounterDao {
                 localMonth AS periodKey, localDate,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -319,10 +341,10 @@ interface EttCounterDao {
                 SUBSTR(localDate, 1, 4) AS periodKey, localDate,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -370,10 +392,10 @@ interface EttCounterDao {
                 localDate,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
         )
@@ -418,10 +440,10 @@ interface EttCounterDao {
             SELECT
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE localDate = :localDate
@@ -469,10 +491,10 @@ interface EttCounterDao {
                 localDate AS periodKey,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE localWeek = :localWeek
@@ -522,10 +544,10 @@ interface EttCounterDao {
                 localDate AS periodKey,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE localMonth = :localMonth
@@ -575,10 +597,10 @@ interface EttCounterDao {
                 localDate AS periodKey,
                 totalRallyShots, forehandCount, backhandCount, middleCount, serveCount, ballMachineCount,
                 topspinCount, chopCount, flatCount,
-                -- Exclude invalid 0-set matches from match count and W/L totals.
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
-                CASE WHEN (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
+                -- Exclude invalid (0-set or incomplete) matches from match count and W/L totals.
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 THEN 1 ELSE 0 END AS matchCount,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 1 THEN 1 ELSE 0 END AS matchWins,
+                CASE WHEN isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0 AND isWinner = 0 THEN 1 ELSE 0 END AS matchLosses,
                 sumRallySpeedMps, maxSpeedMps, maxTopRevPerSec, maxBackRevPerSec, maxSideRevPerSec
             FROM matches
             WHERE SUBSTR(localDate, 1, 4) = :localYear
@@ -695,7 +717,7 @@ interface EttCounterDao {
             COALESCE(SUM(heavyChopDecidedShots), 0) AS heavyChopDecidedShots,
             COALESCE(SUM(heavyChopWonShots), 0) AS heavyChopWonShots
         FROM matches
-        WHERE (localSetsWon + opponentSetsWon) > 0
+        WHERE isIncomplete = 0 AND (localSetsWon + opponentSetsWon) > 0
           AND (
             (:granularity = 'YEAR' AND SUBSTR(localDate, 1, 4) = :periodKey)
             OR (:granularity = 'DAY' AND localDate = :periodKey)

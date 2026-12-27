@@ -1,9 +1,14 @@
 package com.ettcounter.common.parser
 
+import com.ettcounter.common.data.db.DoublesPlayerStatsCodec
 import com.ettcounter.common.model.DominantHand
+import com.ettcounter.common.model.DoublesPlayerRole
 import com.ettcounter.common.model.TableSide
+import org.junit.Assume.assumeTrue
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
@@ -882,5 +887,177 @@ class EttLogParserTest {
         assertEquals(3, fp.totalShots)
         assertEquals(1, fp.forehandCount)
         assertEquals(1, fp.backhandCount)
+    }
+
+    @Test
+    fun parsesCustomRoomDoublesMatchesWithFourPlayersInvalidAndSpectatorFiltering() {
+        val logLines = listOf(
+            """[12/26/2026 22:01:13][100,0][Info]Loading Settings JSON for object:ElevenSettings {"paddleHand":"Right"}""",
+            """[12/26/2026 22:01:20][200,1][TCPSERVERCOMMUNICATIONS][SERVER-JSON][INBOUND]Received message from server:{"msgType":"Response","messageId":"0","data":[{"response":"Authenticated","user":{"Id":"100","UserName":"me"}}]}""",
+            // 1) Spectator match -> must be skipped completely.
+            """[12/26/2026 22:10:00][1000,10][Info]GAME STATE PREV FreeHit_MP CURRENT Match_MP""",
+            """[12/26/2026 22:10:00][1010,11][RoomPosition]calling MoveUserIntoPosition(Spectator, lateral:0)""",
+            """Snapshot reads: {"PlayerIds":[200,300],"PlayerELOs":[2000,2100],"PlayerNames":["a","b"],"RoundScores":[[11,5],[11,6]],"MatchId":"0","BestOf":"3","Ranked":"False","MatchWinner":"200","IsDoubles":"true","SecondaryPlayerIds":[400,500],"SecondaryPlayerELOs":[1900,1950],"SecondaryPlayerNames":["c","d"]}""",
+            """[12/26/2026 22:15:00][2000,20][Info]GAME STATE PREV Match_MP CURRENT FreeHit_MP""",
+            // 2) Forfeited incomplete match (Bo3, 0-1) -> persisted as incomplete/invalid with null winner.
+            """[12/26/2026 22:20:00][3000,30][Info]GAME STATE PREV FreeHit_MP CURRENT Match_MP""",
+            """[12/26/2026 22:20:00][3010,31][RoomPosition]calling MoveUserIntoPosition(TableSideA, lateral:0)""",
+            """Snapshot reads: {"PlayerIds":[100,300],"PlayerELOs":[2200,2300],"PlayerNames":["me","opp1"],"RoundScores":[[6,11],[1,4]],"MatchId":"0","BestOf":"3","Ranked":"False","MatchWinner":"100","IsDoubles":"true","SecondaryPlayerIds":[200,400],"SecondaryPlayerELOs":[2100,2000],"SecondaryPlayerNames":["mate","opp2"]}""",
+            """[12/26/2026 22:21:00][3500,40][MPMatch]  recieved forfeit...""",
+            """[12/26/2026 22:21:01][3600,41][Info]GAME STATE PREV Match_MP CURRENT FreeHit_MP""",
+            // 3) Complete match where local player is in Secondary seat (HitA2/HitB2).
+            """[12/26/2026 22:30:00][5000,50][Info]GAME STATE PREV FreeHit_MP CURRENT Match_MP""",
+            """[12/26/2026 22:30:00][5010,51][RoomPosition]calling MoveUserIntoPosition(TableSideA, lateral:0)""",
+            """Snapshot reads: {"PlayerIds":[200,300],"PlayerELOs":[2100,2300],"PlayerNames":["mate","opp1"],"RoundScores":[],"MatchId":"0","BestOf":"3","Ranked":"False","MatchWinner":"0","IsDoubles":"true","SecondaryPlayerIds":[100,400],"SecondaryPlayerELOs":[2200,2000],"SecondaryPlayerNames":["me","opp2"]}""",
+            """[12/26/2026 22:30:01][5100,52][GameLogic]Setting Doubles Server user:100 seat:SideA2 receiver:400 seat:SideB2""",
+            """[12/26/2026 22:30:02][5200,53][GameLogic]setting current state from PrePoint to PostToss""",
+            """[12/26/2026 22:30:03][5300,54][Physics-BallCollisions]..postCollisionState:{pos:(0.4,1.0,-1.5),vel:(-1.0,-1.0,5.0),rRate:(3600.0,1800.0,0.0)}""",
+            "[12/26/2026 22:30:03][5300,54][GameLogic]0-0 : MyCollision:",
+            "\t position:(0.4,1.0,-1.5)",
+            "\t pongGameCollisionType:HitA2",
+            "[12/26/2026 22:30:03][5300,54][GameLogic]setting current state from PostToss to PostServiceHit",
+            "[12/26/2026 22:30:04][5800,60][MPMatch]Received ball hit from opponent: pos:(-0.4,1.0,1.4) vel:(1.0,2.0,-5.0) rrate:(-3600.0,0.0,0.0)",
+            "[12/26/2026 22:30:04][5800,60][GameLogic]0-0 : YourCollision:",
+            "\t position:(-0.4,1.0,1.4)",
+            "\t pongGameCollisionType:HitB2",
+            "[12/26/2026 22:30:05][6300,65][MPMatch]Received ball hit from opponent: pos:(0.3,1.0,-1.4) vel:(-0.5,2.0,6.0) rrate:(3600.0,0.0,0.0)",
+            "[12/26/2026 22:30:05][6300,65][GameLogic]0-0 : YourCollision:",
+            "\t position:(0.3,1.0,-1.4)",
+            "\t pongGameCollisionType:HitA",
+            "[12/26/2026 22:30:06][6800,70][MPMatch]Received ball hit from opponent: pos:(-0.2,1.0,1.4) vel:(0.5,2.0,-5.5) rrate:(-1800.0,0.0,0.0)",
+            "[12/26/2026 22:30:06][6800,70][GameLogic]0-0 : YourCollision:",
+            "\t position:(-0.2,1.0,1.4)",
+            "\t pongGameCollisionType:HitB",
+            """[12/26/2026 22:30:07][7000,72][Info]updating gameScore side A from 0 to 1""",
+            """Snapshot reads: {"PlayerIds":[200,300],"PlayerELOs":[2100,2300],"PlayerNames":["mate","opp1"],"RoundScores":[[11,6],[11,8]],"MatchId":"0","BestOf":"3","Ranked":"False","MatchWinner":"200","IsDoubles":"true","SecondaryPlayerIds":[100,400],"SecondaryPlayerELOs":[2200,2000],"SecondaryPlayerNames":["me","opp2"]}""",
+            """[12/26/2026 22:35:00][9000,90][Info]GAME STATE PREV Match_MP CURRENT FreeHit_MP""",
+            """[12/26/2026 22:35:01][Info]Closed file at 12/26/2026 22:35:01"""
+        )
+
+        val parser = EttLogParser(
+            fileName = "ALL-12.26.2026.10.01.00.PM.log",
+            fileStartTimeMs = 1_798_290_000_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logLines.forEach { parser.processLine(it) }
+        val out = parser.drainOutput()
+
+        // Spectator match skipped; only forfeited + completed match emitted.
+        assertEquals(2, out.matchUpdates.size)
+        assertTrue(out.freePracticeDeltas.isEmpty())
+
+        val forfeited = out.matchUpdates[0]
+        assertTrue(forfeited.isDoubles)
+        assertTrue(forfeited.isIncomplete)
+        assertNull(forfeited.isWinner)
+        assertEquals(0, forfeited.localSetsWon)
+        assertEquals(1, forfeited.opponentSetsWon)
+        assertEquals(4, forfeited.doublesPlayersDelta.size)
+
+        val completed = out.matchUpdates[1]
+        assertTrue(completed.isDoubles)
+        assertFalse(completed.isIncomplete)
+        assertEquals(true, completed.isWinner)
+        assertEquals(2, completed.localSetsWon)
+        assertEquals(0, completed.opponentSetsWon)
+        assertEquals("11-6, 11-8", completed.roundScores)
+        assertEquals("opp1 & opp2", completed.opponentName)
+        assertEquals(4, completed.doublesPlayersDelta.size)
+
+        val byRole = completed.doublesPlayersDelta.associateBy { it.role }
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.LOCAL).stats.serveCount)
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.LOCAL).pointWins.serveWonPoints)
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.PARTNER).stats.totalRallyShots)
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.OPPONENT_1).stats.totalRallyShots)
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.OPPONENT_2).stats.totalRallyShots)
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.OPPONENT_2).pointWins.receiveTotalPoints)
+        assertEquals(0, byRole.getValue(DoublesPlayerRole.OPPONENT_2).pointWins.receiveWonPoints)
+        // Teammates share identical rally-length counts and wins (including non-server/non-receiver partner).
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.LOCAL).pointWins.within5Won)
+        assertEquals(1, byRole.getValue(DoublesPlayerRole.PARTNER).pointWins.within5Won)
+        assertEquals(0, byRole.getValue(DoublesPlayerRole.OPPONENT_1).pointWins.within5Won)
+        assertEquals(0, byRole.getValue(DoublesPlayerRole.OPPONENT_2).pointWins.within5Won)
+        assertEquals(1, completed.pointWinsDelta.within5Won)
+
+        // Verify JSON codec round-trip keeps all 4 players intact.
+        val encoded = DoublesPlayerStatsCodec.encode(completed.doublesPlayersDelta)
+        val decoded = DoublesPlayerStatsCodec.decode(encoded)
+        assertEquals(completed.doublesPlayersDelta, decoded)
+    }
+
+    @Test
+    fun parsesRealCustomRoomDoublesLogWhenAvailable() {
+        val logFile = File("/Users/kin/Downloads/ALL-12.26.2026.10.01.12.PM.log")
+        assumeTrue(logFile.exists())
+
+        val parser = EttLogParser(
+            fileName = logFile.name,
+            fileStartTimeMs = 1_798_290_072_000L,
+            zoneId = ZoneOffset.UTC
+        )
+        logFile.bufferedReader().useLines { seq ->
+            seq.forEach { parser.processLine(it) }
+        }
+        val out = parser.drainOutput()
+
+        println("=== REAL DOUBLES LOG PARSE SUMMARY: ${out.matchUpdates.size} matches ===")
+        for ((idx, m) in out.matchUpdates.withIndex()) {
+            val playersSummary = m.doublesPlayersDelta.joinToString(" | ") { p ->
+                "${p.role}:${p.playerName}(srv=${p.stats.serveCount},ral=${p.stats.totalRallyShots},srvPts=${p.pointWins.serveWonPoints}/${p.pointWins.serveTotalPoints},rcvPts=${p.pointWins.receiveWonPoints}/${p.pointWins.receiveTotalPoints})"
+            }
+            println("M${idx + 1}: id=${m.matchId} vs=${m.opponentName} sets=${m.localSetsWon}-${m.opponentSetsWon} [${m.roundScores}] Bo${m.bestOf} inc=${m.isIncomplete} win=${m.isWinner} :: $playersSummary")
+        }
+
+        // 5 played matches (4 spectator matches skipped).
+        assertEquals(5, out.matchUpdates.size)
+        // Match 1 (forfeit 0-1 in Bo3) & Match 2 (incomplete 1-1 in Bo5) are invalid/incomplete.
+        assertTrue(out.matchUpdates[0].isIncomplete)
+        assertNull(out.matchUpdates[0].isWinner)
+        assertTrue(out.matchUpdates[1].isIncomplete)
+        assertNull(out.matchUpdates[1].isWinner)
+        // Match 4 (2-0 win), Match 6 (1-2 loss, local Secondary), Match 7 (2-0 win) are valid.
+        assertFalse(out.matchUpdates[2].isIncomplete)
+        assertEquals(true, out.matchUpdates[2].isWinner)
+        assertEquals("11-6, 11-8", out.matchUpdates[2].roundScores)
+        assertFalse(out.matchUpdates[3].isIncomplete)
+        assertEquals(false, out.matchUpdates[3].isWinner)
+        assertEquals("6-11, 11-9, 9-11", out.matchUpdates[3].roundScores)
+        assertFalse(out.matchUpdates[4].isIncomplete)
+        assertEquals(true, out.matchUpdates[4].isWinner)
+        assertEquals("11-6, 11-6", out.matchUpdates[4].roundScores)
+
+        // Every doubles match contains exactly 4 players with separated hit stats and consistent team rally-length wins.
+        out.matchUpdates.forEach { m ->
+            assertTrue(m.isDoubles)
+            assertEquals(4, m.doublesPlayersDelta.size)
+            val byRole = m.doublesPlayersDelta.associateBy { it.role }
+            val local = byRole.getValue(DoublesPlayerRole.LOCAL)
+            val partner = byRole.getValue(DoublesPlayerRole.PARTNER)
+            val opp1 = byRole.getValue(DoublesPlayerRole.OPPONENT_1)
+            val opp2 = byRole.getValue(DoublesPlayerRole.OPPONENT_2)
+
+            // All 4 players share identical rally-length totals; teammates share identical wins.
+            assertEquals(local.stats.within3Count, partner.stats.within3Count)
+            assertEquals(local.stats.within5Count, partner.stats.within5Count)
+            assertEquals(local.stats.sixToNineCount, partner.stats.sixToNineCount)
+            assertEquals(local.stats.tenPlusCount, partner.stats.tenPlusCount)
+            assertEquals(local.pointWins.within3Won, partner.pointWins.within3Won)
+            assertEquals(local.pointWins.within5Won, partner.pointWins.within5Won)
+            assertEquals(local.pointWins.sixToNineWon, partner.pointWins.sixToNineWon)
+            assertEquals(local.pointWins.tenPlusWon, partner.pointWins.tenPlusWon)
+            assertEquals(opp1.pointWins.within3Won, opp2.pointWins.within3Won)
+            assertEquals(opp1.pointWins.within5Won, opp2.pointWins.within5Won)
+            assertEquals(opp1.pointWins.sixToNineWon, opp2.pointWins.sixToNineWon)
+            assertEquals(opp1.pointWins.tenPlusWon, opp2.pointWins.tenPlusWon)
+            assertEquals(local.stats.within3Count, local.pointWins.within3Won + opp1.pointWins.within3Won)
+            assertEquals(local.stats.within5Count, local.pointWins.within5Won + opp1.pointWins.within5Won)
+            assertEquals(local.stats.sixToNineCount, local.pointWins.sixToNineWon + opp1.pointWins.sixToNineWon)
+            assertEquals(local.stats.tenPlusCount, local.pointWins.tenPlusWon + opp1.pointWins.tenPlusWon)
+            println("  Rallies ${m.matchId}: <=3=${local.pointWins.within3Won}/${local.stats.within3Count}, <=5=${local.pointWins.within5Won}/${local.stats.within5Count}, 6-9=${local.pointWins.sixToNineWon}/${local.stats.sixToNineCount}, 10+=${local.pointWins.tenPlusWon}/${local.stats.tenPlusCount}")
+
+            m.doublesPlayersDelta.forEach { p ->
+                assertTrue("Expected shots for ${p.playerName} in ${m.matchId}", p.stats.totalShots > 0)
+            }
+        }
     }
 }

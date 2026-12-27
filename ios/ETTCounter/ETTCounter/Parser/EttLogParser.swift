@@ -78,6 +78,8 @@ final nonisolated class EttLogParser {
     private var currentOpponentHand: DominantHand?
     /// Cache mapping opponent usernames to detected dominant hands.
     private var opponentHandsByName: [String: DominantHand] = [:]
+    /// Majority-vote counts `(leftHandCount, rightHandCount)` per player username from trackable prefabs.
+    private var playerHandVotesByName: [String: (Int, Int)] = [:]
 
     /// Live rally hit streak counter.
     private var currentRallyStreak: Int = 0
@@ -116,6 +118,90 @@ final nonisolated class EttLogParser {
     private var myCollPos: Vec3?
     /// Collision type (`HitA`/`HitB`/etc.) parsed from `MyCollision:`.
     private var myCollType: String?
+
+    /// Multi-line accumulator for `YourCollision:` blocks (doubles hits from partner & opponents).
+    private var inYourCollision: Bool = false
+    private var yourCollElapsedMs: Int64 = -1
+    private var yourCollFrame: Int64 = -1
+    private var yourCollWallTimeMs: Int64 = 0
+    private var yourCollPos: Vec3?
+    private var yourCollType: String?
+
+    /// Latest MPMatch received hit physics vectors buffered for pairing with `YourCollision:` in doubles.
+    private var pendingMpRecvElapsedMs: Int64 = -1
+    private var pendingMpRecvFrame: Int64 = -1
+    private var pendingMpRecvPos: Vec3?
+    private var pendingMpRecvVel: Vec3?
+    private var pendingMpRecvRRate: Vec3?
+
+    /// Player roster metadata tracked during a custom-room doubles match.
+    private struct DoublesPlayerMeta {
+        /// ETT user ID.
+        let playerId: String
+        /// Player display username.
+        let playerName: String
+        /// Optional ELO rating string.
+        let elo: String?
+        /// Role relative to the local player.
+        let role: DoublesPlayerRole
+        /// True when seated in Primary (`HitA`/`HitB`); false for Secondary (`HitA2`/`HitB2`).
+        let isPrimarySeat: Bool
+        /// True when on the local player's team.
+        let isLocalTeam: Bool
+    }
+
+    /// True while inside a `Match_MP` game state block.
+    private var inMatchMpState: Bool = false
+    /// Wall-clock start timestamp for the current `Match_MP` session.
+    private var doublesSessionStartMs: Int64 = 0
+    /// Synthetic unique match ID for the active non-spectator doubles match.
+    private var doublesActiveMatchId: String?
+    /// True when the local player is spectating the active doubles session.
+    private var doublesIsSpectator: Bool = false
+    /// Best-of set count reported by doubles snapshots.
+    private var doublesBestOf: Int?
+    /// Ranked flag reported by doubles snapshots.
+    private var doublesIsRanked: Bool = false
+    /// True if a forfeit marker was logged during the doubles session.
+    private var doublesSawForfeit: Bool = false
+    /// Winner user ID reported by doubles snapshots.
+    private var doublesWinnerId: String?
+    /// Roster metadata keyed by player ID.
+    private var doublesPlayersMeta: [String: DoublesPlayerMeta] = [:]
+    /// Ordered player IDs matching snapshot seat layout.
+    private var doublesPlayersOrder: [String] = []
+    /// Live seat (`SideA1`..`SideB2`) to player ID mapping.
+    private var doublesSeatToPlayerId: [String: String] = [:]
+    /// Latest server ID from `Setting Doubles Server`.
+    private var doublesCurrentServerId: String?
+    /// Latest receiver ID from `Setting Doubles Server`.
+    private var doublesCurrentReceiverId: String?
+    /// Server ID latched at the start of the active point.
+    private var doublesPointServerId: String?
+    /// Receiver ID latched at the start of the active point.
+    private var doublesPointReceiverId: String?
+    /// Buffered classified shots for the active doubles point keyed by player ID.
+    private var doublesPointShots: [String: [ClassifiedShot]] = [:]
+    /// Buffered hit counts for the active doubles point keyed by player ID.
+    private var doublesPointHitCounts: [String: Int] = [:]
+    /// Player ID of the latest doubles shot for same-frame `PostServiceHit` serve promotion.
+    private var lastDoublesHitPlayerId: String?
+    /// Elapsed ms of the latest doubles shot.
+    private var lastDoublesHitElapsedMs: Int64 = -1
+    /// Frame index of the latest doubles shot.
+    private var lastDoublesHitFrame: Int64 = -1
+    /// Current set score on table Side A from `updating gameScore`.
+    private var doublesScoreA: Int = 0
+    /// Current set score on table Side B from `updating gameScore`.
+    private var doublesScoreB: Int = 0
+    /// Completed sets reconstructed from `updating gameScore`, normalized `(local, opp)`.
+    private var doublesCompletedSets: [(Int, Int)] = []
+    /// Latest non-empty score summary parsed from doubles Snapshot `RoundScores`.
+    private var doublesSnapshotScore: ParsedMatchScore?
+    /// Synthetic match IDs already finalized upon leaving `Match_MP`.
+    private var doublesFinalizedMatchIds: Set<String> = []
+    /// Latest IsDoubles snapshot seen right before transitioning to `Match_MP`.
+    private var pendingPreMatchDoublesSnapshot: (Int64, String)?
 
     /// Elapsed ms of the last local shot emitted from `MyCollision:` to deduplicate MP echo lines.
     private var lastEmittedMyCollElapsedMs: Int64 = -1
@@ -261,6 +347,16 @@ final nonisolated class EttLogParser {
         var startedAtMs: Int64
         /// Match end time in epoch ms.
         var endedAtMs: Int64
+        /// True when this batch represents a 4-player doubles match.
+        var isDoubles: Bool = false
+        /// Best-of set count reported by match snapshots.
+        var bestOf: Int?
+        /// True when the match ended incomplete or forfeited.
+        var isIncomplete: Bool = false
+        /// Per-player doubles stats deltas keyed by player ID.
+        var doublesPlayersDelta: [String: DoublesPlayerStats] = [:]
+        /// Ordered player IDs for deterministic serialization.
+        var doublesPlayersOrder: [String] = []
         /// Local player shot delta.
         var statsDelta: SessionStats = .init()
         /// Point-outcome delta.
@@ -317,7 +413,21 @@ final nonisolated class EttLogParser {
     }
 
     /// Shots collected in the current chunk after the watermark.
+    /// Buffered doubles shot awaiting aggregation in `drainOutput()`.
+    private struct DoublesBatchShotRecord {
+        /// Synthetic doubles match ID.
+        let matchId: String
+        /// Player ID of the hitter.
+        let playerId: String
+        /// Timestamp in epoch ms.
+        let wallTimeMs: Int64
+        /// Classified shot (mutable for same-frame serve upgrade).
+        var shot: ClassifiedShot
+    }
+
     private var batchShots: [BatchShotRecord] = []
+    /// Buffered doubles shots keyed by player so `PostServiceHit` can upgrade serves before drain.
+    private var batchDoublesShots: [DoublesBatchShotRecord] = []
     /// Completed free-practice rally lengths `(buckets, shotCount)` in the current chunk.
     private var batchFreePracticeRallies: [(TimeBuckets, Int)] = []
     /// Match accumulators keyed by match ID for the current chunk.
@@ -383,7 +493,7 @@ final nonisolated class EttLogParser {
         }
         if line.isEmpty { return }
 
-        // Step 2: Handle multi-line MyCollision indented fields or close the block on the next non-indented line.
+        // Step 2: Handle multi-line MyCollision / YourCollision indented fields or close open blocks.
         if inMyCollision && (line.hasPrefix("\t") || line.hasPrefix(" ")) {
             parseMyCollisionField(line.trimmingCharacters(in: .whitespaces))
             return
@@ -391,8 +501,15 @@ final nonisolated class EttLogParser {
             finalizeMyCollision()
         }
 
+        if inYourCollision && (line.hasPrefix("\t") || line.hasPrefix(" ")) {
+            parseYourCollisionField(line.trimmingCharacters(in: .whitespaces))
+            return
+        } else if inYourCollision {
+            finalizeYourCollision()
+        }
+
         // Step 3: Close stale free-practice rallies before filtering irrelevant log lines.
-        if activeMatchId == nil, inFreePracticeRally, line.hasPrefix("["), let idlePrefix = parsePrefix(line) {
+        if activeMatchId == nil, !inMatchMpState, inFreePracticeRally, line.hasPrefix("["), let idlePrefix = parsePrefix(line) {
             checkFreePracticeIdleTimeout(wallTimeMs: idlePrefix.wallTimeMs, elapsedMs: idlePrefix.elapsedMs)
         }
 
@@ -428,13 +545,33 @@ final nonisolated class EttLogParser {
             }
         } else if line.contains("[Info]Closed file at") {
             confirmPendingLocalPointResponse(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark, force: true)
+            finalizeDoublesMatch(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            inMatchMpState = false
             closeFreePracticeRally(afterWatermark: afterWatermark)
             closedFileSeen = true
         } else if line.contains("[Info][MIRROR]:") || line.contains("MirrorSpace") || line.contains("MirrorPongManager") {
             inMirrorPractice = true
         } else if line.contains("GAME STATE PREV"), line.contains("CURRENT ") {
+            let prevState = Self.substringBefore(Self.substringAfter(line, "GAME STATE PREV "), " CURRENT ").trimmingCharacters(in: .whitespaces)
             let tail = Self.substringAfter(line, "CURRENT ").trimmingCharacters(in: .whitespaces)
             let currentState = tail.split(separator: " ").first.map(String.init) ?? ""
+            if prevState == "Match_MP", currentState != "Match_MP" {
+                finalizeDoublesMatch(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                inMatchMpState = false
+                doublesSessionStartMs = 0
+            }
+            if currentState == "Match_MP" {
+                if !inMatchMpState {
+                    inMatchMpState = true
+                    doublesSessionStartMs = wallTimeMs
+                    resetDoublesSessionState()
+                    if let pending = pendingPreMatchDoublesSnapshot, abs(wallTimeMs - pending.0) <= 5000 {
+                        parseDoublesSnapshot(line: pending.1, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                    }
+                    pendingPreMatchDoublesSnapshot = nil
+                }
+                closeFreePracticeRally(afterWatermark: afterWatermark)
+            }
             inSoloBallMachine = currentState == "ballMachine"
             inEchoMachine = currentState == "echoMachine"
             if !inEchoMachine {
@@ -513,7 +650,7 @@ final nonisolated class EttLogParser {
             }
         } else if line.contains("MoveUserIntoPosition(") {
             let afterMarker = Self.substringAfter(line, "MoveUserIntoPosition(")
-            let sideArg = Self.substringBefore(afterMarker, ")").trimmingCharacters(in: .whitespaces)
+            let sideArg = Self.substringBefore(Self.substringBefore(afterMarker, ")"), ",").trimmingCharacters(in: .whitespaces)
             switch sideArg {
             case "TableSideA": tableSide = .sideA
             case "TableSideB": tableSide = .sideB
@@ -526,8 +663,28 @@ final nonisolated class EttLogParser {
             }
         } else if line.contains("Model(") {
             detectOpponentHandFromTrackable(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
-        } else if line.contains("Snapshot reads"), line.contains("\"RoundScores\"") {
-            parseSnapshotRoundScores(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+        } else if line.contains("Snapshot reads") || line.contains("FullSnapshot reads"), line.contains("\"RoundScores\"") {
+            if line.range(of: "\"IsDoubles\":\"true\"", options: .caseInsensitive) != nil ||
+                line.range(of: "\"IsDoubles\": \"true\"", options: .caseInsensitive) != nil
+            {
+                if inMatchMpState {
+                    parseDoublesSnapshot(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+                } else {
+                    pendingPreMatchDoublesSnapshot = (wallTimeMs, line)
+                }
+            } else {
+                parseSnapshotRoundScores(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            }
+        } else if line.contains("Setting Doubles Server") {
+            parseDoublesServerLine(line: line)
+        } else if line.contains("updating gameScore side ") {
+            if doublesActiveMatchId != nil, !doublesIsSpectator {
+                parseDoublesGameScoreLine(line: line, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            }
+        } else if line.contains("recieved forfeit") || line.contains("received forfeit") {
+            if doublesActiveMatchId != nil, !doublesIsSpectator {
+                doublesSawForfeit = true
+            }
         } else if line.contains("[GameLogic]Changing [gameLogicHeld] from [False] to [True]") {
             gameLogicHeld = true
         } else if line.contains("[GameLogic]Changing [gameLogicHeld] from [True] to [False]") {
@@ -597,34 +754,42 @@ final nonisolated class EttLogParser {
             }
 
             if gameState == .postServiceHit {
-                let localSameFrame = (lastLocalShotFrame == frame && frame >= 0) ||
-                    (lastLocalShotElapsedMs >= 0 && abs(lastLocalShotElapsedMs - elapsedMs) <= 25)
-                let oppSameFrame = (lastOppShotFrame == frame && frame >= 0) ||
-                    (lastOppShotElapsedMs >= 0 && abs(lastOppShotElapsedMs - elapsedMs) <= 25)
+                if doublesActiveMatchId != nil, !doublesIsSpectator {
+                    let sameFrame = (lastDoublesHitFrame == frame && frame >= 0) ||
+                        (lastDoublesHitElapsedMs >= 0 && abs(lastDoublesHitElapsedMs - elapsedMs) <= 25)
+                    if sameFrame {
+                        upgradeLatestDoublesShotToServe(afterWatermark: afterWatermark)
+                    }
+                } else {
+                    let localSameFrame = (lastLocalShotFrame == frame && frame >= 0) ||
+                        (lastLocalShotElapsedMs >= 0 && abs(lastLocalShotElapsedMs - elapsedMs) <= 25)
+                    let oppSameFrame = (lastOppShotFrame == frame && frame >= 0) ||
+                        (lastOppShotElapsedMs >= 0 && abs(lastOppShotElapsedMs - elapsedMs) <= 25)
 
-                if localSameFrame, lastHitter == .local || !oppSameFrame {
-                    currentPointRole = .serve
-                    upgradeLatestShotToServe(isLocal: true, afterWatermark: afterWatermark)
-                    if pointLocalShots.count > 1, let serveShot = pointLocalShots.last {
-                        pointLocalShots = [serveShot]
-                    }
-                    pointLocalHitCount = max(pointLocalShots.count, 1)
-                    pointOpponentShots.removeAll()
-                    pointOpponentHitCount = 0
-                    if activeMatchId == nil, !inFreePracticeRally {
-                        startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
-                        if afterWatermark {
-                            freePracticeRallyShots = 1
-                            lastFreePracticeHitter = .local
-                            lastFreePracticeActivityElapsedMs = elapsedMs
-                            lastFreePracticeActivityWallTimeMs = wallTimeMs
+                    if localSameFrame, lastHitter == .local || !oppSameFrame {
+                        currentPointRole = .serve
+                        upgradeLatestShotToServe(isLocal: true, afterWatermark: afterWatermark)
+                        if pointLocalShots.count > 1, let serveShot = pointLocalShots.last {
+                            pointLocalShots = [serveShot]
                         }
+                        pointLocalHitCount = max(pointLocalShots.count, 1)
+                        pointOpponentShots.removeAll()
+                        pointOpponentHitCount = 0
+                        if activeMatchId == nil, !inFreePracticeRally {
+                            startFreePracticeRally(wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, afterWatermark: afterWatermark)
+                            if afterWatermark {
+                                freePracticeRallyShots = 1
+                                lastFreePracticeHitter = .local
+                                lastFreePracticeActivityElapsedMs = elapsedMs
+                                lastFreePracticeActivityWallTimeMs = wallTimeMs
+                            }
+                        }
+                    } else if oppSameFrame, lastHitter == .opponent {
+                        if pointLocalShots.isEmpty, pointLocalHitCount == 0 {
+                            currentPointRole = .receive
+                        }
+                        upgradeLatestShotToServe(isLocal: false, afterWatermark: afterWatermark)
                     }
-                } else if oppSameFrame, lastHitter == .opponent {
-                    if pointLocalShots.isEmpty, pointLocalHitCount == 0 {
-                        currentPointRole = .receive
-                    }
-                    upgradeLatestShotToServe(isLocal: false, afterWatermark: afterWatermark)
                 }
             }
 
@@ -668,7 +833,21 @@ final nonisolated class EttLogParser {
             myCollWallTimeMs = wallTimeMs
             myCollPos = nil
             myCollType = nil
+        } else if line.contains("[GameLogic]"), line.contains(": YourCollision:") {
+            inYourCollision = true
+            yourCollElapsedMs = elapsedMs
+            yourCollFrame = frame
+            yourCollWallTimeMs = wallTimeMs
+            yourCollPos = nil
+            yourCollType = nil
         } else if line.contains("[MPMatch]Sending ball toss to opponent:") {
+            if doublesActiveMatchId != nil {
+                if !doublesIsSpectator, doublesPointServerId == nil {
+                    doublesPointServerId = doublesCurrentServerId
+                    doublesPointReceiverId = doublesCurrentReceiverId
+                }
+                return
+            }
             let tossPos = Self.extractParenVec(line, marker: "p:(") ?? Self.extractParenVec(line, marker: "pos:(")
             let tossVel = Self.extractParenVec(line, marker: "v:(") ?? Self.extractParenVec(line, marker: "vel:(")
             if !handlePossibleBallMachineToss(pos: tossPos, vel: tossVel, elapsedMs: elapsedMs, afterWatermark: afterWatermark),
@@ -689,6 +868,13 @@ final nonisolated class EttLogParser {
                 }
             }
         } else if line.contains("[MPMatch]Received ball toss from opponent:") {
+            if doublesActiveMatchId != nil {
+                if !doublesIsSpectator, doublesPointServerId == nil {
+                    doublesPointServerId = doublesCurrentServerId
+                    doublesPointReceiverId = doublesCurrentReceiverId
+                }
+                return
+            }
             if let tossVel = Self.extractParenVec(line, marker: "vel:(") ?? Self.extractParenVec(line, marker: "v:("),
                tossVel.y > 0.5
             {
@@ -707,10 +893,20 @@ final nonisolated class EttLogParser {
                 }
             }
         } else if line.contains("[MPMatch]Sending ball hit to opponent:") {
+            if doublesActiveMatchId != nil || doublesIsSpectator { return }
             handleMpSendingHit(line: line, wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame, afterWatermark: afterWatermark)
         } else if line.contains("[MPMatch]Received ball hit from opponent:") {
+            if let recvVecs = Self.parseMpReceiveVectors(line) {
+                pendingMpRecvElapsedMs = elapsedMs
+                pendingMpRecvFrame = frame
+                pendingMpRecvPos = recvVecs.0
+                pendingMpRecvVel = recvVecs.1
+                pendingMpRecvRRate = recvVecs.2
+            }
+            if doublesActiveMatchId != nil || doublesIsSpectator { return }
             handleMpReceivingHit(line: line, wallTimeMs: wallTimeMs, elapsedMs: elapsedMs, frame: frame, afterWatermark: afterWatermark)
         } else if line.contains("[GameLogic]Remote Response:") {
+            if doublesActiveMatchId != nil || doublesIsSpectator { return }
             var resp = Self.substringAfter(line, "Response:").trimmingCharacters(in: .whitespaces)
             if resp.hasPrefix("PongGameResponse_") {
                 resp.removeFirst("PongGameResponse_".count)
@@ -720,6 +916,7 @@ final nonisolated class EttLogParser {
                 finalizePointFromResponse(resp: resp, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
             }
         } else if line.contains("[GameLogic]Local Response:") {
+            if doublesActiveMatchId != nil || doublesIsSpectator { return }
             var resp = Self.substringAfter(line, "Response:").trimmingCharacters(in: .whitespaces)
             if resp.hasPrefix("PongGameResponse_") {
                 resp.removeFirst("PongGameResponse_".count)
@@ -740,8 +937,14 @@ final nonisolated class EttLogParser {
         if inMyCollision {
             finalizeMyCollision()
         }
+        if inYourCollision {
+            finalizeYourCollision()
+        }
         let drainAfterWatermark = isAfterWatermark(wallTimeMs: lastWallTimeMs, elapsedMs: lastElapsedMs, frame: lastFrame)
         confirmPendingLocalPointResponse(wallTimeMs: lastWallTimeMs, afterWatermark: drainAfterWatermark, force: false)
+        if doublesActiveMatchId != nil, !doublesIsSpectator {
+            syncDoublesBatchMetadata(wallTimeMs: lastWallTimeMs, afterWatermark: drainAfterWatermark)
+        }
 
         var freePracticeByDate: [String: FreePracticeDayDelta] = [:]
         var freePracticeOrder: [String] = []
@@ -790,10 +993,39 @@ final nonisolated class EttLogParser {
             )
         }
 
+        // Step 3b: Fold buffered doubles shots into per-player deltas and mirrored top-level stats.
+        for record in batchDoublesShots {
+            let batch = getOrCreateMatchBatch(matchId: record.matchId, timestampMs: record.wallTimeMs)
+            batch.endedAtMs = max(batch.endedAtMs, record.wallTimeMs)
+            guard let player = batch.doublesPlayersDelta[record.playerId] else { continue }
+            batch.doublesPlayersDelta[record.playerId] = DoublesPlayerStats(
+                playerId: player.playerId,
+                playerName: player.playerName,
+                elo: player.elo,
+                hand: player.hand,
+                role: player.role,
+                stats: player.stats.withShot(record.shot),
+                pointWins: player.pointWins,
+                shotWins: player.shotWins
+            )
+            switch player.role {
+            case .local:
+                localShotCount += 1
+                batch.statsDelta = batch.statsDelta.withShot(record.shot)
+            case .opponent1, .opponent2:
+                batch.opponentStatsDelta = batch.opponentStatsDelta.withShot(record.shot)
+            case .partner:
+                break
+            }
+        }
+
         // Step 4: Materialize ordered delta arrays and clear transient batch buffers.
         let freePracticeDeltas = freePracticeOrder.compactMap { freePracticeByDate[$0] }
         let matchUpdates = batchMatchOrder.compactMap { id -> MatchBatchUpdate? in
             guard let mb = batchMatches[id] else { return nil }
+            let playersDelta = mb.doublesPlayersOrder
+                .compactMap { mb.doublesPlayersDelta[$0] }
+                .sorted { $0.role.sortOrder < $1.role.sortOrder }
             return MatchBatchUpdate(
                 matchId: mb.matchId,
                 localDate: mb.localDate,
@@ -810,6 +1042,10 @@ final nonisolated class EttLogParser {
                 hasSnapshotRoundScores: mb.hasSnapshotRoundScores,
                 startedAtMs: mb.startedAtMs,
                 endedAtMs: mb.endedAtMs,
+                isDoubles: mb.isDoubles,
+                bestOf: mb.bestOf,
+                isIncomplete: mb.isIncomplete,
+                doublesPlayersDelta: playersDelta,
                 statsDelta: mb.statsDelta,
                 pointWinsDelta: mb.pointWinsDelta,
                 shotWinsDelta: mb.shotWinsDelta,
@@ -840,6 +1076,7 @@ final nonisolated class EttLogParser {
         )
 
         batchShots.removeAll()
+        batchDoublesShots.removeAll()
         batchFreePracticeRallies.removeAll()
         batchMatches.removeAll()
         batchMatchOrder.removeAll()
@@ -973,18 +1210,37 @@ final nonisolated class EttLogParser {
               closeParen > line.index(after: openParen)
         else { return }
 
-        // Step 2: Ignore clones and the local user, then cache and attach to the active match batch.
+        // Step 2: Ignore clones and the local user, update majority vote, and attach to the active match batch.
         let owner = String(line[line.index(after: openParen) ..< closeParen]).trimmingCharacters(in: .whitespaces)
         if owner.isEmpty || owner == "Clone" || owner == localPlayerName { return }
 
-        opponentHandsByName[owner] = detectedOppHand
+        let prevVotes = playerHandVotesByName[owner] ?? (0, 0)
+        let updatedVotes = detectedOppHand == .left
+            ? (prevVotes.0 + 1, prevVotes.1)
+            : (prevVotes.0, prevVotes.1 + 1)
+        playerHandVotesByName[owner] = updatedVotes
+        let resolvedHand: DominantHand
+        if updatedVotes.0 > updatedVotes.1 {
+            resolvedHand = .left
+        } else if updatedVotes.1 > updatedVotes.0 {
+            resolvedHand = .right
+        } else {
+            resolvedHand = detectedOppHand
+        }
+
+        opponentHandsByName[owner] = resolvedHand
         if owner == currentOpponent {
-            currentOpponentHand = detectedOppHand
+            currentOpponentHand = resolvedHand
             if afterWatermark, let matchId = activeMatchId {
                 let batch = getOrCreateMatchBatch(matchId: matchId, timestampMs: wallTimeMs)
-                batch.opponentHand = detectedOppHand.rawValue
+                batch.opponentHand = resolvedHand.rawValue
             }
         }
+    }
+
+    /// Resolves a player's dominant hand via majority trackable votes, defaulting to right-handed.
+    private func resolvePlayerHand(_ playerName: String) -> DominantHand {
+        opponentHandsByName[playerName] ?? .right
     }
 
     /// Parses authoritative Snapshot RoundScores JSON and reconciles single-point score deltas.
@@ -1096,11 +1352,626 @@ final nonisolated class EttLogParser {
         }
     }
 
+    /// Parses one indented field line inside a multi-line `YourCollision:` log block.
+    private func parseYourCollisionField(_ trimmed: String) {
+        if trimmed.hasPrefix("position:") {
+            yourCollPos = Self.parseVec3(Self.substringAfter(trimmed, "position:"))
+        } else if trimmed.hasPrefix("pongGameCollisionType:") {
+            yourCollType = Self.substringAfter(trimmed, "pongGameCollisionType:").trimmingCharacters(in: .whitespaces)
+            finalizeYourCollision()
+        }
+    }
+
+    /// Attributes a local player's `MyCollision:` hit during an active custom-room doubles match.
+    private func handleDoublesMyCollision(collType: String) {
+        guard let matchId = doublesActiveMatchId, let pos = myCollPos else { return }
+        let hasMatchingPost = (pendingPostFrame == myCollFrame && myCollFrame >= 0) ||
+            (pendingPostElapsedMs >= 0 && abs(pendingPostElapsedMs - myCollElapsedMs) <= 25)
+        guard hasMatchingPost, let vel = pendingPostVel, let rRate = pendingPostRRate else { return }
+        guard let localId = localPlayerId ?? doublesPlayersMeta.values.first(where: { $0.role == .local })?.playerId else { return }
+
+        let hitSide: TableSide = collType.hasPrefix("HitA") ? .sideA : .sideB
+        let afterWatermark = isAfterWatermark(wallTimeMs: myCollWallTimeMs, elapsedMs: myCollElapsedMs, frame: myCollFrame)
+        let isFirstHit = doublesPointHitCounts.isEmpty
+        if isFirstHit, doublesPointServerId == nil {
+            doublesPointServerId = doublesCurrentServerId
+            doublesPointReceiverId = doublesCurrentReceiverId
+        }
+        let shotGameState: GameState = isFirstHit ? gameState : .postBounce
+        let classified = StrokeClassifier.classify(
+            pos: pos,
+            vel: vel,
+            rRateDegPerSec: rRate,
+            tableSide: hitSide,
+            dominantHand: detectedHand ?? .right,
+            gameState: shotGameState,
+            deadzoneMeters: StrokeClassifier.defaultDeadzoneMeters
+        )
+        doublesPointHitCounts[localId, default: 0] += 1
+        lastDoublesHitPlayerId = localId
+        lastDoublesHitElapsedMs = myCollElapsedMs
+        lastDoublesHitFrame = myCollFrame
+        if let classified {
+            doublesPointShots[localId, default: []].append(classified)
+            if afterWatermark {
+                ensureDoublesBatchPlayers(matchId: matchId, wallTimeMs: myCollWallTimeMs)
+                batchDoublesShots.append(
+                    DoublesBatchShotRecord(
+                        matchId: matchId,
+                        playerId: localId,
+                        wallTimeMs: myCollWallTimeMs,
+                        shot: classified
+                    )
+                )
+                currentRallyStreak = classified.isServe ? 1 : currentRallyStreak + 1
+                if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
+            }
+        }
+    }
+
+    /// Completes a `YourCollision:` block during a doubles match and attributes the hit to partner or opponent.
+    private func finalizeYourCollision() {
+        inYourCollision = false
+        guard let matchId = doublesActiveMatchId, !doublesIsSpectator else { return }
+        guard let collType = yourCollType, collType.hasPrefix("Hit") else { return }
+        let hasMatchingRecv = (pendingMpRecvFrame == yourCollFrame && yourCollFrame >= 0) ||
+            (pendingMpRecvElapsedMs >= 0 && abs(pendingMpRecvElapsedMs - yourCollElapsedMs) <= 25)
+        guard hasMatchingRecv,
+              let pos = pendingMpRecvPos ?? yourCollPos,
+              let vel = pendingMpRecvVel,
+              let rRate = pendingMpRecvRRate
+        else { return }
+
+        let horizSpeed = Float(hypot(Double(vel.x), Double(vel.z)))
+        if pos.y < 0.20 || vel.magnitude() < 0.2 || horizSpeed < 0.10 { return }
+
+        let hitSide: TableSide = collType.hasPrefix("HitA") ? .sideA : .sideB
+        let isPrimarySeat = !collType.hasSuffix("2")
+        let seatKey: String
+        switch collType {
+        case "HitA": seatKey = "SideA1"
+        case "HitA2": seatKey = "SideA2"
+        case "HitB": seatKey = "SideB1"
+        case "HitB2": seatKey = "SideB2"
+        default: return
+        }
+        let resolvedMeta: DoublesPlayerMeta? = if let mappedId = doublesSeatToPlayerId[seatKey], let meta = doublesPlayersMeta[mappedId] {
+            meta
+        } else {
+            doublesPlayersMeta.values.first {
+                $0.role != .local &&
+                    $0.isLocalTeam == (hitSide == tableSide) &&
+                    $0.isPrimarySeat == isPrimarySeat
+            }
+        }
+        guard let meta = resolvedMeta else { return }
+
+        let isFirstHit = doublesPointHitCounts.isEmpty
+        if isFirstHit, doublesPointServerId == nil {
+            doublesPointServerId = doublesCurrentServerId
+            doublesPointReceiverId = doublesCurrentReceiverId
+        }
+        let shotGameState: GameState = isFirstHit ? gameState : .postBounce
+        let classified = StrokeClassifier.classify(
+            pos: pos,
+            vel: vel,
+            rRateDegPerSec: rRate,
+            tableSide: hitSide,
+            dominantHand: resolvePlayerHand(meta.playerName),
+            gameState: shotGameState,
+            deadzoneMeters: StrokeClassifier.defaultDeadzoneMeters
+        )
+        doublesPointHitCounts[meta.playerId, default: 0] += 1
+        lastDoublesHitPlayerId = meta.playerId
+        lastDoublesHitElapsedMs = yourCollElapsedMs
+        lastDoublesHitFrame = yourCollFrame
+        let afterWatermark = isAfterWatermark(wallTimeMs: yourCollWallTimeMs, elapsedMs: yourCollElapsedMs, frame: yourCollFrame)
+        if let classified {
+            doublesPointShots[meta.playerId, default: []].append(classified)
+            if afterWatermark {
+                ensureDoublesBatchPlayers(matchId: matchId, wallTimeMs: yourCollWallTimeMs)
+                batchDoublesShots.append(
+                    DoublesBatchShotRecord(
+                        matchId: matchId,
+                        playerId: meta.playerId,
+                        wallTimeMs: yourCollWallTimeMs,
+                        shot: classified
+                    )
+                )
+                currentRallyStreak = classified.isServe ? 1 : currentRallyStreak + 1
+                if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
+            }
+        }
+    }
+
+    /// Promotes the latest doubles shot to a serve when `PostServiceHit` arrives on the same frame.
+    private func upgradeLatestDoublesShotToServe(afterWatermark: Bool) {
+        guard let pid = lastDoublesHitPlayerId else { return }
+        if var list = doublesPointShots[pid], let last = list.last, !last.isServe {
+            list[list.count - 1] = last.asServe()
+            doublesPointShots[pid] = list
+        }
+        if afterWatermark,
+           let idx = batchDoublesShots.lastIndex(where: { $0.matchId == doublesActiveMatchId && $0.playerId == pid }),
+           !batchDoublesShots[idx].shot.isServe
+        {
+            batchDoublesShots[idx].shot = batchDoublesShots[idx].shot.asServe()
+            currentRallyStreak = 1
+            if currentRallyStreak > bestRallyStreak { bestRallyStreak = currentRallyStreak }
+        }
+    }
+
+    /// Resets per-session doubles tracking state when entering a new `Match_MP` block.
+    private func resetDoublesSessionState() {
+        doublesActiveMatchId = nil
+        doublesIsSpectator = false
+        doublesBestOf = nil
+        doublesIsRanked = false
+        doublesSawForfeit = false
+        doublesWinnerId = nil
+        doublesPlayersMeta.removeAll()
+        doublesPlayersOrder.removeAll()
+        doublesSeatToPlayerId.removeAll()
+        doublesCurrentServerId = nil
+        doublesCurrentReceiverId = nil
+        doublesPointServerId = nil
+        doublesPointReceiverId = nil
+        doublesPointShots.removeAll()
+        doublesPointHitCounts.removeAll()
+        lastDoublesHitPlayerId = nil
+        lastDoublesHitElapsedMs = -1
+        lastDoublesHitFrame = -1
+        doublesScoreA = 0
+        doublesScoreB = 0
+        doublesCompletedSets.removeAll()
+        doublesSnapshotScore = nil
+    }
+
+    /// Parses a custom-room doubles Snapshot payload, skipping spectator matches and building the 4-player roster.
+    private func parseDoublesSnapshot(line: String, wallTimeMs: Int64, afterWatermark: Bool) {
+        guard let jsonStart = line.firstIndex(of: "{") else { return }
+        let jsonStr = String(line[jsonStart...])
+        guard let data = jsonStr.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let priIds = obj["PlayerIds"] as? [Any],
+              let secIds = obj["SecondaryPlayerIds"] as? [Any],
+              priIds.count >= 2, secIds.count >= 2
+        else { return }
+
+        let priNames = (obj["PlayerNames"] as? [Any]) ?? []
+        let priElos = (obj["PlayerELOs"] as? [Any]) ?? []
+        let secNames = (obj["SecondaryPlayerNames"] as? [Any]) ?? []
+        let secElos = (obj["SecondaryPlayerELOs"] as? [Any]) ?? []
+
+        // Step 1: Locate local player across Primary and Secondary arrays.
+        var localIsSecondary = false
+        var localIdx = -1
+        for i in 0 ..< priIds.count {
+            let id = Self.anyString(priIds[i]) ?? ""
+            let name = i < priNames.count ? (Self.anyString(priNames[i]) ?? "") : ""
+            if (localPlayerId != nil && id == localPlayerId) || (localPlayerName != nil && name == localPlayerName) {
+                localIdx = i
+                localIsSecondary = false
+                break
+            }
+        }
+        if localIdx < 0 {
+            for i in 0 ..< secIds.count {
+                let id = Self.anyString(secIds[i]) ?? ""
+                let name = i < secNames.count ? (Self.anyString(secNames[i]) ?? "") : ""
+                if (localPlayerId != nil && id == localPlayerId) || (localPlayerName != nil && name == localPlayerName) {
+                    localIdx = i
+                    localIsSecondary = true
+                    break
+                }
+            }
+        }
+
+        // Step 2: Skip spectator matches completely when the local player is absent from all 4 seats.
+        let knowsLocal = localPlayerId != nil || localPlayerName != nil
+        if knowsLocal, localIdx < 0 {
+            doublesIsSpectator = true
+            doublesActiveMatchId = nil
+            return
+        }
+        if localIdx < 0 {
+            if tableSide == .spectator {
+                doublesIsSpectator = true
+                doublesActiveMatchId = nil
+                return
+            }
+            localIdx = 0
+        }
+
+        let oppIdx = localIdx == 0 ? 1 : 0
+        let allIdsSorted = [
+            Self.anyString(priIds[0]) ?? "",
+            Self.anyString(priIds[1]) ?? "",
+            Self.anyString(secIds[0]) ?? "",
+            Self.anyString(secIds[1]) ?? ""
+        ].sorted().joined(separator: "_")
+        if doublesSessionStartMs <= 0 {
+            doublesSessionStartMs = wallTimeMs
+        }
+        let matchId = doublesActiveMatchId ?? "doubles_\(doublesSessionStartMs)_\(allIdsSorted)"
+        doublesActiveMatchId = matchId
+        doublesIsSpectator = false
+        if matchStartTimes[matchId] == nil {
+            matchStartTimes[matchId] = doublesSessionStartMs
+        }
+
+        doublesBestOf = Self.jsonInt(obj, "BestOf") ?? doublesBestOf
+        doublesIsRanked = (Self.jsonString(obj, "Ranked") ?? "").caseInsensitiveCompare("True") == .orderedSame
+        if let rawWinner = Self.jsonString(obj, "MatchWinner")?.trimmingCharacters(in: .whitespaces), !rawWinner.isEmpty, rawWinner != "0" {
+            doublesWinnerId = rawWinner
+        }
+
+        // Step 3: Populate 4-player roster metadata once per match session.
+        if doublesPlayersMeta.isEmpty {
+            func strAt(_ arr: [Any], _ idx: Int) -> String? {
+                guard idx < arr.count else { return nil }
+                guard let s = Self.anyString(arr[idx]), !s.isEmpty, s != "null" else { return nil }
+                return s
+            }
+            let metas: [DoublesPlayerMeta] = [
+                DoublesPlayerMeta(
+                    playerId: strAt(priIds, 0) ?? "0",
+                    playerName: strAt(priNames, 0) ?? "Player 1",
+                    elo: strAt(priElos, 0),
+                    role: localIdx == 0 ? (!localIsSecondary ? .local : .partner) : .opponent1,
+                    isPrimarySeat: true,
+                    isLocalTeam: localIdx == 0
+                ),
+                DoublesPlayerMeta(
+                    playerId: strAt(priIds, 1) ?? "1",
+                    playerName: strAt(priNames, 1) ?? "Player 2",
+                    elo: strAt(priElos, 1),
+                    role: localIdx == 1 ? (!localIsSecondary ? .local : .partner) : .opponent1,
+                    isPrimarySeat: true,
+                    isLocalTeam: localIdx == 1
+                ),
+                DoublesPlayerMeta(
+                    playerId: strAt(secIds, 0) ?? "2",
+                    playerName: strAt(secNames, 0) ?? "Player 3",
+                    elo: strAt(secElos, 0),
+                    role: localIdx == 0 ? (localIsSecondary ? .local : .partner) : .opponent2,
+                    isPrimarySeat: false,
+                    isLocalTeam: localIdx == 0
+                ),
+                DoublesPlayerMeta(
+                    playerId: strAt(secIds, 1) ?? "3",
+                    playerName: strAt(secNames, 1) ?? "Player 4",
+                    elo: strAt(secElos, 1),
+                    role: localIdx == 1 ? (localIsSecondary ? .local : .partner) : .opponent2,
+                    isPrimarySeat: false,
+                    isLocalTeam: localIdx == 1
+                )
+            ]
+            for m in metas {
+                doublesPlayersMeta[m.playerId] = m
+                doublesPlayersOrder.append(m.playerId)
+            }
+        }
+
+        if let curSrv = Self.jsonString(obj, "CurrentServer")?.trimmingCharacters(in: .whitespaces),
+           !curSrv.isEmpty, curSrv != "0", doublesCurrentServerId == nil
+        {
+            doublesCurrentServerId = curSrv
+        }
+        if let curRcv = Self.jsonString(obj, "CurrentReceiver")?.trimmingCharacters(in: .whitespaces),
+           !curRcv.isEmpty, curRcv != "0", doublesCurrentReceiverId == nil
+        {
+            doublesCurrentReceiverId = curRcv
+        }
+
+        // Step 4: Parse snapshot RoundScores normalized to local-opponent team order.
+        if let roundScoresArr = obj["RoundScores"] as? [[Any]], !roundScoresArr.isEmpty {
+            var formatted: [String] = []
+            var localSets = 0
+            var oppSets = 0
+            for round in roundScoresArr {
+                guard round.count >= 2 else { continue }
+                let localPts = Self.anyInt(round[localIdx]) ?? 0
+                let oppPts = Self.anyInt(round[oppIdx]) ?? 0
+                if localPts == 0, oppPts == 0 { continue }
+                formatted.append("\(localPts)-\(oppPts)")
+                if max(localPts, oppPts) >= 11, abs(localPts - oppPts) >= 2 {
+                    if localPts > oppPts { localSets += 1 } else { oppSets += 1 }
+                }
+            }
+            if !formatted.isEmpty {
+                doublesSnapshotScore = ParsedMatchScore(
+                    localSetsWon: localSets,
+                    opponentSetsWon: oppSets,
+                    roundScores: formatted.joined(separator: ", ")
+                )
+            }
+        }
+
+        if afterWatermark {
+            syncDoublesBatchMetadata(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+        }
+    }
+
+    /// Parses `Setting Doubles Server user:<id> seat:<Side> receiver:<id> seat:<Side>` lines.
+    private func parseDoublesServerLine(line: String) {
+        let pattern = #"Setting Doubles Server user:(\d+) seat:(Side[AB][12]) receiver:(\d+) seat:(Side[AB][12])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let srvIdRange = Range(match.range(at: 1), in: line),
+              let srvSeatRange = Range(match.range(at: 2), in: line),
+              let rcvIdRange = Range(match.range(at: 3), in: line),
+              let rcvSeatRange = Range(match.range(at: 4), in: line)
+        else { return }
+        let serverId = String(line[srvIdRange])
+        let serverSeat = String(line[srvSeatRange])
+        let receiverId = String(line[rcvIdRange])
+        let receiverSeat = String(line[rcvSeatRange])
+        doublesSeatToPlayerId[serverSeat] = serverId
+        doublesSeatToPlayerId[receiverSeat] = receiverId
+        doublesCurrentServerId = serverId
+        doublesCurrentReceiverId = receiverId
+    }
+
+    /// Tracks authoritative doubles point outcomes and set transitions from `updating gameScore side`.
+    private func parseDoublesGameScoreLine(line: String, wallTimeMs: Int64, afterWatermark: Bool) {
+        let pattern = #"updating gameScore side ([AB]) from (\d+) to (\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let sideRange = Range(match.range(at: 1), in: line),
+              let oldRange = Range(match.range(at: 2), in: line),
+              let newRange = Range(match.range(at: 3), in: line),
+              let oldVal = Int(line[oldRange]),
+              let newVal = Int(line[newRange])
+        else { return }
+        let side = String(line[sideRange])
+
+        // Reset line (end of set or match start): record completed set before clearing counters.
+        if newVal == 0 {
+            if oldVal > 0, doublesScoreA > 0 || doublesScoreB > 0 {
+                let localPts = tableSide == .sideA ? doublesScoreA : doublesScoreB
+                let oppPts = tableSide == .sideA ? doublesScoreB : doublesScoreA
+                if localPts > 0 || oppPts > 0 {
+                    doublesCompletedSets.append((localPts, oppPts))
+                }
+                doublesScoreA = 0
+                doublesScoreB = 0
+            }
+            return
+        }
+
+        // Non-+1 jump (e.g., deciding-game 5-point half-switch): sync scores without logging a point.
+        if newVal != oldVal + 1 {
+            if side == "A" { doublesScoreA = newVal } else { doublesScoreB = newVal }
+            return
+        }
+
+        if side == "A" { doublesScoreA = newVal } else { doublesScoreB = newVal }
+        let winnerSide: TableSide = side == "A" ? .sideA : .sideB
+        recordDoublesPointOutcome(localTeamWon: winnerSide == tableSide, wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+    }
+
+    /// Credits all 4 players' shot-category wins, individual serve/receive stats, and rally lengths for a doubles point.
+    private func recordDoublesPointOutcome(localTeamWon: Bool, wallTimeMs: Int64, afterWatermark: Bool) {
+        guard let matchId = doublesActiveMatchId else { return }
+        let totalShotCount = doublesPointHitCounts.values.reduce(0, +)
+        let serverId = doublesPointServerId ?? doublesCurrentServerId
+        let receiverId = doublesPointReceiverId ?? doublesCurrentReceiverId
+        let serverHits = serverId.map { doublesPointHitCounts[$0] ?? 0 } ?? 0
+        let receiverHits = receiverId.map { doublesPointHitCounts[$0] ?? 0 } ?? 0
+
+        if afterWatermark, totalShotCount > 0 || serverId != nil {
+            ensureDoublesBatchPlayers(matchId: matchId, wallTimeMs: wallTimeMs)
+            let batch = getOrCreateMatchBatch(matchId: matchId, timestampMs: wallTimeMs)
+            batch.endedAtMs = max(batch.endedAtMs, wallTimeMs)
+
+            for pid in doublesPlayersOrder {
+                guard let meta = doublesPlayersMeta[pid], let pStats = batch.doublesPlayersDelta[pid] else { continue }
+                let playerWon = meta.isLocalTeam ? localTeamWon : !localTeamWon
+                let shots = doublesPointShots[pid] ?? []
+                var updatedShotWins = pStats.shotWins
+                for shot in shots {
+                    updatedShotWins = updatedShotWins.withDecidedShot(shot, won: playerWon)
+                }
+                let updatedSessionStats = totalShotCount > 0 ? pStats.stats.withRallyLength(totalShotCount) : pStats.stats
+                var updatedPointWins = pStats.pointWins
+                let isServer = pid == serverId
+                let isReceiver = pid == receiverId
+                if isServer || isReceiver {
+                    let effectiveRcvHits = isServer ? receiverHits : (doublesPointHitCounts[pid] ?? 0)
+                    let totalPtsForRole = totalShotCount > 0 ? totalShotCount : (serverHits + receiverHits)
+                    updatedPointWins = updatedPointWins.withDecidedPoint(
+                        isLocalServe: isServer,
+                        localWon: playerWon,
+                        totalShotCount: totalPtsForRole,
+                        receiverHitCount: effectiveRcvHits
+                    )
+                } else if totalShotCount > 0 {
+                    updatedPointWins = updatedPointWins.withRallyLengthOutcome(
+                        won: playerWon,
+                        totalShotCount: totalShotCount
+                    )
+                }
+                batch.doublesPlayersDelta[pid] = DoublesPlayerStats(
+                    playerId: pStats.playerId,
+                    playerName: pStats.playerName,
+                    elo: pStats.elo,
+                    hand: pStats.hand,
+                    role: pStats.role,
+                    stats: updatedSessionStats,
+                    pointWins: updatedPointWins,
+                    shotWins: updatedShotWins
+                )
+
+                switch meta.role {
+                case .local:
+                    for shot in shots {
+                        batch.shotWinsDelta = batch.shotWinsDelta.withDecidedShot(shot, won: localTeamWon)
+                    }
+                    if totalShotCount > 0 {
+                        batch.statsDelta = batch.statsDelta.withRallyLength(totalShotCount)
+                    }
+                    if isServer || isReceiver {
+                        let effectiveRcvHits = isServer ? receiverHits : (doublesPointHitCounts[pid] ?? 0)
+                        let totalPtsForRole = totalShotCount > 0 ? totalShotCount : (serverHits + receiverHits)
+                        batch.pointWinsDelta = batch.pointWinsDelta.withDecidedPoint(
+                            isLocalServe: isServer,
+                            localWon: localTeamWon,
+                            totalShotCount: totalPtsForRole,
+                            receiverHitCount: effectiveRcvHits
+                        )
+                    } else if totalShotCount > 0 {
+                        batch.pointWinsDelta = batch.pointWinsDelta.withRallyLengthOutcome(
+                            won: localTeamWon,
+                            totalShotCount: totalShotCount
+                        )
+                    }
+                case .opponent1, .opponent2:
+                    for shot in shots {
+                        batch.opponentShotWinsDelta = batch.opponentShotWinsDelta.withDecidedShot(shot, won: !localTeamWon)
+                    }
+                case .partner:
+                    break
+                }
+            }
+            if totalShotCount > 0 {
+                batch.opponentStatsDelta = batch.opponentStatsDelta.withRallyLength(totalShotCount)
+            }
+        }
+
+        doublesPointShots.removeAll()
+        doublesPointHitCounts.removeAll()
+        doublesPointServerId = nil
+        doublesPointReceiverId = nil
+        lastDoublesHitPlayerId = nil
+        lastDoublesHitElapsedMs = -1
+        lastDoublesHitFrame = -1
+        if afterWatermark { currentRallyStreak = 0 }
+    }
+
+    /// Ensures all 4 doubles roster entries exist in `batchMatches[matchId].doublesPlayersDelta`.
+    private func ensureDoublesBatchPlayers(matchId: String, wallTimeMs: Int64) {
+        let batch = getOrCreateMatchBatch(matchId: matchId, timestampMs: wallTimeMs)
+        batch.isDoubles = true
+        for pid in doublesPlayersOrder {
+            guard let meta = doublesPlayersMeta[pid] else { continue }
+            let hand = meta.role == .local ? detectedHand?.rawValue : opponentHandsByName[meta.playerName]?.rawValue
+            if let existing = batch.doublesPlayersDelta[pid] {
+                if existing.hand == nil, let hand {
+                    batch.doublesPlayersDelta[pid] = DoublesPlayerStats(
+                        playerId: existing.playerId,
+                        playerName: existing.playerName,
+                        elo: existing.elo,
+                        hand: hand,
+                        role: existing.role,
+                        stats: existing.stats,
+                        pointWins: existing.pointWins,
+                        shotWins: existing.shotWins
+                    )
+                }
+            } else {
+                batch.doublesPlayersDelta[pid] = DoublesPlayerStats(
+                    playerId: meta.playerId,
+                    playerName: meta.playerName,
+                    elo: meta.elo,
+                    hand: hand,
+                    role: meta.role
+                )
+                batch.doublesPlayersOrder.append(pid)
+            }
+        }
+    }
+
+    /// Syncs current doubles match metadata, scores, and incomplete/winner flags into `batchMatches`.
+    private func syncDoublesBatchMetadata(wallTimeMs: Int64, afterWatermark: Bool) {
+        guard let matchId = doublesActiveMatchId, !doublesIsSpectator, afterWatermark else { return }
+        ensureDoublesBatchPlayers(matchId: matchId, wallTimeMs: wallTimeMs)
+        let batch = getOrCreateMatchBatch(matchId: matchId, timestampMs: wallTimeMs)
+        let startedAt = matchStartTimes[matchId] ?? doublesSessionStartMs
+        let buckets = TimeBucketFormatter.fromEpochMillis(startedAt, timeZone: timeZone)
+        let opp1 = doublesPlayersMeta.values.first { $0.role == .opponent1 }
+        let opp2 = doublesPlayersMeta.values.first { $0.role == .opponent2 }
+        batch.localDate = buckets.localDate
+        batch.localWeek = buckets.localWeek
+        batch.localMonth = buckets.localMonth
+        batch.isDoubles = true
+        batch.isRanked = doublesIsRanked
+        batch.bestOf = doublesBestOf
+        batch.startedAtMs = startedAt
+        batch.endedAtMs = max(batch.endedAtMs, wallTimeMs)
+        if let opp1, let opp2 {
+            batch.opponentName = "\(opp1.playerName) & \(opp2.playerName)"
+            let eloParts = [opp1.elo, opp2.elo].compactMap { $0 }
+            batch.opponentElo = eloParts.isEmpty ? nil : eloParts.joined(separator: " / ")
+            batch.opponentHand = opponentHandsByName[opp1.playerName]?.rawValue
+        }
+
+        let effectiveScore = doublesSnapshotScore ?? buildDoublesGameScoreSummary()
+        let reqSets = (doublesBestOf ?? 0) > 0 ? (doublesBestOf! / 2 + 1) : 2
+        if let effectiveScore {
+            batch.localSetsWon = effectiveScore.localSetsWon
+            batch.opponentSetsWon = effectiveScore.opponentSetsWon
+            batch.roundScores = effectiveScore.roundScores
+            batch.hasSnapshotRoundScores = (doublesSnapshotScore != nil)
+        }
+        let clinched = max(batch.localSetsWon, batch.opponentSetsWon) >= reqSets
+        let incomplete = doublesSawForfeit || !clinched
+        batch.isIncomplete = incomplete
+        if incomplete {
+            batch.isWinner = nil
+        } else if batch.localSetsWon != batch.opponentSetsWon {
+            batch.isWinner = batch.localSetsWon > batch.opponentSetsWon
+        } else if let winnerId = doublesWinnerId {
+            batch.isWinner = doublesPlayersMeta[winnerId]?.isLocalTeam
+        } else {
+            batch.isWinner = nil
+        }
+    }
+
+    /// Builds a ParsedMatchScore from reconstructed `updating gameScore` sets.
+    private func buildDoublesGameScoreSummary() -> ParsedMatchScore? {
+        var sets = doublesCompletedSets
+        if doublesScoreA > 0 || doublesScoreB > 0 {
+            let localPts = tableSide == .sideA ? doublesScoreA : doublesScoreB
+            let oppPts = tableSide == .sideA ? doublesScoreB : doublesScoreA
+            if localPts > 0 || oppPts > 0 {
+                sets.append((localPts, oppPts))
+            }
+        }
+        if sets.isEmpty { return nil }
+        var localWon = 0
+        var oppWon = 0
+        var parts: [String] = []
+        for (l, o) in sets {
+            parts.append("\(l)-\(o)")
+            if max(l, o) >= 11, abs(l - o) >= 2 {
+                if l > o { localWon += 1 } else { oppWon += 1 }
+            }
+        }
+        return ParsedMatchScore(localSetsWon: localWon, opponentSetsWon: oppWon, roundScores: parts.joined(separator: ", "))
+    }
+
+    /// Finalizes the active doubles match upon exiting `Match_MP` or reaching EOF.
+    private func finalizeDoublesMatch(wallTimeMs: Int64, afterWatermark: Bool) {
+        if let matchId = doublesActiveMatchId, !doublesIsSpectator, !doublesFinalizedMatchIds.contains(matchId) {
+            syncDoublesBatchMetadata(wallTimeMs: wallTimeMs, afterWatermark: afterWatermark)
+            doublesFinalizedMatchIds.insert(matchId)
+        }
+        resetDoublesSessionState()
+    }
+
     /// Matches a completed `MyCollision:` block with its `postCollisionState` vectors and emits local or practice hits.
     private func finalizeMyCollision() {
-        // Step 1: Close the MyCollision block and map HitA/HitB to local vs opposite hitter.
+        // Step 1: Close the MyCollision block and route active doubles hits through the doubles handler.
         inMyCollision = false
         guard let collType = myCollType else { return }
+        if doublesActiveMatchId != nil {
+            if !doublesIsSpectator, collType.hasPrefix("Hit") {
+                handleDoublesMyCollision(collType: collType)
+            }
+            return
+        }
+        if doublesIsSpectator { return }
         let isLocalHit = (collType == "HitA" && tableSide == .sideA) ||
             (collType == "HitB" && tableSide == .sideB)
         let isOppositeHit = (collType == "HitB" && tableSide == .sideA) ||
@@ -1813,6 +2684,11 @@ final nonisolated class EttLogParser {
             line.contains("MirrorPongManager") ||
             line.contains("Model(") ||
             line.contains("Snapshot reads") ||
+            line.contains("FullSnapshot reads") ||
+            line.contains("Setting Doubles Server") ||
+            line.contains("updating gameScore side ") ||
+            line.contains("recieved forfeit") ||
+            line.contains("received forfeit") ||
             line.contains("\"paddleHand\"") ||
             line.contains("\"MatchCreated\"") ||
             line.contains("\"MatchFinished\"") ||

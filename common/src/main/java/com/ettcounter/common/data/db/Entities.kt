@@ -5,12 +5,15 @@ import androidx.room.Entity
 import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.ettcounter.common.model.DoublesPlayerRole
 import com.ettcounter.common.model.ServeSpinTier
 import com.ettcounter.common.model.ServeType
 import com.ettcounter.common.model.SpinType
 import com.ettcounter.common.model.StrokeTier
 import com.ettcounter.common.model.Wing
 import com.ettcounter.common.parser.ClassifiedShot
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 
 // Room entity tracking ingestion byte offsets and parser watermarks for each log file.
@@ -277,6 +280,20 @@ data class PointWinStatsEmbedded(
             tenPlusWon = tenPlusWon + if (localWon && totalShotCount >= 10) 1 else 0
         )
     }
+
+    // Records only the rally-length win outcome for non-serving/non-receiving doubles teammates.
+    fun withRallyLengthOutcome(
+        won: Boolean,
+        totalShotCount: Int
+    ): PointWinStatsEmbedded {
+        if (!won || totalShotCount <= 0) return this
+        return copy(
+            within3Won = within3Won + if (totalShotCount in 1..3) 1 else 0,
+            within5Won = within5Won + if (totalShotCount in 1..5) 1 else 0,
+            sixToNineWon = sixToNineWon + if (totalShotCount in 6..9) 1 else 0,
+            tenPlusWon = tenPlusWon + if (totalShotCount >= 10) 1 else 0
+        )
+    }
 }
 
 // Per-category decided and won shot counts embedded on matches for local and opponent POVs.
@@ -518,6 +535,14 @@ data class MatchEntity(
     val endedAtMs: Long,
     // Whether the user marked this match as saved in their collection.
     val isCollected: Boolean = false,
+    // Whether the match is a doubles match (4 players).
+    val isDoubles: Boolean = false,
+    // Best-of set count reported by match snapshots (e.g., 3 or 5), if known.
+    val bestOf: Int? = null,
+    // True when the match ended incomplete or forfeited before either side clinched.
+    val isIncomplete: Boolean = false,
+    // JSON-encoded list of per-player doubles stats (Local, Partner, Opponent 1, Opponent 2).
+    val doublesPlayersJson: String? = null,
     // Local player's aggregated shot, speed, spin, category, and rally-length metrics.
     @Embedded val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
     // Local player's point-level serve, receive, fault, and rally-length win metrics.
@@ -529,6 +554,346 @@ data class MatchEntity(
     // Opponent's per-category decided/won shot counts.
     @Embedded(prefix = "opp_") val opponentShotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
 ) {
-    // True when zero sets were completed (user quit before or during the first set).
-    val isInvalid: Boolean get() = localSetsWon == 0 && opponentSetsWon == 0
+    // True when zero sets were completed or the match ended incomplete/forfeited.
+    val isInvalid: Boolean get() = isIncomplete || (localSetsWon == 0 && opponentSetsWon == 0)
+
+    // Decoded per-player statistics list for doubles matches.
+    val doublesPlayers: List<DoublesPlayerStats>
+        get() = DoublesPlayerStatsCodec.decode(doublesPlayersJson)
+}
+
+// Per-player aggregated shot, point, and category win-rate statistics for a doubles match.
+data class DoublesPlayerStats(
+    // ETT user ID identifying this player.
+    val playerId: String,
+    // Display username for this player.
+    val playerName: String,
+    // Player ELO rating string at match time, if known.
+    val elo: String? = null,
+    // Detected dominant paddle hand ("RIGHT" / "LEFT"), if known.
+    val hand: String? = null,
+    // Role of this player relative to the local user.
+    val role: DoublesPlayerRole,
+    // Aggregated shot, speed, spin, and rally-length metrics for this player.
+    val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
+    // Individual serve/receive point and rally-length win metrics for this player.
+    val pointWins: PointWinStatsEmbedded = PointWinStatsEmbedded(),
+    // Per-category decided/won shot metrics for this player.
+    val shotWins: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
+) {
+    // Pre-computed win-rate breakdown for displaying this player's perspective in MatchDetailView.
+    val winRates: MatchShotWinRateSummary
+        get() = MatchShotWinRateSummary.fromAggregates(stats, pointWins, shotWins)
+
+    // Merges incremental delta stats into this player's accumulated record.
+    fun mergeWith(delta: DoublesPlayerStats): DoublesPlayerStats = DoublesPlayerStats(
+        playerId = playerId,
+        playerName = if (delta.playerName.isNotBlank()) delta.playerName else playerName,
+        elo = delta.elo ?: elo,
+        hand = delta.hand ?: hand,
+        role = role,
+        stats = stats.mergeWith(delta.stats),
+        pointWins = pointWins.mergeWith(delta.pointWins),
+        shotWins = shotWins.mergeWith(delta.shotWins)
+    )
+}
+
+// JSON serializer/deserializer for storing per-player doubles stats in SQLite.
+object DoublesPlayerStatsCodec {
+    // Encodes a list of DoublesPlayerStats into a compact JSON string, or null when empty.
+    fun encode(players: List<DoublesPlayerStats>): String? {
+        if (players.isEmpty()) return null
+        val arr = JSONArray()
+        for (p in players) {
+            arr.put(
+                JSONObject()
+                    .put("playerId", p.playerId)
+                    .put("playerName", p.playerName)
+                    .put("elo", p.elo ?: JSONObject.NULL)
+                    .put("hand", p.hand ?: JSONObject.NULL)
+                    .put("role", p.role.name)
+                    .put("stats", encodeSessionStats(p.stats))
+                    .put("pointWins", encodePointWins(p.pointWins))
+                    .put("shotWins", encodeShotWins(p.shotWins))
+            )
+        }
+        return arr.toString()
+    }
+
+    // Decodes a JSON string back into a list of DoublesPlayerStats ordered by role.
+    fun decode(json: String?): List<DoublesPlayerStats> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val role = runCatching { DoublesPlayerRole.valueOf(obj.optString("role")) }
+                        .getOrDefault(DoublesPlayerRole.OPPONENT_1)
+                    add(
+                        DoublesPlayerStats(
+                            playerId = obj.optString("playerId"),
+                            playerName = obj.optString("playerName"),
+                            elo = obj.optString("elo").takeIf { it.isNotEmpty() && it != "null" },
+                            hand = obj.optString("hand").takeIf { it.isNotEmpty() && it != "null" },
+                            role = role,
+                            stats = decodeSessionStats(obj.optJSONObject("stats")),
+                            pointWins = decodePointWins(obj.optJSONObject("pointWins")),
+                            shotWins = decodeShotWins(obj.optJSONObject("shotWins"))
+                        )
+                    )
+                }
+            }.sortedBy { it.role.ordinal }
+        }.getOrDefault(emptyList())
+    }
+
+    // Merges existing and delta per-player doubles stats lists keyed by playerId.
+    fun mergeLists(
+        existing: List<DoublesPlayerStats>,
+        delta: List<DoublesPlayerStats>
+    ): List<DoublesPlayerStats> {
+        if (delta.isEmpty()) return existing
+        if (existing.isEmpty()) return delta.sortedBy { it.role.ordinal }
+        val map = linkedMapOf<String, DoublesPlayerStats>()
+        for (p in existing) {
+            map[p.playerId] = p
+        }
+        for (d in delta) {
+            val cur = map[d.playerId]
+            map[d.playerId] = cur?.mergeWith(d) ?: d
+        }
+        return map.values.sortedBy { it.role.ordinal }
+    }
+
+    // Serializes SessionStatsEmbedded into a JSONObject.
+    private fun encodeSessionStats(s: SessionStatsEmbedded): JSONObject = JSONObject()
+        .put("totalRallyShots", s.totalRallyShots)
+        .put("serveCount", s.serveCount)
+        .put("ballMachineCount", s.ballMachineCount)
+        .put("forehandCount", s.forehandCount)
+        .put("middleCount", s.middleCount)
+        .put("backhandCount", s.backhandCount)
+        .put("topspinCount", s.topspinCount)
+        .put("chopCount", s.chopCount)
+        .put("flatCount", s.flatCount)
+        .put("sumRallySpeedMps", s.sumRallySpeedMps)
+        .put("maxSpeedMps", s.maxSpeedMps.toDouble())
+        .put("maxTopRevPerSec", s.maxTopRevPerSec.toDouble())
+        .put("maxBackRevPerSec", s.maxBackRevPerSec.toDouble())
+        .put("maxSideRevPerSec", s.maxSideRevPerSec.toDouble())
+        .put("pendulumTopspinCount", s.pendulumTopspinCount)
+        .put("pendulumSidespinCount", s.pendulumSidespinCount)
+        .put("pendulumBackspinCount", s.pendulumBackspinCount)
+        .put("revPendulumTopspinCount", s.revPendulumTopspinCount)
+        .put("revPendulumSidespinCount", s.revPendulumSidespinCount)
+        .put("revPendulumBackspinCount", s.revPendulumBackspinCount)
+        .put("straightTopspinServeCount", s.straightTopspinServeCount)
+        .put("straightBackspinServeCount", s.straightBackspinServeCount)
+        .put("flatServeCount", s.flatServeCount)
+        .put("serveHeavyCount", s.serveHeavyCount)
+        .put("serveLightCount", s.serveLightCount)
+        .put("serveFlatTierCount", s.serveFlatTierCount)
+        .put("heavyLoopCount", s.heavyLoopCount)
+        .put("lightTopspinCount", s.lightTopspinCount)
+        .put("fastDriveCount", s.fastDriveCount)
+        .put("flatBlockCount", s.flatBlockCount)
+        .put("pushLightChopCount", s.pushLightChopCount)
+        .put("heavyChopCount", s.heavyChopCount)
+        .put("totalRallies", s.totalRallies)
+        .put("within3Count", s.within3Count)
+        .put("within5Count", s.within5Count)
+        .put("sixToNineCount", s.sixToNineCount)
+        .put("tenPlusCount", s.tenPlusCount)
+
+    // Deserializes SessionStatsEmbedded from a JSONObject.
+    private fun decodeSessionStats(o: JSONObject?): SessionStatsEmbedded {
+        if (o == null) return SessionStatsEmbedded()
+        return SessionStatsEmbedded(
+            totalRallyShots = o.optInt("totalRallyShots"),
+            serveCount = o.optInt("serveCount"),
+            ballMachineCount = o.optInt("ballMachineCount"),
+            forehandCount = o.optInt("forehandCount"),
+            middleCount = o.optInt("middleCount"),
+            backhandCount = o.optInt("backhandCount"),
+            topspinCount = o.optInt("topspinCount"),
+            chopCount = o.optInt("chopCount"),
+            flatCount = o.optInt("flatCount"),
+            sumRallySpeedMps = o.optDouble("sumRallySpeedMps", 0.0),
+            maxSpeedMps = o.optDouble("maxSpeedMps", 0.0).toFloat(),
+            maxTopRevPerSec = o.optDouble("maxTopRevPerSec", 0.0).toFloat(),
+            maxBackRevPerSec = o.optDouble("maxBackRevPerSec", 0.0).toFloat(),
+            maxSideRevPerSec = o.optDouble("maxSideRevPerSec", 0.0).toFloat(),
+            pendulumTopspinCount = o.optInt("pendulumTopspinCount"),
+            pendulumSidespinCount = o.optInt("pendulumSidespinCount"),
+            pendulumBackspinCount = o.optInt("pendulumBackspinCount"),
+            revPendulumTopspinCount = o.optInt("revPendulumTopspinCount"),
+            revPendulumSidespinCount = o.optInt("revPendulumSidespinCount"),
+            revPendulumBackspinCount = o.optInt("revPendulumBackspinCount"),
+            straightTopspinServeCount = o.optInt("straightTopspinServeCount"),
+            straightBackspinServeCount = o.optInt("straightBackspinServeCount"),
+            flatServeCount = o.optInt("flatServeCount"),
+            serveHeavyCount = o.optInt("serveHeavyCount"),
+            serveLightCount = o.optInt("serveLightCount"),
+            serveFlatTierCount = o.optInt("serveFlatTierCount"),
+            heavyLoopCount = o.optInt("heavyLoopCount"),
+            lightTopspinCount = o.optInt("lightTopspinCount"),
+            fastDriveCount = o.optInt("fastDriveCount"),
+            flatBlockCount = o.optInt("flatBlockCount"),
+            pushLightChopCount = o.optInt("pushLightChopCount"),
+            heavyChopCount = o.optInt("heavyChopCount"),
+            totalRallies = o.optInt("totalRallies"),
+            within3Count = o.optInt("within3Count"),
+            within5Count = o.optInt("within5Count"),
+            sixToNineCount = o.optInt("sixToNineCount"),
+            tenPlusCount = o.optInt("tenPlusCount")
+        )
+    }
+
+    // Serializes PointWinStatsEmbedded into a JSONObject.
+    private fun encodePointWins(p: PointWinStatsEmbedded): JSONObject = JSONObject()
+        .put("serveTotalPoints", p.serveTotalPoints)
+        .put("serveWonPoints", p.serveWonPoints)
+        .put("serveUnreturnedCount", p.serveUnreturnedCount)
+        .put("serveFaultCount", p.serveFaultCount)
+        .put("receiveTotalPoints", p.receiveTotalPoints)
+        .put("receiveWonPoints", p.receiveWonPoints)
+        .put("receiveErrorCount", p.receiveErrorCount)
+        .put("receiveOpponentFaultCount", p.receiveOpponentFaultCount)
+        .put("within3Won", p.within3Won)
+        .put("within5Won", p.within5Won)
+        .put("sixToNineWon", p.sixToNineWon)
+        .put("tenPlusWon", p.tenPlusWon)
+
+    // Deserializes PointWinStatsEmbedded from a JSONObject.
+    private fun decodePointWins(o: JSONObject?): PointWinStatsEmbedded {
+        if (o == null) return PointWinStatsEmbedded()
+        return PointWinStatsEmbedded(
+            serveTotalPoints = o.optInt("serveTotalPoints"),
+            serveWonPoints = o.optInt("serveWonPoints"),
+            serveUnreturnedCount = o.optInt("serveUnreturnedCount"),
+            serveFaultCount = o.optInt("serveFaultCount"),
+            receiveTotalPoints = o.optInt("receiveTotalPoints"),
+            receiveWonPoints = o.optInt("receiveWonPoints"),
+            receiveErrorCount = o.optInt("receiveErrorCount"),
+            receiveOpponentFaultCount = o.optInt("receiveOpponentFaultCount"),
+            within3Won = o.optInt("within3Won"),
+            within5Won = o.optInt("within5Won"),
+            sixToNineWon = o.optInt("sixToNineWon"),
+            tenPlusWon = o.optInt("tenPlusWon")
+        )
+    }
+
+    // Serializes ShotCategoryWinStatsEmbedded into a JSONObject.
+    private fun encodeShotWins(s: ShotCategoryWinStatsEmbedded): JSONObject = JSONObject()
+        .put("serveDecidedShots", s.serveDecidedShots)
+        .put("serveWonShots", s.serveWonShots)
+        .put("rallyDecidedShots", s.rallyDecidedShots)
+        .put("rallyWonShots", s.rallyWonShots)
+        .put("fhDecidedShots", s.fhDecidedShots)
+        .put("fhWonShots", s.fhWonShots)
+        .put("midDecidedShots", s.midDecidedShots)
+        .put("midWonShots", s.midWonShots)
+        .put("bhDecidedShots", s.bhDecidedShots)
+        .put("bhWonShots", s.bhWonShots)
+        .put("topspinDecidedShots", s.topspinDecidedShots)
+        .put("topspinWonShots", s.topspinWonShots)
+        .put("chopDecidedShots", s.chopDecidedShots)
+        .put("chopWonShots", s.chopWonShots)
+        .put("flatDecidedShots", s.flatDecidedShots)
+        .put("flatWonShots", s.flatWonShots)
+        .put("pendulumTopspinDecidedShots", s.pendulumTopspinDecidedShots)
+        .put("pendulumTopspinWonShots", s.pendulumTopspinWonShots)
+        .put("pendulumSidespinDecidedShots", s.pendulumSidespinDecidedShots)
+        .put("pendulumSidespinWonShots", s.pendulumSidespinWonShots)
+        .put("pendulumBackspinDecidedShots", s.pendulumBackspinDecidedShots)
+        .put("pendulumBackspinWonShots", s.pendulumBackspinWonShots)
+        .put("revPendulumTopspinDecidedShots", s.revPendulumTopspinDecidedShots)
+        .put("revPendulumTopspinWonShots", s.revPendulumTopspinWonShots)
+        .put("revPendulumSidespinDecidedShots", s.revPendulumSidespinDecidedShots)
+        .put("revPendulumSidespinWonShots", s.revPendulumSidespinWonShots)
+        .put("revPendulumBackspinDecidedShots", s.revPendulumBackspinDecidedShots)
+        .put("revPendulumBackspinWonShots", s.revPendulumBackspinWonShots)
+        .put("straightTopspinServeDecidedShots", s.straightTopspinServeDecidedShots)
+        .put("straightTopspinServeWonShots", s.straightTopspinServeWonShots)
+        .put("straightBackspinServeDecidedShots", s.straightBackspinServeDecidedShots)
+        .put("straightBackspinServeWonShots", s.straightBackspinServeWonShots)
+        .put("flatServeDecidedShots", s.flatServeDecidedShots)
+        .put("flatServeWonShots", s.flatServeWonShots)
+        .put("serveHeavyDecidedShots", s.serveHeavyDecidedShots)
+        .put("serveHeavyWonShots", s.serveHeavyWonShots)
+        .put("serveLightDecidedShots", s.serveLightDecidedShots)
+        .put("serveLightWonShots", s.serveLightWonShots)
+        .put("serveFlatTierDecidedShots", s.serveFlatTierDecidedShots)
+        .put("serveFlatTierWonShots", s.serveFlatTierWonShots)
+        .put("heavyLoopDecidedShots", s.heavyLoopDecidedShots)
+        .put("heavyLoopWonShots", s.heavyLoopWonShots)
+        .put("lightTopspinDecidedShots", s.lightTopspinDecidedShots)
+        .put("lightTopspinWonShots", s.lightTopspinWonShots)
+        .put("fastDriveDecidedShots", s.fastDriveDecidedShots)
+        .put("fastDriveWonShots", s.fastDriveWonShots)
+        .put("flatBlockDecidedShots", s.flatBlockDecidedShots)
+        .put("flatBlockWonShots", s.flatBlockWonShots)
+        .put("pushLightChopDecidedShots", s.pushLightChopDecidedShots)
+        .put("pushLightChopWonShots", s.pushLightChopWonShots)
+        .put("heavyChopDecidedShots", s.heavyChopDecidedShots)
+        .put("heavyChopWonShots", s.heavyChopWonShots)
+
+    // Deserializes ShotCategoryWinStatsEmbedded from a JSONObject.
+    private fun decodeShotWins(o: JSONObject?): ShotCategoryWinStatsEmbedded {
+        if (o == null) return ShotCategoryWinStatsEmbedded()
+        return ShotCategoryWinStatsEmbedded(
+            serveDecidedShots = o.optInt("serveDecidedShots"),
+            serveWonShots = o.optInt("serveWonShots"),
+            rallyDecidedShots = o.optInt("rallyDecidedShots"),
+            rallyWonShots = o.optInt("rallyWonShots"),
+            fhDecidedShots = o.optInt("fhDecidedShots"),
+            fhWonShots = o.optInt("fhWonShots"),
+            midDecidedShots = o.optInt("midDecidedShots"),
+            midWonShots = o.optInt("midWonShots"),
+            bhDecidedShots = o.optInt("bhDecidedShots"),
+            bhWonShots = o.optInt("bhWonShots"),
+            topspinDecidedShots = o.optInt("topspinDecidedShots"),
+            topspinWonShots = o.optInt("topspinWonShots"),
+            chopDecidedShots = o.optInt("chopDecidedShots"),
+            chopWonShots = o.optInt("chopWonShots"),
+            flatDecidedShots = o.optInt("flatDecidedShots"),
+            flatWonShots = o.optInt("flatWonShots"),
+            pendulumTopspinDecidedShots = o.optInt("pendulumTopspinDecidedShots"),
+            pendulumTopspinWonShots = o.optInt("pendulumTopspinWonShots"),
+            pendulumSidespinDecidedShots = o.optInt("pendulumSidespinDecidedShots"),
+            pendulumSidespinWonShots = o.optInt("pendulumSidespinWonShots"),
+            pendulumBackspinDecidedShots = o.optInt("pendulumBackspinDecidedShots"),
+            pendulumBackspinWonShots = o.optInt("pendulumBackspinWonShots"),
+            revPendulumTopspinDecidedShots = o.optInt("revPendulumTopspinDecidedShots"),
+            revPendulumTopspinWonShots = o.optInt("revPendulumTopspinWonShots"),
+            revPendulumSidespinDecidedShots = o.optInt("revPendulumSidespinDecidedShots"),
+            revPendulumSidespinWonShots = o.optInt("revPendulumSidespinWonShots"),
+            revPendulumBackspinDecidedShots = o.optInt("revPendulumBackspinDecidedShots"),
+            revPendulumBackspinWonShots = o.optInt("revPendulumBackspinWonShots"),
+            straightTopspinServeDecidedShots = o.optInt("straightTopspinServeDecidedShots"),
+            straightTopspinServeWonShots = o.optInt("straightTopspinServeWonShots"),
+            straightBackspinServeDecidedShots = o.optInt("straightBackspinServeDecidedShots"),
+            straightBackspinServeWonShots = o.optInt("straightBackspinServeWonShots"),
+            flatServeDecidedShots = o.optInt("flatServeDecidedShots"),
+            flatServeWonShots = o.optInt("flatServeWonShots"),
+            serveHeavyDecidedShots = o.optInt("serveHeavyDecidedShots"),
+            serveHeavyWonShots = o.optInt("serveHeavyWonShots"),
+            serveLightDecidedShots = o.optInt("serveLightDecidedShots"),
+            serveLightWonShots = o.optInt("serveLightWonShots"),
+            serveFlatTierDecidedShots = o.optInt("serveFlatTierDecidedShots"),
+            serveFlatTierWonShots = o.optInt("serveFlatTierWonShots"),
+            heavyLoopDecidedShots = o.optInt("heavyLoopDecidedShots"),
+            heavyLoopWonShots = o.optInt("heavyLoopWonShots"),
+            lightTopspinDecidedShots = o.optInt("lightTopspinDecidedShots"),
+            lightTopspinWonShots = o.optInt("lightTopspinWonShots"),
+            fastDriveDecidedShots = o.optInt("fastDriveDecidedShots"),
+            fastDriveWonShots = o.optInt("fastDriveWonShots"),
+            flatBlockDecidedShots = o.optInt("flatBlockDecidedShots"),
+            flatBlockWonShots = o.optInt("flatBlockWonShots"),
+            pushLightChopDecidedShots = o.optInt("pushLightChopDecidedShots"),
+            pushLightChopWonShots = o.optInt("pushLightChopWonShots"),
+            heavyChopDecidedShots = o.optInt("heavyChopDecidedShots"),
+            heavyChopWonShots = o.optInt("heavyChopWonShots")
+        )
+    }
 }

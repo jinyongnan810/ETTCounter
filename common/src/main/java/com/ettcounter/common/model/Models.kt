@@ -224,6 +224,18 @@ sealed interface ServerConnectionState {
     ) : ServerConnectionState
 }
 
+// Role of a participant in a doubles match relative to the local player.
+enum class DoublesPlayerRole {
+    // Local player viewing the log.
+    LOCAL,
+    // Local player's teammate.
+    PARTNER,
+    // Opposing team's primary (seat 1) player.
+    OPPONENT_1,
+    // Opposing team's secondary (seat 2) player.
+    OPPONENT_2
+}
+
 // Three-dimensional vector used for ball position, velocity, and rotation rate.
 data class Vec3(
     // X-axis component.

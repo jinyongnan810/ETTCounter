@@ -94,6 +94,7 @@ import com.ettcounter.common.data.db.ShotTypeWinRate
 import com.ettcounter.common.data.db.computeNormalizedPercentages
 import com.ettcounter.common.data.db.formatRatePctText
 import com.ettcounter.common.model.DominantHand
+import com.ettcounter.common.model.DoublesPlayerRole
 import com.ettcounter.common.model.ServeSpinTier
 import com.ettcounter.common.model.ServeType
 import com.ettcounter.common.model.ServerConnectionState
@@ -2134,8 +2135,14 @@ fun MatchCardRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val baseMode = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
+                val modeText = if (match.isDoubles) {
+                    "$baseMode · ${stringResource(R.string.match_doubles_badge)}"
+                } else {
+                    baseMode
+                }
                 Text(
-                    text = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge),
+                    text = modeText,
                     style = MaterialTheme.typography.labelSmall,
                     color = EttColors.TextSecondary
                 )
@@ -3158,6 +3165,12 @@ fun MatchDetailView(
     val locale = Locale.getDefault()
     val fmt = remember(datePattern, locale) { SimpleDateFormat(datePattern, locale) }
     var selectedPov by remember(match?.matchId, initialMatchPov) { mutableStateOf(initialMatchPov) }
+    var selectedDoublesPlayerId by remember(match?.matchId) {
+        mutableStateOf(
+            match?.doublesPlayers?.firstOrNull { it.role == DoublesPlayerRole.LOCAL }?.playerId
+                ?: match?.doublesPlayers?.firstOrNull()?.playerId
+        )
+    }
     var showScoreDialog by remember(match?.matchId) { mutableStateOf(false) }
 
     Scaffold(
@@ -3191,7 +3204,12 @@ fun MatchDetailView(
                             )
                         }
                         if (match != null) {
-                            val modeBadge = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
+                            val baseModeBadge = stringResource(if (match.isRanked) R.string.match_ranked_badge else R.string.match_casual_badge)
+                            val modeBadge = if (match.isDoubles) {
+                                "$baseModeBadge · ${stringResource(R.string.match_doubles_badge)}"
+                            } else {
+                                baseModeBadge
+                            }
                             Column {
                                 Text(
                                     text = if (match.opponentElo != null) {
@@ -3292,34 +3310,78 @@ fun MatchDetailView(
                             )
                         }
                     } else {
-                        val handBadge = when (match.opponentHand) {
-                            DominantHand.RIGHT.name -> stringResource(R.string.hand_right_short)
-                            DominantHand.LEFT.name -> stringResource(R.string.hand_left_short)
-                            else -> null
-                        }
-                        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            QuestSegmentedControl(
-                                options = MatchPov.entries,
-                                selected = selectedPov,
-                                onSelect = { selectedPov = it },
-                                label = { pov ->
-                                    when (pov) {
-                                        MatchPov.YOU -> stringResource(R.string.match_pov_you)
-                                        MatchPov.OPPONENT -> if (handBadge != null) {
-                                            stringResource(R.string.match_pov_opponent_hand, match.opponentName, handBadge)
-                                        } else {
-                                            stringResource(R.string.match_pov_opponent, match.opponentName)
-                                        }
-                                    }
-                                }
-                            )
+                        val isDoublesWithPlayers = match.isDoubles && match.doublesPlayers.isNotEmpty()
+                        val selectedDoublesPlayer = if (isDoublesWithPlayers) {
+                            match.doublesPlayers.firstOrNull { it.playerId == selectedDoublesPlayerId }
+                                ?: match.doublesPlayers.firstOrNull { it.role == DoublesPlayerRole.LOCAL }
+                                ?: match.doublesPlayers.first()
+                        } else {
+                            null
                         }
 
-                        val activeStats = if (selectedPov == MatchPov.YOU) match.stats else match.opponentStats
-                        val activeWinRates = if (selectedPov == MatchPov.YOU) {
-                            if (winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0) winRates else match.localWinRates
+                        if (isDoublesWithPlayers && selectedDoublesPlayer != null) {
+                            // 4-player POV switcher for doubles matches: You, Partner, Opp 1, Opp 2.
+                            Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                QuestSegmentedControl(
+                                    options = match.doublesPlayers,
+                                    selected = selectedDoublesPlayer,
+                                    onSelect = { selectedDoublesPlayerId = it.playerId },
+                                    label = { player ->
+                                        val pHand = when (player.hand) {
+                                            DominantHand.RIGHT.name -> stringResource(R.string.hand_right_short)
+                                            DominantHand.LEFT.name -> stringResource(R.string.hand_left_short)
+                                            else -> null
+                                        }
+                                        val rolePrefix = when (player.role) {
+                                            DoublesPlayerRole.LOCAL -> stringResource(R.string.match_pov_you)
+                                            DoublesPlayerRole.PARTNER -> "${stringResource(R.string.match_role_partner)}: ${player.playerName}"
+                                            DoublesPlayerRole.OPPONENT_1 -> "${stringResource(R.string.match_role_opponent_1)}: ${player.playerName}"
+                                            DoublesPlayerRole.OPPONENT_2 -> "${stringResource(R.string.match_role_opponent_2)}: ${player.playerName}"
+                                        }
+                                        if (pHand != null && player.role != DoublesPlayerRole.LOCAL) {
+                                            "$rolePrefix ($pHand)"
+                                        } else {
+                                            rolePrefix
+                                        }
+                                    }
+                                )
+                            }
                         } else {
-                            match.opponentWinRates
+                            val handBadge = when (match.opponentHand) {
+                                DominantHand.RIGHT.name -> stringResource(R.string.hand_right_short)
+                                DominantHand.LEFT.name -> stringResource(R.string.hand_left_short)
+                                else -> null
+                            }
+                            Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                QuestSegmentedControl(
+                                    options = MatchPov.entries,
+                                    selected = selectedPov,
+                                    onSelect = { selectedPov = it },
+                                    label = { pov ->
+                                        when (pov) {
+                                            MatchPov.YOU -> stringResource(R.string.match_pov_you)
+                                            MatchPov.OPPONENT -> if (handBadge != null) {
+                                                stringResource(R.string.match_pov_opponent_hand, match.opponentName, handBadge)
+                                            } else {
+                                                stringResource(R.string.match_pov_opponent, match.opponentName)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        val activeStats = when {
+                            selectedDoublesPlayer != null -> selectedDoublesPlayer.stats
+                            selectedPov == MatchPov.YOU -> match.stats
+                            else -> match.opponentStats
+                        }
+                        val activeWinRates = when {
+                            selectedDoublesPlayer != null -> selectedDoublesPlayer.winRates
+                            selectedPov == MatchPov.YOU -> {
+                                if (winRates.totalMatchShots > 0 || winRates.receive.totalShots > 0) winRates else match.localWinRates
+                            }
+                            else -> match.opponentWinRates
                         }
 
                         HeroZoneSummaryRow(

@@ -397,6 +397,28 @@ nonisolated enum WinRateDetailTab: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
+/// Role of a participant in a doubles match relative to the local player.
+nonisolated enum DoublesPlayerRole: String, Codable, CaseIterable, Sendable {
+    /// Local player viewing the log.
+    case local = "LOCAL"
+    /// Local player's teammate.
+    case partner = "PARTNER"
+    /// Opposing team's primary (seat 1) player.
+    case opponent1 = "OPPONENT_1"
+    /// Opposing team's secondary (seat 2) player.
+    case opponent2 = "OPPONENT_2"
+
+    /// Display sort order matching the 4-way segmented switcher.
+    var sortOrder: Int {
+        switch self {
+        case .local: 0
+        case .partner: 1
+        case .opponent1: 2
+        case .opponent2: 3
+        }
+    }
+}
+
 /// Perspective toggle in MatchDetailView for inspecting local player vs opponent stats.
 nonisolated enum MatchPov: String, CaseIterable, Identifiable, Sendable {
     /// View stats from the local player's perspective.

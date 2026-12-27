@@ -1,11 +1,13 @@
 package com.ettcounter.common.parser
 
+import com.ettcounter.common.data.db.DoublesPlayerStats
 import com.ettcounter.common.data.db.FreePracticeDayEntity
 import com.ettcounter.common.data.db.MatchBatchUpdate
 import com.ettcounter.common.data.db.PointWinStatsEmbedded
 import com.ettcounter.common.data.db.SessionStatsEmbedded
 import com.ettcounter.common.data.db.ShotCategoryWinStatsEmbedded
 import com.ettcounter.common.model.DominantHand
+import com.ettcounter.common.model.DoublesPlayerRole
 import com.ettcounter.common.model.GameState
 import com.ettcounter.common.model.ServeSpinTier
 import com.ettcounter.common.model.ServeType
@@ -113,6 +115,8 @@ class EttLogParser(
             put(initialOpponent, initialOpponentHand)
         }
     }
+    // Majority-vote counts (leftHandCount, rightHandCount) per player username from [Trackables-Info] controller prefabs.
+    private val playerHandVotesByName = mutableMapOf<String, Pair<Int, Int>>()
 
     // Running count of consecutive hits in the current rally.
     private var currentRallyStreak: Int = 0
@@ -142,6 +146,57 @@ class EttLogParser(
     private var myCollWallTimeMs: Long = fileStartTimeMs
     private var myCollPos: Vec3? = null
     private var myCollType: String? = null
+
+    // YourCollision multiline accumulator (doubles hits from partner & opponents)
+    private var inYourCollision: Boolean = false
+    private var yourCollElapsedMs: Long = -1L
+    private var yourCollFrame: Long = -1L
+    private var yourCollWallTimeMs: Long = fileStartTimeMs
+    private var yourCollPos: Vec3? = null
+    private var yourCollType: String? = null
+
+    // Most recent MPMatch Received ball hit physics buffer for pairing with YourCollision in doubles.
+    private var pendingMpRecvElapsedMs: Long = -1L
+    private var pendingMpRecvFrame: Long = -1L
+    private var pendingMpRecvPos: Vec3? = null
+    private var pendingMpRecvVel: Vec3? = null
+    private var pendingMpRecvRRate: Vec3? = null
+
+    // Doubles match session state (custom room Match_MP with IsDoubles=true snapshots).
+    private data class DoublesPlayerMeta(
+        val playerId: String,
+        val playerName: String,
+        val elo: String?,
+        val role: DoublesPlayerRole,
+        val isPrimarySeat: Boolean,
+        val isLocalTeam: Boolean
+    )
+    private var inMatchMpState: Boolean = false
+    private var doublesSessionStartMs: Long = 0L
+    private var doublesActiveMatchId: String? = null
+    private var doublesIsSpectator: Boolean = false
+    private var doublesBestOf: Int? = null
+    private var doublesIsRanked: Boolean = false
+    private var doublesSawForfeit: Boolean = false
+    private var doublesWinnerId: String? = null
+    private val doublesPlayersMeta = linkedMapOf<String, DoublesPlayerMeta>()
+    private val doublesSeatToPlayerId = mutableMapOf<String, String>()
+    private var doublesCurrentServerId: String? = null
+    private var doublesCurrentReceiverId: String? = null
+    private var doublesPointServerId: String? = null
+    private var doublesPointReceiverId: String? = null
+    private val doublesPointShots = mutableMapOf<String, MutableList<ClassifiedShot>>()
+    private val doublesPointHitCounts = mutableMapOf<String, Int>()
+    private var lastDoublesHitPlayerId: String? = null
+    private var lastDoublesHitElapsedMs: Long = -1L
+    private var lastDoublesHitFrame: Long = -1L
+    private var doublesScoreA: Int = 0
+    private var doublesScoreB: Int = 0
+    private val doublesCompletedSets = mutableListOf<Pair<Int, Int>>()
+    private var doublesSnapshotScore: ParsedMatchScore? = null
+    private val doublesFinalizedMatchIds = mutableSetOf<String>()
+    // Latest IsDoubles snapshot seen right before GAME STATE transitioned to Match_MP (e.g., Match #7).
+    private var pendingPreMatchDoublesSnapshot: Pair<Long, String>? = null
 
     // Deduplication between MyCollision and MPMatch Sending ball hit
     private var lastEmittedMyCollElapsedMs: Long = -1L
@@ -227,11 +282,22 @@ class EttLogParser(
         var hasSnapshotRoundScores: Boolean = false,
         var startedAtMs: Long,
         var endedAtMs: Long,
+        var isDoubles: Boolean = false,
+        var bestOf: Int? = null,
+        var isIncomplete: Boolean = false,
+        var doublesPlayersDelta: MutableMap<String, DoublesPlayerStats> = linkedMapOf(),
         var statsDelta: SessionStatsEmbedded = SessionStatsEmbedded(),
         var pointWinsDelta: PointWinStatsEmbedded = PointWinStatsEmbedded(),
         var shotWinsDelta: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded(),
         var opponentStatsDelta: SessionStatsEmbedded = SessionStatsEmbedded(),
         var opponentShotWinsDelta: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded()
+    )
+
+    private data class DoublesBatchShotRecord(
+        val matchId: String,
+        val playerId: String,
+        val wallTimeMs: Long,
+        var shot: ClassifiedShot
     )
 
     private data class BatchShotRecord(
@@ -243,6 +309,8 @@ class EttLogParser(
 
     // In-batch shot buffers so same-frame PostServiceHit can upgrade a shot to serve before folding into deltas on drain.
     private val batchShots = mutableListOf<BatchShotRecord>()
+    // In-batch doubles shots keyed by matchId and playerId so PostServiceHit can upgrade them before drain.
+    private val batchDoublesShots = mutableListOf<DoublesBatchShotRecord>()
     // Daily free-practice rally-length buckets accumulated in the current batch.
     private val batchFreePracticeRallies = mutableListOf<Pair<TimeBuckets, Int>>()
     // Match metadata and point-end deltas accumulated in the current batch keyed by matchId.
@@ -260,7 +328,14 @@ class EttLogParser(
             finalizeMyCollision()
         }
 
-        if (activeMatchId == null && inFreePracticeRally && line.startsWith("[")) {
+        if (inYourCollision && (line.startsWith("\t") || line.startsWith(" "))) {
+            parseYourCollisionField(line.trim())
+            return
+        } else if (inYourCollision) {
+            finalizeYourCollision()
+        }
+
+        if (activeMatchId == null && !inMatchMpState && inFreePracticeRally && line.startsWith("[")) {
             parsePrefix(line)?.let { checkFreePracticeIdleTimeout(it.wallTimeMs, it.elapsedMs) }
         }
 
@@ -297,6 +372,8 @@ class EttLogParser(
 
             line.contains("[Info]Closed file at") -> {
                 confirmPendingLocalPointResponse(wallTimeMs, afterWatermark, force = true)
+                finalizeDoublesMatch(wallTimeMs, afterWatermark)
+                inMatchMpState = false
                 closeFreePracticeRally(afterWatermark)
                 closedFileSeen = true
             }
@@ -306,7 +383,26 @@ class EttLogParser(
             }
 
             line.contains("GAME STATE PREV") && line.contains("CURRENT ") -> {
+                val prevState = line.substringAfter("GAME STATE PREV ").substringBefore(" CURRENT ").trim()
                 val currentState = line.substringAfter("CURRENT ").trim().split(" ").firstOrNull().orEmpty()
+                if (prevState == "Match_MP" && currentState != "Match_MP") {
+                    finalizeDoublesMatch(wallTimeMs, afterWatermark)
+                    inMatchMpState = false
+                    doublesSessionStartMs = 0L
+                }
+                if (currentState == "Match_MP") {
+                    if (!inMatchMpState) {
+                        inMatchMpState = true
+                        doublesSessionStartMs = wallTimeMs
+                        resetDoublesSessionState()
+                        val pending = pendingPreMatchDoublesSnapshot
+                        pendingPreMatchDoublesSnapshot = null
+                        if (pending != null && abs(wallTimeMs - pending.first) <= 5_000L) {
+                            parseDoublesSnapshot(pending.second, wallTimeMs, afterWatermark)
+                        }
+                    }
+                    closeFreePracticeRally(afterWatermark)
+                }
                 inSoloBallMachine = currentState == "ballMachine"
                 inEchoMachine = currentState == "echoMachine"
                 if (!inEchoMachine) {
@@ -397,7 +493,10 @@ class EttLogParser(
             }
 
             line.contains("MoveUserIntoPosition(") -> {
-                val sideArg = line.substringAfter("MoveUserIntoPosition(").substringBefore(")").trim()
+                val sideArg = line.substringAfter("MoveUserIntoPosition(")
+                    .substringBefore(")")
+                    .substringBefore(",")
+                    .trim()
                 tableSide = when (sideArg) {
                     "TableSideA" -> TableSide.SIDE_A
                     "TableSideB" -> TableSide.SIDE_B
@@ -413,8 +512,34 @@ class EttLogParser(
                 detectOpponentHandFromTrackable(line, wallTimeMs, afterWatermark)
             }
 
-            line.contains("Snapshot reads") && line.contains("\"RoundScores\"") -> {
-                parseSnapshotRoundScores(line, wallTimeMs, afterWatermark)
+            (line.contains("Snapshot reads") || line.contains("FullSnapshot reads")) && line.contains("\"RoundScores\"") -> {
+                if (line.contains("\"IsDoubles\":\"true\"", ignoreCase = true) ||
+                    line.contains("\"IsDoubles\": \"true\"", ignoreCase = true)
+                ) {
+                    if (inMatchMpState) {
+                        parseDoublesSnapshot(line, wallTimeMs, afterWatermark)
+                    } else {
+                        pendingPreMatchDoublesSnapshot = wallTimeMs to line
+                    }
+                } else {
+                    parseSnapshotRoundScores(line, wallTimeMs, afterWatermark)
+                }
+            }
+
+            line.contains("Setting Doubles Server") -> {
+                parseDoublesServerLine(line)
+            }
+
+            line.contains("updating gameScore side ") -> {
+                if (doublesActiveMatchId != null && !doublesIsSpectator) {
+                    parseDoublesGameScoreLine(line, wallTimeMs, afterWatermark)
+                }
+            }
+
+            line.contains("recieved forfeit") || line.contains("received forfeit") -> {
+                if (doublesActiveMatchId != null && !doublesIsSpectator) {
+                    doublesSawForfeit = true
+                }
             }
 
             line.contains("[GameLogic]Changing [gameLogicHeld] from [False] to [True]") -> {
@@ -507,36 +632,44 @@ class EttLogParser(
                     GameState.NULL_STATE -> Unit
                 }
                 if (gameState == GameState.POST_SERVICE_HIT) {
-                    val localSameFrame = (lastLocalShotFrame == frame && frame >= 0L) ||
-                        (lastLocalShotElapsedMs >= 0L && abs(lastLocalShotElapsedMs - elapsedMs) <= 25L)
-                    val oppSameFrame = (lastOppShotFrame == frame && frame >= 0L) ||
-                        (lastOppShotElapsedMs >= 0L && abs(lastOppShotElapsedMs - elapsedMs) <= 25L)
+                    if (doublesActiveMatchId != null && !doublesIsSpectator) {
+                        val sameFrame = (lastDoublesHitFrame == frame && frame >= 0L) ||
+                            (lastDoublesHitElapsedMs >= 0L && abs(lastDoublesHitElapsedMs - elapsedMs) <= 25L)
+                        if (sameFrame) {
+                            upgradeLatestDoublesShotToServe(afterWatermark)
+                        }
+                    } else {
+                        val localSameFrame = (lastLocalShotFrame == frame && frame >= 0L) ||
+                            (lastLocalShotElapsedMs >= 0L && abs(lastLocalShotElapsedMs - elapsedMs) <= 25L)
+                        val oppSameFrame = (lastOppShotFrame == frame && frame >= 0L) ||
+                            (lastOppShotElapsedMs >= 0L && abs(lastOppShotElapsedMs - elapsedMs) <= 25L)
 
-                    if (localSameFrame && (lastHitter == Hitter.LOCAL || !oppSameFrame)) {
-                        currentPointRole = PointRole.SERVE
-                        upgradeLatestShotToServe(isLocal = true, afterWatermark = afterWatermark)
-                        if (pointLocalShots.size > 1) {
-                            val serveShot = pointLocalShots.last()
-                            pointLocalShots.clear()
-                            pointLocalShots.add(serveShot)
-                        }
-                        pointLocalHitCount = maxOf(pointLocalShots.size, 1)
-                        pointOpponentShots.clear()
-                        pointOpponentHitCount = 0
-                        if (activeMatchId == null && !inFreePracticeRally) {
-                            startFreePracticeRally(wallTimeMs, elapsedMs, afterWatermark)
-                            if (afterWatermark) {
-                                freePracticeRallyShots = 1
-                                lastFreePracticeHitter = Hitter.LOCAL
-                                lastFreePracticeActivityElapsedMs = elapsedMs
-                                lastFreePracticeActivityWallTimeMs = wallTimeMs
+                        if (localSameFrame && (lastHitter == Hitter.LOCAL || !oppSameFrame)) {
+                            currentPointRole = PointRole.SERVE
+                            upgradeLatestShotToServe(isLocal = true, afterWatermark = afterWatermark)
+                            if (pointLocalShots.size > 1) {
+                                val serveShot = pointLocalShots.last()
+                                pointLocalShots.clear()
+                                pointLocalShots.add(serveShot)
                             }
+                            pointLocalHitCount = maxOf(pointLocalShots.size, 1)
+                            pointOpponentShots.clear()
+                            pointOpponentHitCount = 0
+                            if (activeMatchId == null && !inFreePracticeRally) {
+                                startFreePracticeRally(wallTimeMs, elapsedMs, afterWatermark)
+                                if (afterWatermark) {
+                                    freePracticeRallyShots = 1
+                                    lastFreePracticeHitter = Hitter.LOCAL
+                                    lastFreePracticeActivityElapsedMs = elapsedMs
+                                    lastFreePracticeActivityWallTimeMs = wallTimeMs
+                                }
+                            }
+                        } else if (oppSameFrame && lastHitter == Hitter.OPPONENT) {
+                            if (pointLocalShots.isEmpty() && pointLocalHitCount == 0) {
+                                currentPointRole = PointRole.RECEIVE
+                            }
+                            upgradeLatestShotToServe(isLocal = false, afterWatermark = afterWatermark)
                         }
-                    } else if (oppSameFrame && lastHitter == Hitter.OPPONENT) {
-                        if (pointLocalShots.isEmpty() && pointLocalHitCount == 0) {
-                            currentPointRole = PointRole.RECEIVE
-                        }
-                        upgradeLatestShotToServe(isLocal = false, afterWatermark = afterWatermark)
                     }
                 }
                 if ((gameState == GameState.POST_SERVICE_HIT || gameState == GameState.POST_SERVICE_BOUNCE) &&
@@ -586,7 +719,23 @@ class EttLogParser(
                 myCollType = null
             }
 
+            line.contains("[GameLogic]") && line.contains(": YourCollision:") -> {
+                inYourCollision = true
+                yourCollElapsedMs = elapsedMs
+                yourCollFrame = frame
+                yourCollWallTimeMs = wallTimeMs
+                yourCollPos = null
+                yourCollType = null
+            }
+
             line.contains("[MPMatch]Sending ball toss to opponent:") -> {
+                if (doublesActiveMatchId != null) {
+                    if (!doublesIsSpectator && doublesPointServerId == null) {
+                        doublesPointServerId = doublesCurrentServerId
+                        doublesPointReceiverId = doublesCurrentReceiverId
+                    }
+                    return
+                }
                 val tossPos = extractParenVec(line, "p:(") ?: extractParenVec(line, "pos:(")
                 val tossVel = extractParenVec(line, "v:(") ?: extractParenVec(line, "vel:(")
                 if (handlePossibleBallMachineToss(tossPos, tossVel, elapsedMs, afterWatermark)) {
@@ -609,6 +758,13 @@ class EttLogParser(
             }
 
             line.contains("[MPMatch]Received ball toss from opponent:") -> {
+                if (doublesActiveMatchId != null) {
+                    if (!doublesIsSpectator && doublesPointServerId == null) {
+                        doublesPointServerId = doublesCurrentServerId
+                        doublesPointReceiverId = doublesCurrentReceiverId
+                    }
+                    return
+                }
                 val tossVel = extractParenVec(line, "vel:(") ?: extractParenVec(line, "v:(")
                 if (tossVel != null && tossVel.y > 0.5f) {
                     confirmPendingLocalPointResponse(wallTimeMs, afterWatermark, force = false)
@@ -628,15 +784,26 @@ class EttLogParser(
             }
 
             line.contains("[MPMatch]Sending ball hit to opponent:") -> {
+                if (doublesActiveMatchId != null || doublesIsSpectator) return
                 handleMpSendingHit(line, wallTimeMs, elapsedMs, frame, afterWatermark)
             }
 
             line.contains("[MPMatch]Received ball hit from opponent:") -> {
+                val recvVecs = parseMpReceiveVectors(line)
+                if (recvVecs != null) {
+                    pendingMpRecvElapsedMs = elapsedMs
+                    pendingMpRecvFrame = frame
+                    pendingMpRecvPos = recvVecs.first
+                    pendingMpRecvVel = recvVecs.second
+                    pendingMpRecvRRate = recvVecs.third
+                }
+                if (doublesActiveMatchId != null || doublesIsSpectator) return
                 handleMpReceivingHit(line, wallTimeMs, elapsedMs, frame, afterWatermark)
             }
 
             line.contains("[GameLogic]Remote Response:") -> {
                 val resp = line.substringAfter("Response:").trim().removePrefix("PongGameResponse_")
+                if (doublesActiveMatchId != null || doublesIsSpectator) return
                 if (resp != "Continue") {
                     pendingLocalPointResponse = null
                     finalizePointFromResponse(resp, wallTimeMs, afterWatermark)
@@ -645,6 +812,7 @@ class EttLogParser(
 
             line.contains("[GameLogic]Local Response:") -> {
                 val resp = line.substringAfter("Response:").trim().removePrefix("PongGameResponse_")
+                if (doublesActiveMatchId != null || doublesIsSpectator) return
                 if (resp == "Continue") {
                     pendingLocalPointResponse = null
                 } else if (activeMatchId == null || !isMatchPointDead) {
@@ -664,8 +832,14 @@ class EttLogParser(
         if (inMyCollision) {
             finalizeMyCollision()
         }
+        if (inYourCollision) {
+            finalizeYourCollision()
+        }
         val drainAfterWatermark = isAfterWatermark(lastWallTimeMs, lastElapsedMs, lastFrame)
         confirmPendingLocalPointResponse(lastWallTimeMs, drainAfterWatermark, force = false)
+        if (doublesActiveMatchId != null && !doublesIsSpectator) {
+            syncDoublesBatchMetadata(lastWallTimeMs, drainAfterWatermark)
+        }
 
         val freePracticeByDate = linkedMapOf<String, FreePracticeDayEntity>()
         var localShotCount = 0
@@ -705,6 +879,25 @@ class EttLogParser(
             )
         }
 
+        for (record in batchDoublesShots) {
+            val batch = getOrCreateMatchBatch(record.matchId, record.wallTimeMs)
+            batch.endedAtMs = maxOf(batch.endedAtMs, record.wallTimeMs)
+            val player = batch.doublesPlayersDelta[record.playerId] ?: continue
+            batch.doublesPlayersDelta[record.playerId] = player.copy(
+                stats = player.stats.withShot(record.shot)
+            )
+            when (player.role) {
+                DoublesPlayerRole.LOCAL -> {
+                    localShotCount += 1
+                    batch.statsDelta = batch.statsDelta.withShot(record.shot)
+                }
+                DoublesPlayerRole.OPPONENT_1, DoublesPlayerRole.OPPONENT_2 -> {
+                    batch.opponentStatsDelta = batch.opponentStatsDelta.withShot(record.shot)
+                }
+                DoublesPlayerRole.PARTNER -> Unit
+            }
+        }
+
         val matchUpdates = batchMatches.values.map { mb ->
             MatchBatchUpdate(
                 matchId = mb.matchId,
@@ -722,6 +915,10 @@ class EttLogParser(
                 hasSnapshotRoundScores = mb.hasSnapshotRoundScores,
                 startedAtMs = mb.startedAtMs,
                 endedAtMs = mb.endedAtMs,
+                isDoubles = mb.isDoubles,
+                bestOf = mb.bestOf,
+                isIncomplete = mb.isIncomplete,
+                doublesPlayersDelta = mb.doublesPlayersDelta.values.sortedBy { it.role.ordinal },
                 statsDelta = mb.statsDelta,
                 pointWinsDelta = mb.pointWinsDelta,
                 shotWinsDelta = mb.shotWinsDelta,
@@ -752,6 +949,7 @@ class EttLogParser(
         )
 
         batchShots.clear()
+        batchDoublesShots.clear()
         batchFreePracticeRallies.clear()
         batchMatches.clear()
         return output
@@ -884,15 +1082,33 @@ class EttLogParser(
         val owner = line.substring(openParen + 1, closeParen).trim()
         if (owner.isEmpty() || owner == "Clone" || owner == localPlayerName) return
 
-        opponentHandsByName[owner] = detectedOppHand
+        val prevVotes = playerHandVotesByName[owner] ?: (0 to 0)
+        val updatedVotes = if (detectedOppHand == DominantHand.LEFT) {
+            (prevVotes.first + 1) to prevVotes.second
+        } else {
+            prevVotes.first to (prevVotes.second + 1)
+        }
+        playerHandVotesByName[owner] = updatedVotes
+        val resolvedHand = when {
+            updatedVotes.first > updatedVotes.second -> DominantHand.LEFT
+            updatedVotes.second > updatedVotes.first -> DominantHand.RIGHT
+            else -> detectedOppHand
+        }
+
+        opponentHandsByName[owner] = resolvedHand
         if (owner == currentOpponent) {
-            currentOpponentHand = detectedOppHand
+            currentOpponentHand = resolvedHand
             val matchId = activeMatchId
             if (afterWatermark && matchId != null) {
                 val batch = getOrCreateMatchBatch(matchId, wallTimeMs)
-                batch.opponentHand = detectedOppHand.name
+                batch.opponentHand = resolvedHand.name
             }
         }
+    }
+
+    // Resolves a player's dominant hand via majority trackable votes, defaulting to RIGHT.
+    private fun resolvePlayerHand(playerName: String): DominantHand {
+        return opponentHandsByName[playerName] ?: DominantHand.RIGHT
     }
 
     // Parses authoritative set-by-set scores from `[MPMatch]` `Snapshot reads:` / `FullSnapshot reads` payloads.
@@ -1008,10 +1224,612 @@ class EttLogParser(
         }
     }
 
+    // Parses an indented continuation line belonging to an active YourCollision log block.
+    private fun parseYourCollisionField(trimmed: String) {
+        when {
+            trimmed.startsWith("position:") -> {
+                yourCollPos = parseVec3(trimmed.substringAfter("position:"))
+            }
+            trimmed.startsWith("pongGameCollisionType:") -> {
+                yourCollType = trimmed.substringAfter("pongGameCollisionType:").trim()
+                finalizeYourCollision()
+            }
+        }
+    }
+
+    // Handles a local player's hit during an active custom-room doubles match.
+    private fun handleDoublesMyCollision(collType: String) {
+        val matchId = doublesActiveMatchId ?: return
+        val pos = myCollPos ?: return
+        val hasMatchingPost = (pendingPostFrame == myCollFrame && pendingPostFrame >= 0L) ||
+            (pendingPostElapsedMs >= 0L && abs(pendingPostElapsedMs - myCollElapsedMs) <= 25L)
+        if (!hasMatchingPost) return
+        val vel = pendingPostVel ?: return
+        val rRate = pendingPostRRate ?: return
+        val localId = localPlayerId
+            ?: doublesPlayersMeta.values.firstOrNull { it.role == DoublesPlayerRole.LOCAL }?.playerId
+            ?: return
+        val hitSide = if (collType.startsWith("HitA")) TableSide.SIDE_A else TableSide.SIDE_B
+        val afterWatermark = isAfterWatermark(myCollWallTimeMs, myCollElapsedMs, myCollFrame)
+        val isFirstHit = doublesPointHitCounts.isEmpty()
+        if (isFirstHit && doublesPointServerId == null) {
+            doublesPointServerId = doublesCurrentServerId
+            doublesPointReceiverId = doublesCurrentReceiverId
+        }
+        val shotGameState = if (isFirstHit) gameState else GameState.POST_BOUNCE
+        val classified = StrokeClassifier.classify(
+            pos = pos,
+            vel = vel,
+            rRateDegPerSec = rRate,
+            tableSide = hitSide,
+            dominantHand = detectedHand ?: DominantHand.RIGHT,
+            gameState = shotGameState,
+            deadzoneMeters = StrokeClassifier.DEFAULT_DEADZONE_METERS
+        )
+        doublesPointHitCounts[localId] = (doublesPointHitCounts[localId] ?: 0) + 1
+        lastDoublesHitPlayerId = localId
+        lastDoublesHitElapsedMs = myCollElapsedMs
+        lastDoublesHitFrame = myCollFrame
+        if (classified != null) {
+            doublesPointShots.getOrPut(localId) { mutableListOf() }.add(classified)
+            if (afterWatermark) {
+                ensureDoublesBatchPlayers(matchId, myCollWallTimeMs)
+                batchDoublesShots.add(
+                    DoublesBatchShotRecord(
+                        matchId = matchId,
+                        playerId = localId,
+                        wallTimeMs = myCollWallTimeMs,
+                        shot = classified
+                    )
+                )
+                currentRallyStreak = if (classified.isServe) 1 else currentRallyStreak + 1
+                if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
+            }
+        }
+    }
+
+    // Completes a YourCollision block during a doubles match and attributes the hit to partner or opponent.
+    private fun finalizeYourCollision() {
+        inYourCollision = false
+        val matchId = doublesActiveMatchId ?: return
+        if (doublesIsSpectator) return
+        val collType = yourCollType ?: return
+        if (!collType.startsWith("Hit")) return
+        val hasMatchingRecv = (pendingMpRecvFrame == yourCollFrame && pendingMpRecvFrame >= 0L) ||
+            (pendingMpRecvElapsedMs >= 0L && abs(pendingMpRecvElapsedMs - yourCollElapsedMs) <= 25L)
+        if (!hasMatchingRecv) return
+        val pos = pendingMpRecvPos ?: yourCollPos ?: return
+        val vel = pendingMpRecvVel ?: return
+        val rRate = pendingMpRecvRRate ?: return
+        val horizSpeed = hypot(vel.x.toDouble(), vel.z.toDouble()).toFloat()
+        if (pos.y < 0.20f || vel.magnitude() < 0.2f || horizSpeed < 0.10f) return
+
+        val hitSide = if (collType.startsWith("HitA")) TableSide.SIDE_A else TableSide.SIDE_B
+        val isPrimarySeat = !collType.endsWith("2")
+        val seatKey = when (collType) {
+            "HitA" -> "SideA1"
+            "HitA2" -> "SideA2"
+            "HitB" -> "SideB1"
+            "HitB2" -> "SideB2"
+            else -> return
+        }
+        val meta = doublesSeatToPlayerId[seatKey]?.let { doublesPlayersMeta[it] }
+            ?: doublesPlayersMeta.values.firstOrNull {
+                it.role != DoublesPlayerRole.LOCAL &&
+                    it.isLocalTeam == (hitSide == tableSide) &&
+                    it.isPrimarySeat == isPrimarySeat
+            }
+            ?: return
+        val isFirstHit = doublesPointHitCounts.isEmpty()
+        if (isFirstHit && doublesPointServerId == null) {
+            doublesPointServerId = doublesCurrentServerId
+            doublesPointReceiverId = doublesCurrentReceiverId
+        }
+        val shotGameState = if (isFirstHit) gameState else GameState.POST_BOUNCE
+        val hand = resolvePlayerHand(meta.playerName)
+        val classified = StrokeClassifier.classify(
+            pos = pos,
+            vel = vel,
+            rRateDegPerSec = rRate,
+            tableSide = hitSide,
+            dominantHand = hand,
+            gameState = shotGameState,
+            deadzoneMeters = StrokeClassifier.DEFAULT_DEADZONE_METERS
+        )
+        doublesPointHitCounts[meta.playerId] = (doublesPointHitCounts[meta.playerId] ?: 0) + 1
+        lastDoublesHitPlayerId = meta.playerId
+        lastDoublesHitElapsedMs = yourCollElapsedMs
+        lastDoublesHitFrame = yourCollFrame
+        val afterWatermark = isAfterWatermark(yourCollWallTimeMs, yourCollElapsedMs, yourCollFrame)
+        if (classified != null) {
+            doublesPointShots.getOrPut(meta.playerId) { mutableListOf() }.add(classified)
+            if (afterWatermark) {
+                ensureDoublesBatchPlayers(matchId, yourCollWallTimeMs)
+                batchDoublesShots.add(
+                    DoublesBatchShotRecord(
+                        matchId = matchId,
+                        playerId = meta.playerId,
+                        wallTimeMs = yourCollWallTimeMs,
+                        shot = classified
+                    )
+                )
+                currentRallyStreak = if (classified.isServe) 1 else currentRallyStreak + 1
+                if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
+            }
+        }
+    }
+
+    // Upgrades the most recent doubles shot to a serve when PostServiceHit arrives on the same frame.
+    private fun upgradeLatestDoublesShotToServe(afterWatermark: Boolean) {
+        val pid = lastDoublesHitPlayerId ?: return
+        val list = doublesPointShots[pid]
+        if (!list.isNullOrEmpty() && !list.last().isServe) {
+            list[list.lastIndex] = list.last().asServe()
+        }
+        if (afterWatermark) {
+            val idx = batchDoublesShots.indexOfLast { it.matchId == doublesActiveMatchId && it.playerId == pid }
+            if (idx >= 0 && !batchDoublesShots[idx].shot.isServe) {
+                batchDoublesShots[idx].shot = batchDoublesShots[idx].shot.asServe()
+                currentRallyStreak = 1
+                if (currentRallyStreak > bestRallyStreak) bestRallyStreak = currentRallyStreak
+            }
+        }
+    }
+
+    // Resets all per-session doubles tracking state when entering a new Match_MP block.
+    private fun resetDoublesSessionState() {
+        doublesActiveMatchId = null
+        doublesIsSpectator = false
+        doublesBestOf = null
+        doublesIsRanked = false
+        doublesSawForfeit = false
+        doublesWinnerId = null
+        doublesPlayersMeta.clear()
+        doublesSeatToPlayerId.clear()
+        doublesCurrentServerId = null
+        doublesCurrentReceiverId = null
+        doublesPointServerId = null
+        doublesPointReceiverId = null
+        doublesPointShots.clear()
+        doublesPointHitCounts.clear()
+        lastDoublesHitPlayerId = null
+        lastDoublesHitElapsedMs = -1L
+        lastDoublesHitFrame = -1L
+        doublesScoreA = 0
+        doublesScoreB = 0
+        doublesCompletedSets.clear()
+        doublesSnapshotScore = null
+    }
+
+    // Parses a custom-room doubles Snapshot payload, filtering out spectator sessions and building the 4-player roster.
+    private fun parseDoublesSnapshot(line: String, wallTimeMs: Long, afterWatermark: Boolean) {
+        val jsonStart = line.indexOf('{')
+        if (jsonStart < 0) return
+        runCatching {
+            val obj = JSONObject(line.substring(jsonStart))
+            val priIds = obj.optJSONArray("PlayerIds") ?: return
+            val priNames = obj.optJSONArray("PlayerNames") ?: JSONArray()
+            val priElos = obj.optJSONArray("PlayerELOs") ?: JSONArray()
+            val secIds = obj.optJSONArray("SecondaryPlayerIds") ?: return
+            val secNames = obj.optJSONArray("SecondaryPlayerNames") ?: JSONArray()
+            val secElos = obj.optJSONArray("SecondaryPlayerELOs") ?: JSONArray()
+            if (priIds.length() < 2 || secIds.length() < 2) return
+
+            // Locate local player across Primary and Secondary arrays.
+            var localIsSecondary = false
+            var localIdx = -1
+            for (i in 0 until priIds.length()) {
+                val id = priIds.optString(i)
+                val name = priNames.optString(i)
+                if ((localPlayerId != null && id == localPlayerId) ||
+                    (localPlayerName != null && name == localPlayerName)
+                ) {
+                    localIdx = i
+                    localIsSecondary = false
+                    break
+                }
+            }
+            if (localIdx < 0) {
+                for (i in 0 until secIds.length()) {
+                    val id = secIds.optString(i)
+                    val name = secNames.optString(i)
+                    if ((localPlayerId != null && id == localPlayerId) ||
+                        (localPlayerName != null && name == localPlayerName)
+                    ) {
+                        localIdx = i
+                        localIsSecondary = true
+                        break
+                    }
+                }
+            }
+
+            // Skip spectator matches completely when the local player is known and absent from all 4 seats.
+            val knowsLocal = localPlayerId != null || localPlayerName != null
+            if (knowsLocal && localIdx < 0) {
+                doublesIsSpectator = true
+                doublesActiveMatchId = null
+                return
+            }
+            if (localIdx < 0) {
+                // Without Authenticated identity, skip if currently in Spectator position.
+                if (tableSide == TableSide.SPECTATOR) {
+                    doublesIsSpectator = true
+                    doublesActiveMatchId = null
+                    return
+                }
+                localIdx = 0
+            }
+
+            val oppIdx = if (localIdx == 0) 1 else 0
+            val allIdsSorted = listOf(
+                priIds.optString(0),
+                priIds.optString(1),
+                secIds.optString(0),
+                secIds.optString(1)
+            ).sorted().joinToString("_")
+            if (doublesSessionStartMs <= 0L) {
+                doublesSessionStartMs = wallTimeMs
+            }
+            val matchId = doublesActiveMatchId ?: "doubles_${doublesSessionStartMs}_$allIdsSorted"
+            doublesActiveMatchId = matchId
+            doublesIsSpectator = false
+            matchStartTimes.putIfAbsent(matchId, doublesSessionStartMs)
+
+            doublesBestOf = obj.optString("BestOf").toIntOrNull() ?: doublesBestOf
+            doublesIsRanked = obj.optString("Ranked").equals("True", ignoreCase = true)
+            val rawWinner = obj.optString("MatchWinner").trim()
+            if (rawWinner.isNotEmpty() && rawWinner != "0") {
+                doublesWinnerId = rawWinner
+            }
+
+            if (doublesPlayersMeta.isEmpty()) {
+                val pri0 = DoublesPlayerMeta(
+                    playerId = priIds.optString(0),
+                    playerName = priNames.optString(0).ifEmpty { "Player 1" },
+                    elo = priElos.optString(0).takeIf { it.isNotEmpty() && it != "null" },
+                    role = if (localIdx == 0 && !localIsSecondary) DoublesPlayerRole.LOCAL
+                    else if (localIdx == 0) DoublesPlayerRole.PARTNER
+                    else DoublesPlayerRole.OPPONENT_1,
+                    isPrimarySeat = true,
+                    isLocalTeam = localIdx == 0
+                )
+                val pri1 = DoublesPlayerMeta(
+                    playerId = priIds.optString(1),
+                    playerName = priNames.optString(1).ifEmpty { "Player 2" },
+                    elo = priElos.optString(1).takeIf { it.isNotEmpty() && it != "null" },
+                    role = if (localIdx == 1 && !localIsSecondary) DoublesPlayerRole.LOCAL
+                    else if (localIdx == 1) DoublesPlayerRole.PARTNER
+                    else DoublesPlayerRole.OPPONENT_1,
+                    isPrimarySeat = true,
+                    isLocalTeam = localIdx == 1
+                )
+                val sec0 = DoublesPlayerMeta(
+                    playerId = secIds.optString(0),
+                    playerName = secNames.optString(0).ifEmpty { "Player 3" },
+                    elo = secElos.optString(0).takeIf { it.isNotEmpty() && it != "null" },
+                    role = if (localIdx == 0 && localIsSecondary) DoublesPlayerRole.LOCAL
+                    else if (localIdx == 0) DoublesPlayerRole.PARTNER
+                    else DoublesPlayerRole.OPPONENT_2,
+                    isPrimarySeat = false,
+                    isLocalTeam = localIdx == 0
+                )
+                val sec1 = DoublesPlayerMeta(
+                    playerId = secIds.optString(1),
+                    playerName = secNames.optString(1).ifEmpty { "Player 4" },
+                    elo = secElos.optString(1).takeIf { it.isNotEmpty() && it != "null" },
+                    role = if (localIdx == 1 && localIsSecondary) DoublesPlayerRole.LOCAL
+                    else if (localIdx == 1) DoublesPlayerRole.PARTNER
+                    else DoublesPlayerRole.OPPONENT_2,
+                    isPrimarySeat = false,
+                    isLocalTeam = localIdx == 1
+                )
+                for (m in listOf(pri0, pri1, sec0, sec1)) {
+                    doublesPlayersMeta[m.playerId] = m
+                }
+            }
+
+            val curSrv = obj.optString("CurrentServer").trim()
+            val curRcv = obj.optString("CurrentReceiver").trim()
+            if (curSrv.isNotEmpty() && curSrv != "0" && doublesCurrentServerId == null) {
+                doublesCurrentServerId = curSrv
+            }
+            if (curRcv.isNotEmpty() && curRcv != "0" && doublesCurrentReceiverId == null) {
+                doublesCurrentReceiverId = curRcv
+            }
+
+            // Parse snapshot RoundScores in local-opponent team order.
+            val roundScoresArr = obj.optJSONArray("RoundScores")
+            if (roundScoresArr != null && roundScoresArr.length() > 0) {
+                val formatted = mutableListOf<String>()
+                var localSets = 0
+                var oppSets = 0
+                for (i in 0 until roundScoresArr.length()) {
+                    val round = roundScoresArr.optJSONArray(i) ?: continue
+                    if (round.length() < 2) continue
+                    val localPts = round.optInt(localIdx, 0)
+                    val oppPts = round.optInt(oppIdx, 0)
+                    if (localPts == 0 && oppPts == 0) continue
+                    formatted.add("$localPts-$oppPts")
+                    if (maxOf(localPts, oppPts) >= 11 && abs(localPts - oppPts) >= 2) {
+                        if (localPts > oppPts) localSets += 1 else oppSets += 1
+                    }
+                }
+                if (formatted.isNotEmpty()) {
+                    doublesSnapshotScore = ParsedMatchScore(
+                        localSetsWon = localSets,
+                        opponentSetsWon = oppSets,
+                        roundScores = formatted.joinToString(", ")
+                    )
+                }
+            }
+
+            if (afterWatermark) {
+                syncDoublesBatchMetadata(wallTimeMs, afterWatermark)
+            }
+        }
+    }
+
+    // Updates seat-to-player mappings and active server/receiver IDs from `Setting Doubles Server`.
+    private fun parseDoublesServerLine(line: String) {
+        val m = DOUBLES_SERVER_REGEX.find(line) ?: return
+        val serverId = m.groupValues[1]
+        val serverSeat = m.groupValues[2]
+        val receiverId = m.groupValues[3]
+        val receiverSeat = m.groupValues[4]
+        doublesSeatToPlayerId[serverSeat] = serverId
+        doublesSeatToPlayerId[receiverSeat] = receiverId
+        doublesCurrentServerId = serverId
+        doublesCurrentReceiverId = receiverId
+    }
+
+    // Tracks authoritative point outcomes and set transitions from `[Info]updating gameScore side`.
+    private fun parseDoublesGameScoreLine(line: String, wallTimeMs: Long, afterWatermark: Boolean) {
+        val m = GAME_SCORE_REGEX.find(line) ?: return
+        val side = m.groupValues[1]
+        val oldVal = m.groupValues[2].toIntOrNull() ?: return
+        val newVal = m.groupValues[3].toIntOrNull() ?: return
+
+        // Reset line (end of set or match start): record completed set before clearing counters.
+        if (newVal == 0) {
+            if (oldVal > 0 && (doublesScoreA > 0 || doublesScoreB > 0)) {
+                val localPts = if (tableSide == TableSide.SIDE_A) doublesScoreA else doublesScoreB
+                val oppPts = if (tableSide == TableSide.SIDE_A) doublesScoreB else doublesScoreA
+                if (localPts > 0 || oppPts > 0) {
+                    doublesCompletedSets.add(localPts to oppPts)
+                }
+                doublesScoreA = 0
+                doublesScoreB = 0
+            }
+            return
+        }
+
+        // Non-+1 jump (e.g., deciding-game 5-point half-switch 4->2 / 2->5): sync scores without logging a point.
+        if (newVal != oldVal + 1) {
+            if (side == "A") doublesScoreA = newVal else doublesScoreB = newVal
+            return
+        }
+
+        if (side == "A") doublesScoreA = newVal else doublesScoreB = newVal
+        val winnerSide = if (side == "A") TableSide.SIDE_A else TableSide.SIDE_B
+        val localTeamWon = (winnerSide == tableSide)
+        recordDoublesPointOutcome(localTeamWon, wallTimeMs, afterWatermark)
+    }
+
+    // Credits all 4 players' shot-category wins, individual serve/receive stats, and team rally lengths for a decided doubles point.
+    private fun recordDoublesPointOutcome(localTeamWon: Boolean, wallTimeMs: Long, afterWatermark: Boolean) {
+        val matchId = doublesActiveMatchId ?: return
+        val totalShotCount = doublesPointHitCounts.values.sum()
+        val serverId = doublesPointServerId ?: doublesCurrentServerId
+        val receiverId = doublesPointReceiverId ?: doublesCurrentReceiverId
+        val serverHits = serverId?.let { doublesPointHitCounts[it] ?: 0 } ?: 0
+        val receiverHits = receiverId?.let { doublesPointHitCounts[it] ?: 0 } ?: 0
+
+        if (afterWatermark && (totalShotCount > 0 || serverId != null)) {
+            ensureDoublesBatchPlayers(matchId, wallTimeMs)
+            val batch = getOrCreateMatchBatch(matchId, wallTimeMs)
+            batch.endedAtMs = maxOf(batch.endedAtMs, wallTimeMs)
+
+            for ((pid, meta) in doublesPlayersMeta) {
+                val playerWon = if (meta.isLocalTeam) localTeamWon else !localTeamWon
+                var pStats = batch.doublesPlayersDelta[pid] ?: continue
+                // Credit classified shot category wins for this player's shots in the point.
+                val shots = doublesPointShots[pid].orEmpty()
+                var updatedShotWins = pStats.shotWins
+                for (shot in shots) {
+                    updatedShotWins = updatedShotWins.withDecidedShot(shot, won = playerWon)
+                }
+                // Update rally-length bucket for every player participating in the match.
+                val updatedSessionStats = if (totalShotCount > 0) {
+                    pStats.stats.withRallyLength(totalShotCount)
+                } else {
+                    pStats.stats
+                }
+                // Credit individual serve/receive point metrics for server/receiver, and rally-length wins for all 4 players.
+                var updatedPointWins = pStats.pointWins
+                val isServer = pid == serverId
+                val isReceiver = pid == receiverId
+                if (isServer || isReceiver) {
+                    val effectiveRcvHits = if (isServer) receiverHits else (doublesPointHitCounts[pid] ?: 0)
+                    val totalPtsForRole = if (totalShotCount > 0) totalShotCount else (serverHits + receiverHits)
+                    updatedPointWins = updatedPointWins.withDecidedPoint(
+                        isLocalServe = isServer,
+                        localWon = playerWon,
+                        totalShotCount = totalPtsForRole,
+                        receiverHitCount = effectiveRcvHits
+                    )
+                } else if (totalShotCount > 0) {
+                    updatedPointWins = updatedPointWins.withRallyLengthOutcome(
+                        won = playerWon,
+                        totalShotCount = totalShotCount
+                    )
+                }
+                pStats = pStats.copy(
+                    stats = updatedSessionStats,
+                    pointWins = updatedPointWins,
+                    shotWins = updatedShotWins
+                )
+                batch.doublesPlayersDelta[pid] = pStats
+
+                // Mirror local player and opposing team summaries onto MatchEntity top-level columns.
+                when (meta.role) {
+                    DoublesPlayerRole.LOCAL -> {
+                        for (shot in shots) {
+                            batch.shotWinsDelta = batch.shotWinsDelta.withDecidedShot(shot, won = localTeamWon)
+                        }
+                        if (totalShotCount > 0) {
+                            batch.statsDelta = batch.statsDelta.withRallyLength(totalShotCount)
+                        }
+                        if (isServer || isReceiver) {
+                            val effectiveRcvHits = if (isServer) receiverHits else (doublesPointHitCounts[pid] ?: 0)
+                            val totalPtsForRole = if (totalShotCount > 0) totalShotCount else (serverHits + receiverHits)
+                            batch.pointWinsDelta = batch.pointWinsDelta.withDecidedPoint(
+                                isLocalServe = isServer,
+                                localWon = localTeamWon,
+                                totalShotCount = totalPtsForRole,
+                                receiverHitCount = effectiveRcvHits
+                            )
+                        } else if (totalShotCount > 0) {
+                            batch.pointWinsDelta = batch.pointWinsDelta.withRallyLengthOutcome(
+                                won = localTeamWon,
+                                totalShotCount = totalShotCount
+                            )
+                        }
+                    }
+                    DoublesPlayerRole.OPPONENT_1, DoublesPlayerRole.OPPONENT_2 -> {
+                        for (shot in shots) {
+                            batch.opponentShotWinsDelta = batch.opponentShotWinsDelta.withDecidedShot(shot, won = !localTeamWon)
+                        }
+                    }
+                    DoublesPlayerRole.PARTNER -> Unit
+                }
+            }
+            if (totalShotCount > 0) {
+                batch.opponentStatsDelta = batch.opponentStatsDelta.withRallyLength(totalShotCount)
+            }
+        }
+
+        doublesPointShots.clear()
+        doublesPointHitCounts.clear()
+        doublesPointServerId = null
+        doublesPointReceiverId = null
+        lastDoublesHitPlayerId = null
+        lastDoublesHitElapsedMs = -1L
+        lastDoublesHitFrame = -1L
+        if (afterWatermark) currentRallyStreak = 0
+    }
+
+    // Ensures all 4 doubles roster entries exist in batchMatches[matchId].doublesPlayersDelta.
+    private fun ensureDoublesBatchPlayers(matchId: String, wallTimeMs: Long) {
+        val batch = getOrCreateMatchBatch(matchId, wallTimeMs)
+        batch.isDoubles = true
+        for ((pid, meta) in doublesPlayersMeta) {
+            val hand = if (meta.role == DoublesPlayerRole.LOCAL) detectedHand?.name else opponentHandsByName[meta.playerName]?.name
+            val existing = batch.doublesPlayersDelta[pid]
+            if (existing == null) {
+                batch.doublesPlayersDelta[pid] = DoublesPlayerStats(
+                    playerId = meta.playerId,
+                    playerName = meta.playerName,
+                    elo = meta.elo,
+                    hand = hand,
+                    role = meta.role
+                )
+            } else if (existing.hand == null && hand != null) {
+                batch.doublesPlayersDelta[pid] = existing.copy(hand = hand)
+            }
+        }
+    }
+
+    // Syncs current doubles match metadata, scores, and incomplete/winner flags into batchMatches.
+    private fun syncDoublesBatchMetadata(wallTimeMs: Long, afterWatermark: Boolean) {
+        val matchId = doublesActiveMatchId ?: return
+        if (doublesIsSpectator || !afterWatermark) return
+        ensureDoublesBatchPlayers(matchId, wallTimeMs)
+        val batch = getOrCreateMatchBatch(matchId, wallTimeMs)
+        val startedAt = matchStartTimes[matchId] ?: doublesSessionStartMs
+        val buckets = TimeBucketFormatter.fromEpochMillis(startedAt, zoneId)
+        val opp1 = doublesPlayersMeta.values.firstOrNull { it.role == DoublesPlayerRole.OPPONENT_1 }
+        val opp2 = doublesPlayersMeta.values.firstOrNull { it.role == DoublesPlayerRole.OPPONENT_2 }
+        batch.localDate = buckets.localDate
+        batch.localWeek = buckets.localWeek
+        batch.localMonth = buckets.localMonth
+        batch.isDoubles = true
+        batch.isRanked = doublesIsRanked
+        batch.bestOf = doublesBestOf
+        batch.startedAtMs = startedAt
+        batch.endedAtMs = maxOf(batch.endedAtMs, wallTimeMs)
+        if (opp1 != null && opp2 != null) {
+            batch.opponentName = "${opp1.playerName} & ${opp2.playerName}"
+            val eloParts = listOfNotNull(opp1.elo, opp2.elo)
+            batch.opponentElo = eloParts.takeIf { it.isNotEmpty() }?.joinToString(" / ")
+            batch.opponentHand = opponentHandsByName[opp1.playerName]?.name
+        }
+
+        // Prefer Snapshot RoundScores when present; otherwise fall back to reconstructed gameScore sets.
+        val effectiveScore = doublesSnapshotScore ?: buildDoublesGameScoreSummary()
+        val reqSets = if (doublesBestOf != null && doublesBestOf!! > 0) doublesBestOf!! / 2 + 1 else 2
+        if (effectiveScore != null) {
+            batch.localSetsWon = effectiveScore.localSetsWon
+            batch.opponentSetsWon = effectiveScore.opponentSetsWon
+            batch.roundScores = effectiveScore.roundScores
+            batch.hasSnapshotRoundScores = (doublesSnapshotScore != null)
+        }
+        val clinched = maxOf(batch.localSetsWon, batch.opponentSetsWon) >= reqSets
+        val incomplete = doublesSawForfeit || !clinched
+        batch.isIncomplete = incomplete
+        batch.isWinner = if (incomplete) {
+            null
+        } else if (batch.localSetsWon != batch.opponentSetsWon) {
+            batch.localSetsWon > batch.opponentSetsWon
+        } else {
+            val winnerId = doublesWinnerId
+            if (winnerId != null) doublesPlayersMeta[winnerId]?.isLocalTeam else null
+        }
+    }
+
+    // Builds a ParsedMatchScore from reconstructed `updating gameScore` sets (including any in-progress final set).
+    private fun buildDoublesGameScoreSummary(): ParsedMatchScore? {
+        val sets = doublesCompletedSets.toMutableList()
+        if (doublesScoreA > 0 || doublesScoreB > 0) {
+            val localPts = if (tableSide == TableSide.SIDE_A) doublesScoreA else doublesScoreB
+            val oppPts = if (tableSide == TableSide.SIDE_A) doublesScoreB else doublesScoreA
+            if (localPts > 0 || oppPts > 0) {
+                sets.add(localPts to oppPts)
+            }
+        }
+        if (sets.isEmpty()) return null
+        var localWon = 0
+        var oppWon = 0
+        val parts = mutableListOf<String>()
+        for ((l, o) in sets) {
+            parts.add("$l-$o")
+            if (maxOf(l, o) >= 11 && abs(l - o) >= 2) {
+                if (l > o) localWon += 1 else oppWon += 1
+            }
+        }
+        return ParsedMatchScore(localWon, oppWon, parts.joinToString(", "))
+    }
+
+    // Finalizes the current doubles match when leaving Match_MP or closing the log file.
+    private fun finalizeDoublesMatch(wallTimeMs: Long, afterWatermark: Boolean) {
+        val matchId = doublesActiveMatchId
+        if (matchId != null && !doublesIsSpectator && matchId !in doublesFinalizedMatchIds) {
+            syncDoublesBatchMetadata(wallTimeMs, afterWatermark)
+            doublesFinalizedMatchIds.add(matchId)
+        }
+        resetDoublesSessionState()
+    }
+
     // Completes a MyCollision block and emits a local shot or counts an opposite-side free-practice return.
     private fun finalizeMyCollision() {
         inMyCollision = false
         val collType = myCollType ?: return
+        if (doublesActiveMatchId != null) {
+            if (!doublesIsSpectator && collType.startsWith("Hit")) {
+                handleDoublesMyCollision(collType)
+            }
+            return
+        }
+        if (doublesIsSpectator) return
         val isLocalHit = (collType == "HitA" && tableSide == TableSide.SIDE_A) ||
             (collType == "HitB" && tableSide == TableSide.SIDE_B)
         val isOppositeHit = (collType == "HitB" && tableSide == TableSide.SIDE_A) ||
@@ -1708,6 +2526,11 @@ class EttLogParser(
             line.contains("MirrorPongManager") ||
             line.contains("Model(") ||
             line.contains("Snapshot reads") ||
+            line.contains("FullSnapshot reads") ||
+            line.contains("Setting Doubles Server") ||
+            line.contains("updating gameScore side ") ||
+            line.contains("recieved forfeit") ||
+            line.contains("received forfeit") ||
             line.contains("\"paddleHand\"") ||
             line.contains("\"MatchCreated\"") ||
             line.contains("\"MatchFinished\"") ||
@@ -1750,6 +2573,8 @@ class EttLogParser(
         private const val FREE_PRACTICE_IDLE_TIMEOUT_MS = 6_000L
         private const val MIRROR_MIN_RETURN_MS = 250L
         private val LINE_TS_FORMATTER = DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm:ss", Locale.US)
+        private val DOUBLES_SERVER_REGEX = Regex("""Setting Doubles Server user:(\d+) seat:(Side[AB][12]) receiver:(\d+) seat:(Side[AB][12])""")
+        private val GAME_SCORE_REGEX = Regex("""updating gameScore side ([AB]) from (\d+) to (\d+)""")
 
         // Parses a log timestamp string into epoch milliseconds using the specified time zone.
         fun parseLogTimestamp(ts: String, zoneId: ZoneId = ZoneId.systemDefault()): Long? {

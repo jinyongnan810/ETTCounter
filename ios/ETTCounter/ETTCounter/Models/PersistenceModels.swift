@@ -160,8 +160,8 @@ final class MatchRecord {
     var localSetsWon: Int
     /// Number of sets won by the opponent.
     var opponentSetsWon: Int
-    /// True when zero sets were completed (user quit before or during the first set).
-    var isInvalid: Bool { localSetsWon == 0 && opponentSetsWon == 0 }
+    /// True when zero sets were completed or the match ended incomplete/forfeited.
+    var isInvalid: Bool { isIncomplete || (localSetsWon == 0 && opponentSetsWon == 0) }
     /// Formatted per-set score string (e.g. "11-8, 9-11, 11-6").
     var roundScores: String?
     /// Match start time in epoch milliseconds.
@@ -170,6 +170,14 @@ final class MatchRecord {
     var endedAtMs: Int64
     /// Whether the user marked this match as saved in their collection.
     var isCollected: Bool = false
+    /// Whether this match is a doubles match (4 players).
+    var isDoubles: Bool = false
+    /// Best-of set count reported by match snapshots, if known.
+    var bestOf: Int?
+    /// True when the match ended incomplete or forfeited before either side clinched.
+    var isIncomplete: Bool = false
+    /// JSON-encoded array of DoublesPlayerStats for doubles matches.
+    var doublesPlayersData: Data?
     /// JSON-encoded SessionStats for the local player.
     var statsData: Data
     /// JSON-encoded PointWinStats for the local player.
@@ -198,6 +206,10 @@ final class MatchRecord {
         startedAtMs: Int64,
         endedAtMs: Int64,
         isCollected: Bool = false,
+        isDoubles: Bool = false,
+        bestOf: Int? = nil,
+        isIncomplete: Bool = false,
+        doublesPlayers: [DoublesPlayerStats] = [],
         stats: SessionStats,
         pointWins: PointWinStats,
         shotWins: ShotCategoryWinStats,
@@ -220,8 +232,12 @@ final class MatchRecord {
         self.startedAtMs = startedAtMs
         self.endedAtMs = endedAtMs
         self.isCollected = isCollected
+        self.isDoubles = isDoubles
+        self.bestOf = bestOf
+        self.isIncomplete = isIncomplete
         // Step 2: Encode local and opponent statistical structs into JSON Data blobs.
         let encoder = JSONEncoder()
+        doublesPlayersData = doublesPlayers.isEmpty ? nil : (try? encoder.encode(doublesPlayers))
         statsData = (try? encoder.encode(stats)) ?? Data()
         pointWinsData = (try? encoder.encode(pointWins)) ?? Data()
         shotWinsData = (try? encoder.encode(shotWins)) ?? Data()
@@ -259,6 +275,17 @@ final class MatchRecord {
         set { opponentShotWinsData = (try? JSONEncoder().encode(newValue)) ?? Data() }
     }
 
+    /// Decoded or re-encoded per-player doubles statistics array.
+    var doublesPlayers: [DoublesPlayerStats] {
+        get {
+            guard let data = doublesPlayersData else { return [] }
+            return (try? JSONDecoder().decode([DoublesPlayerStats].self, from: data)) ?? []
+        }
+        set {
+            doublesPlayersData = newValue.isEmpty ? nil : (try? JSONEncoder().encode(newValue))
+        }
+    }
+
     /// Projects the persisted match into an immutable MatchSummaryRow with both POV win rates.
     func toSummaryRow() -> MatchSummaryRow {
         let s = stats
@@ -280,6 +307,10 @@ final class MatchRecord {
             startedAtMs: startedAtMs,
             endedAtMs: endedAtMs,
             isCollected: isCollected,
+            isDoubles: isDoubles,
+            bestOf: bestOf,
+            isIncomplete: isIncomplete,
+            doublesPlayers: doublesPlayers,
             stats: s,
             opponentStats: oppS,
             localWinRates: .fromAggregates(stats: s, pointWins: pw, shotWins: sw),

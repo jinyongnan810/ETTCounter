@@ -147,7 +147,9 @@ struct MatchCardRow: View {
                 }
 
                 HStack(spacing: 8) {
-                    Text(L10n.string(match.isRanked ? "match_ranked_badge" : "match_casual_badge"))
+                    let baseMode = L10n.string(match.isRanked ? "match_ranked_badge" : "match_casual_badge")
+                    let modeText = match.isDoubles ? "\(baseMode) · \(L10n.string("match_doubles_badge"))" : baseMode
+                    Text(modeText)
                         .font(.caption2)
                         .foregroundStyle(EttColors.textSecondary)
                     Text(resultInfo.tag)

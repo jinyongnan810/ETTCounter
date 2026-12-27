@@ -622,6 +622,17 @@ final class ETTCounterStore {
                     existing.localMonth = delta.localMonth
                     existing.startedAtMs = delta.startedAtMs
                 }
+                let resolvedBestOf = delta.bestOf ?? existing.bestOf
+                let resolvedSetsLocal = preferDeltaScore ? delta.localSetsWon : existing.localSetsWon
+                let resolvedSetsOpp = preferDeltaScore ? delta.opponentSetsWon : existing.opponentSetsWon
+                let resolvedIsDoubles = existing.isDoubles || delta.isDoubles
+                let resolvedIncomplete: Bool
+                if resolvedIsDoubles {
+                    let reqSets = (resolvedBestOf ?? 0) > 0 ? (resolvedBestOf! / 2 + 1) : 2
+                    resolvedIncomplete = delta.isIncomplete || max(resolvedSetsLocal, resolvedSetsOpp) < reqSets
+                } else {
+                    resolvedIncomplete = delta.isIncomplete
+                }
                 existing.opponentName = resolvedOpponent
                 existing.opponentElo = delta.opponentElo ?? existing.opponentElo
                 existing.opponentHand = delta.opponentHand ?? existing.opponentHand
@@ -632,6 +643,13 @@ final class ETTCounterStore {
                     existing.opponentSetsWon = delta.opponentSetsWon
                     existing.roundScores = delta.roundScores
                 }
+                existing.isDoubles = resolvedIsDoubles
+                existing.bestOf = resolvedBestOf
+                existing.isIncomplete = resolvedIncomplete
+                existing.doublesPlayers = DoublesPlayerStats.mergeLists(
+                    existing: existing.doublesPlayers,
+                    delta: delta.doublesPlayersDelta
+                )
                 existing.endedAtMs = max(existing.endedAtMs, delta.endedAtMs)
                 existing.stats = existing.stats.mergeWith(delta.statsDelta)
                 existing.pointWins = existing.pointWins.mergeWith(delta.pointWinsDelta)
@@ -654,6 +672,10 @@ final class ETTCounterStore {
                     roundScores: delta.roundScores,
                     startedAtMs: delta.startedAtMs,
                     endedAtMs: delta.endedAtMs,
+                    isDoubles: delta.isDoubles,
+                    bestOf: delta.bestOf,
+                    isIncomplete: delta.isIncomplete,
+                    doublesPlayers: delta.doublesPlayersDelta,
                     stats: delta.statsDelta,
                     pointWins: delta.pointWinsDelta,
                     shotWins: delta.shotWinsDelta,

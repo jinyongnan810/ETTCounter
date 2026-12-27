@@ -294,6 +294,10 @@
     <string name="empty_collection">コレクションに登録された試合はまだありません。試合詳細を開いて星アイコンをタップすると追加できます。</string>
     <string name="match_ranked_badge">ランク戦</string>
     <string name="match_casual_badge">カジュアル</string>
+    <string name="match_doubles_badge">ダブルス</string>
+    <string name="match_role_partner">パートナー</string>
+    <string name="match_role_opponent_1">相手1</string>
+    <string name="match_role_opponent_2">相手2</string>
     <string name="match_result_win">勝利</string>
     <string name="match_result_loss">敗北</string>
     <string name="match_result_win_sets">%1$d–%2$d</string>

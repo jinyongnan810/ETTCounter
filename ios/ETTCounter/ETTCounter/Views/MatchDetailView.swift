@@ -13,6 +13,8 @@ struct MatchDetailView: View {
 
     /// Active perspective toggle (local player vs opponent).
     @State private var selectedPov: MatchPov = .you
+    /// Active player ID selected in the 4-way doubles POV switcher.
+    @State private var selectedDoublesPlayerId: String?
     /// Controls presentation of the per-set score breakdown sheet.
     @State private var showScoreSheet: Bool = false
 
@@ -35,7 +37,8 @@ struct MatchDetailView: View {
         fmt.locale = Locale.current
         fmt.dateFormat = L10n.string("match_detail_date_format")
         let dateStr = fmt.string(from: Date(timeIntervalSince1970: Double(match.startedAtMs) / 1000.0))
-        let modeBadge = L10n.string(match.isRanked ? "match_ranked_badge" : "match_casual_badge")
+        let baseMode = L10n.string(match.isRanked ? "match_ranked_badge" : "match_casual_badge")
+        let modeBadge = match.isDoubles ? "\(baseMode) · \(L10n.string("match_doubles_badge"))" : baseMode
         return "\(dateStr) · \(modeBadge)"
     }
 
@@ -52,6 +55,25 @@ struct MatchDetailView: View {
         return L10n.format("match_pov_opponent", match.opponentName)
     }
 
+    /// Formats a doubles player switcher segment label with role prefix and optional detected paddle hand.
+    private func doublesPlayerLabel(_ player: DoublesPlayerStats) -> String {
+        let handBadge: String? = switch player.hand {
+        case DominantHand.right.rawValue: L10n.string("hand_right_short")
+        case DominantHand.left.rawValue: L10n.string("hand_left_short")
+        default: nil
+        }
+        let base: String = switch player.role {
+        case .local: L10n.string("match_pov_you")
+        case .partner: "\(L10n.string("match_role_partner")): \(player.playerName)"
+        case .opponent1: "\(L10n.string("match_role_opponent_1")): \(player.playerName)"
+        case .opponent2: "\(L10n.string("match_role_opponent_2")): \(player.playerName)"
+        }
+        if let handBadge, player.role != .local {
+            return "\(base) (\(handBadge))"
+        }
+        return base
+    }
+
     /// Scrollable match analytics body with POV switcher, hero KPIs, shot profile, and win rates.
     var body: some View {
         GeometryReader { proxy in
@@ -66,15 +88,57 @@ struct MatchDetailView: View {
                     )
 
                     if let match {
-                        // Step 2: Render You vs Opponent perspective segmented control.
-                        Picker("", selection: $selectedPov) {
-                            Text(L10n.string("match_pov_you")).tag(MatchPov.you)
-                            Text(opponentPovLabel(match)).tag(MatchPov.opponent)
+                        let isDoublesWithPlayers = match.isDoubles && !match.doublesPlayers.isEmpty
+                        let activeDoublesPlayer: DoublesPlayerStats? = if isDoublesWithPlayers {
+                            match.doublesPlayers.first(where: { $0.playerId == selectedDoublesPlayerId })
+                                ?? match.doublesPlayers.first(where: { $0.role == .local })
+                                ?? match.doublesPlayers.first
+                        } else {
+                            nil
                         }
-                        .pickerStyle(.segmented)
 
-                        let activeStats = selectedPov == .you ? match.stats : match.opponentStats
-                        let activeWinRates = selectedPov == .you ? match.localWinRates : match.opponentWinRates
+                        // Step 2: Render 4-player switcher for doubles or You vs Opponent toggle for singles.
+                        if isDoublesWithPlayers, let current = activeDoublesPlayer {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(match.doublesPlayers) { player in
+                                        let isSelected = player.playerId == current.playerId
+                                        Button {
+                                            selectedDoublesPlayerId = player.playerId
+                                        } label: {
+                                            Text(doublesPlayerLabel(player))
+                                                .font(.caption.weight(isSelected ? .bold : .medium))
+                                                .foregroundStyle(isSelected ? EttColors.textPrimary : EttColors.textSecondary)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 7)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                        .fill(isSelected ? EttColors.surface : EttColors.surfaceVariant)
+                                                )
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                        .strokeBorder(isSelected ? EttColors.middle.opacity(0.6) : .clear, lineWidth: 1)
+                                                )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(EttColors.surfaceVariant.opacity(0.7))
+                                )
+                            }
+                        } else {
+                            Picker("", selection: $selectedPov) {
+                                Text(L10n.string("match_pov_you")).tag(MatchPov.you)
+                                Text(opponentPovLabel(match)).tag(MatchPov.opponent)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+
+                        let activeStats = activeDoublesPlayer?.stats ?? (selectedPov == .you ? match.stats : match.opponentStats)
+                        let activeWinRates = activeDoublesPlayer?.winRates ?? (selectedPov == .you ? match.localWinRates : match.opponentWinRates)
 
                         // Step 3: Display hero shot count and zone distribution for the selected POV.
                         HeroZoneSummaryRow(

@@ -260,6 +260,14 @@ data class MatchSummaryRow(
     val endedAtMs: Long,
     // Whether this match is marked in the user's collection.
     val isCollected: Boolean = false,
+    // Whether this match is a doubles match (4 players).
+    val isDoubles: Boolean = false,
+    // Best-of set count reported by match snapshots, if known.
+    val bestOf: Int? = null,
+    // True when the match ended incomplete or forfeited before either side clinched.
+    val isIncomplete: Boolean = false,
+    // Per-player aggregated stats list for doubles matches (Local, Partner, Opponent 1, Opponent 2).
+    val doublesPlayers: List<DoublesPlayerStats> = emptyList(),
     // Local player's aggregated shot & rally metrics.
     val stats: SessionStatsEmbedded = SessionStatsEmbedded(),
     // Opponent's aggregated shot & rally metrics.
@@ -284,8 +292,8 @@ data class MatchSummaryRow(
     val maxTopRevPerSec: Float get() = stats.maxTopRevPerSec
     val maxBackRevPerSec: Float get() = stats.maxBackRevPerSec
     val maxSideRevPerSec: Float get() = stats.maxSideRevPerSec
-    // True when zero sets were completed (user quit before or during the first set).
-    val isInvalid: Boolean get() = localSetsWon == 0 && opponentSetsWon == 0
+    // True when zero sets were completed or the match ended incomplete/forfeited.
+    val isInvalid: Boolean get() = isIncomplete || (localSetsWon == 0 && opponentSetsWon == 0)
 
     companion object {
         // Maps a persisted MatchEntity into a UI-ready MatchSummaryRow for both Local and Opponent POVs.
@@ -303,6 +311,10 @@ data class MatchSummaryRow(
             startedAtMs = entity.startedAtMs,
             endedAtMs = entity.endedAtMs,
             isCollected = entity.isCollected,
+            isDoubles = entity.isDoubles,
+            bestOf = entity.bestOf,
+            isIncomplete = entity.isIncomplete,
+            doublesPlayers = entity.doublesPlayers,
             stats = entity.stats,
             opponentStats = entity.opponentStats,
             localWinRates = MatchShotWinRateSummary.fromAggregates(
@@ -351,6 +363,10 @@ data class MatchBatchUpdate(
     val hasSnapshotRoundScores: Boolean = false,
     val startedAtMs: Long,
     val endedAtMs: Long,
+    val isDoubles: Boolean = false,
+    val bestOf: Int? = null,
+    val isIncomplete: Boolean = false,
+    val doublesPlayersDelta: List<DoublesPlayerStats> = emptyList(),
     val statsDelta: SessionStatsEmbedded = SessionStatsEmbedded(),
     val pointWinsDelta: PointWinStatsEmbedded = PointWinStatsEmbedded(),
     val shotWinsDelta: ShotCategoryWinStatsEmbedded = ShotCategoryWinStatsEmbedded(),

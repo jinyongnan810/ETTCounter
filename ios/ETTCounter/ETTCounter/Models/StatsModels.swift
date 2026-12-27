@@ -453,6 +453,25 @@ nonisolated struct PointWinStats: Codable, Sendable, Equatable {
             tenPlusWon: tenPlusWon + (localWon && totalShotCount >= 10 ? 1 : 0)
         )
     }
+
+    /// Records only the rally-length win outcome for non-serving/non-receiving doubles teammates.
+    func withRallyLengthOutcome(won: Bool, totalShotCount: Int) -> PointWinStats {
+        guard won, totalShotCount > 0 else { return self }
+        return PointWinStats(
+            serveTotalPoints: serveTotalPoints,
+            serveWonPoints: serveWonPoints,
+            serveUnreturnedCount: serveUnreturnedCount,
+            serveFaultCount: serveFaultCount,
+            receiveTotalPoints: receiveTotalPoints,
+            receiveWonPoints: receiveWonPoints,
+            receiveErrorCount: receiveErrorCount,
+            receiveOpponentFaultCount: receiveOpponentFaultCount,
+            within3Won: within3Won + ((1 ... 3).contains(totalShotCount) ? 1 : 0),
+            within5Won: within5Won + ((1 ... 5).contains(totalShotCount) ? 1 : 0),
+            sixToNineWon: sixToNineWon + ((6 ... 9).contains(totalShotCount) ? 1 : 0),
+            tenPlusWon: tenPlusWon + (totalShotCount >= 10 ? 1 : 0)
+        )
+    }
 }
 
 /// Decided-shot and won-shot counts across serve, wing, spin, and stroke-tier categories.
@@ -1443,6 +1462,14 @@ nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
     let endedAtMs: Int64
     /// Whether this match is marked in the user's collection.
     let isCollected: Bool
+    /// Whether this match is a doubles match (4 players).
+    let isDoubles: Bool
+    /// Best-of set count reported by match snapshots, if known.
+    let bestOf: Int?
+    /// True when the match ended incomplete or forfeited before either side clinched.
+    let isIncomplete: Bool
+    /// Per-player aggregated stats list for doubles matches (Local, Partner, Opponent 1, Opponent 2).
+    let doublesPlayers: [DoublesPlayerStats]
     /// Local player shot statistics.
     let stats: SessionStats
     /// Opponent shot statistics.
@@ -1451,6 +1478,53 @@ nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
     let localWinRates: MatchShotWinRateSummary
     /// Opponent-perspective win-rate summary.
     let opponentWinRates: MatchShotWinRateSummary
+
+    /// Creates a MatchSummaryRow with defaults for optional doubles metadata.
+    init(
+        matchId: String,
+        localDate: String,
+        opponentName: String,
+        opponentElo: String?,
+        opponentHand: String?,
+        isRanked: Bool,
+        isWinner: Bool?,
+        localSetsWon: Int,
+        opponentSetsWon: Int,
+        roundScores: String?,
+        startedAtMs: Int64,
+        endedAtMs: Int64,
+        isCollected: Bool,
+        isDoubles: Bool = false,
+        bestOf: Int? = nil,
+        isIncomplete: Bool = false,
+        doublesPlayers: [DoublesPlayerStats] = [],
+        stats: SessionStats,
+        opponentStats: SessionStats,
+        localWinRates: MatchShotWinRateSummary,
+        opponentWinRates: MatchShotWinRateSummary
+    ) {
+        self.matchId = matchId
+        self.localDate = localDate
+        self.opponentName = opponentName
+        self.opponentElo = opponentElo
+        self.opponentHand = opponentHand
+        self.isRanked = isRanked
+        self.isWinner = isWinner
+        self.localSetsWon = localSetsWon
+        self.opponentSetsWon = opponentSetsWon
+        self.roundScores = roundScores
+        self.startedAtMs = startedAtMs
+        self.endedAtMs = endedAtMs
+        self.isCollected = isCollected
+        self.isDoubles = isDoubles
+        self.bestOf = bestOf
+        self.isIncomplete = isIncomplete
+        self.doublesPlayers = doublesPlayers
+        self.stats = stats
+        self.opponentStats = opponentStats
+        self.localWinRates = localWinRates
+        self.opponentWinRates = opponentWinRates
+    }
 
     /// Total shots hit by the local player.
     var totalShots: Int { stats.totalShots }
@@ -1480,8 +1554,91 @@ nonisolated struct MatchSummaryRow: Sendable, Equatable, Identifiable {
     var maxBackRevPerSec: Float { stats.maxBackRevPerSec }
     /// Local peak sidespin rate (rev/s).
     var maxSideRevPerSec: Float { stats.maxSideRevPerSec }
-    /// True when zero sets were completed (user quit before or during the first set).
-    var isInvalid: Bool { localSetsWon == 0 && opponentSetsWon == 0 }
+    /// True when zero sets were completed or the match ended incomplete/forfeited.
+    var isInvalid: Bool { isIncomplete || (localSetsWon == 0 && opponentSetsWon == 0) }
+}
+
+/// Per-player aggregated shot, point, and category win-rate statistics for a doubles match.
+nonisolated struct DoublesPlayerStats: Codable, Sendable, Equatable, Identifiable {
+    /// Stable identifier matching `playerId`.
+    var id: String { playerId }
+    /// ETT user ID identifying this player.
+    let playerId: String
+    /// Display username for this player.
+    let playerName: String
+    /// Player ELO rating string at match time, if known.
+    let elo: String?
+    /// Detected dominant paddle hand ("RIGHT" / "LEFT"), if known.
+    let hand: String?
+    /// Role of this player relative to the local user.
+    let role: DoublesPlayerRole
+    /// Aggregated shot, speed, spin, and rally-length metrics for this player.
+    let stats: SessionStats
+    /// Individual serve/receive point and rally-length win metrics for this player.
+    let pointWins: PointWinStats
+    /// Per-category decided/won shot metrics for this player.
+    let shotWins: ShotCategoryWinStats
+
+    /// Creates a new DoublesPlayerStats record.
+    init(
+        playerId: String,
+        playerName: String,
+        elo: String? = nil,
+        hand: String? = nil,
+        role: DoublesPlayerRole,
+        stats: SessionStats = SessionStats(),
+        pointWins: PointWinStats = PointWinStats(),
+        shotWins: ShotCategoryWinStats = ShotCategoryWinStats()
+    ) {
+        self.playerId = playerId
+        self.playerName = playerName
+        self.elo = elo
+        self.hand = hand
+        self.role = role
+        self.stats = stats
+        self.pointWins = pointWins
+        self.shotWins = shotWins
+    }
+
+    /// Pre-computed win-rate breakdown for displaying this player's perspective in MatchDetailView.
+    var winRates: MatchShotWinRateSummary {
+        MatchShotWinRateSummary.fromAggregates(stats: stats, pointWins: pointWins, shotWins: shotWins)
+    }
+
+    /// Merges incremental delta stats into this player's accumulated record.
+    func mergeWith(_ delta: DoublesPlayerStats) -> DoublesPlayerStats {
+        DoublesPlayerStats(
+            playerId: playerId,
+            playerName: delta.playerName.isEmpty ? playerName : delta.playerName,
+            elo: delta.elo ?? elo,
+            hand: delta.hand ?? hand,
+            role: role,
+            stats: stats.mergeWith(delta.stats),
+            pointWins: pointWins.mergeWith(delta.pointWins),
+            shotWins: shotWins.mergeWith(delta.shotWins)
+        )
+    }
+
+    /// Merges existing and delta per-player doubles stats lists keyed by playerId.
+    static func mergeLists(existing: [DoublesPlayerStats], delta: [DoublesPlayerStats]) -> [DoublesPlayerStats] {
+        if delta.isEmpty { return existing }
+        if existing.isEmpty { return delta.sorted { $0.role.sortOrder < $1.role.sortOrder } }
+        var map: [String: DoublesPlayerStats] = [:]
+        var order: [String] = []
+        for p in existing {
+            map[p.playerId] = p
+            order.append(p.playerId)
+        }
+        for d in delta {
+            if let cur = map[d.playerId] {
+                map[d.playerId] = cur.mergeWith(d)
+            } else {
+                map[d.playerId] = d
+                order.append(d.playerId)
+            }
+        }
+        return order.compactMap { map[$0] }.sorted { $0.role.sortOrder < $1.role.sortOrder }
+    }
 }
 
 /// Incremental match metadata and stats delta emitted by EttLogParser for database upsert.
@@ -1516,6 +1673,14 @@ nonisolated struct MatchBatchUpdate: Sendable, Equatable {
     let startedAtMs: Int64
     /// Match end timestamp in epoch ms.
     let endedAtMs: Int64
+    /// Whether this match is a doubles match (4 players).
+    let isDoubles: Bool
+    /// Best-of set count reported by match snapshots, if known.
+    let bestOf: Int?
+    /// True when the match ended incomplete or forfeited before either side clinched.
+    let isIncomplete: Bool
+    /// Incremental per-player doubles stats deltas for this match.
+    let doublesPlayersDelta: [DoublesPlayerStats]
     /// Incremental local player shot stats from this log chunk.
     let statsDelta: SessionStats
     /// Incremental point win stats from this log chunk.
@@ -1526,6 +1691,59 @@ nonisolated struct MatchBatchUpdate: Sendable, Equatable {
     let opponentStatsDelta: SessionStats
     /// Incremental opponent shot category win stats from this log chunk.
     let opponentShotWinsDelta: ShotCategoryWinStats
+
+    /// Creates a MatchBatchUpdate with defaults for optional doubles metadata.
+    init(
+        matchId: String,
+        localDate: String,
+        localWeek: String,
+        localMonth: String,
+        opponentName: String,
+        opponentElo: String?,
+        opponentHand: String?,
+        isRanked: Bool?,
+        isWinner: Bool?,
+        localSetsWon: Int,
+        opponentSetsWon: Int,
+        roundScores: String?,
+        hasSnapshotRoundScores: Bool,
+        startedAtMs: Int64,
+        endedAtMs: Int64,
+        isDoubles: Bool = false,
+        bestOf: Int? = nil,
+        isIncomplete: Bool = false,
+        doublesPlayersDelta: [DoublesPlayerStats] = [],
+        statsDelta: SessionStats,
+        pointWinsDelta: PointWinStats,
+        shotWinsDelta: ShotCategoryWinStats,
+        opponentStatsDelta: SessionStats,
+        opponentShotWinsDelta: ShotCategoryWinStats
+    ) {
+        self.matchId = matchId
+        self.localDate = localDate
+        self.localWeek = localWeek
+        self.localMonth = localMonth
+        self.opponentName = opponentName
+        self.opponentElo = opponentElo
+        self.opponentHand = opponentHand
+        self.isRanked = isRanked
+        self.isWinner = isWinner
+        self.localSetsWon = localSetsWon
+        self.opponentSetsWon = opponentSetsWon
+        self.roundScores = roundScores
+        self.hasSnapshotRoundScores = hasSnapshotRoundScores
+        self.startedAtMs = startedAtMs
+        self.endedAtMs = endedAtMs
+        self.isDoubles = isDoubles
+        self.bestOf = bestOf
+        self.isIncomplete = isIncomplete
+        self.doublesPlayersDelta = doublesPlayersDelta
+        self.statsDelta = statsDelta
+        self.pointWinsDelta = pointWinsDelta
+        self.shotWinsDelta = shotWinsDelta
+        self.opponentStatsDelta = opponentStatsDelta
+        self.opponentShotWinsDelta = opponentShotWinsDelta
+    }
 }
 
 /// Incremental free-practice stats delta for a single calendar day.

@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FreePracticeDayEntity::class,
         MatchEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class EttCounterDatabase : RoomDatabase() {
@@ -44,6 +44,16 @@ abstract class EttCounterDatabase : RoomDatabase() {
             }
         }
 
+        // Migrates schema v9 to v10 by adding doubles match metadata and per-player JSON stats.
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE matches ADD COLUMN isDoubles INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE matches ADD COLUMN bestOf INTEGER")
+                db.execSQL("ALTER TABLE matches ADD COLUMN isIncomplete INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE matches ADD COLUMN doublesPlayersJson TEXT")
+            }
+        }
+
         // Returns the singleton EttCounterDatabase, building it lazily if needed.
         fun getInstance(context: Context): EttCounterDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -52,7 +62,7 @@ abstract class EttCounterDatabase : RoomDatabase() {
                     EttCounterDatabase::class.java,
                     "ettcounter.db"
                 )
-                    .addMigrations(MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .fallbackToDestructiveMigration()
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

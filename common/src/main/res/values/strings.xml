@@ -294,6 +294,10 @@
     <string name="empty_collection">No starred matches yet. Open any match and tap the star icon to add it here.</string>
     <string name="match_ranked_badge">Ranked</string>
     <string name="match_casual_badge">Casual</string>
+    <string name="match_doubles_badge">Doubles</string>
+    <string name="match_role_partner">Partner</string>
+    <string name="match_role_opponent_1">Opp 1</string>
+    <string name="match_role_opponent_2">Opp 2</string>
     <string name="match_result_win">WIN</string>
     <string name="match_result_loss">LOSS</string>
     <string name="match_result_win_sets">%1$d–%2$d</string>
